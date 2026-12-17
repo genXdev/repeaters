@@ -49,13 +49,10 @@ if %WIN_MAJOR_NUM% LSS 10 goto :unsupported_windows
 
 rem --- 1) Ensure PowerShell 7.7.0+ ---
 call :find_pwsh
-if defined PWSH call :is_pwsh_ok
 if defined PWSH_OK goto :run_build
 
 call :install_pwsh
 call :find_pwsh
-if not defined PWSH goto :pwsh_failed
-call :is_pwsh_ok
 if not defined PWSH_OK goto :pwsh_failed
 goto :run_build
 
@@ -79,10 +76,24 @@ rem --- helpers ---
 
 :find_pwsh
 set "PWSH="
-if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "PWSH=%ProgramFiles%\PowerShell\7\pwsh.exe"
-if not defined PWSH if exist "%LOCALAPPDATA%\Programs\PowerShell\7\pwsh.exe" set "PWSH=%LOCALAPPDATA%\Programs\PowerShell\7\pwsh.exe"
-if defined PWSH exit /b 0
-for /f "delims=" %%A in ('where pwsh 2^>nul') do if not defined PWSH set "PWSH=%%A"
+set "PWSH_OK="
+set "PWSH_VERSION="
+call :consider_pwsh "%ProgramFiles%\PowerShell\7\pwsh.exe"
+if defined PWSH_OK exit /b 0
+call :consider_pwsh "%LOCALAPPDATA%\Programs\PowerShell\7\pwsh.exe"
+if defined PWSH_OK exit /b 0
+for /f "delims=" %%A in ('where pwsh 2^>nul') do (
+    if not defined PWSH_OK call :consider_pwsh "%%~A"
+)
+exit /b 0
+
+:consider_pwsh
+if not exist "%~1" exit /b 0
+set "PWSH=%~1"
+call :is_pwsh_ok
+if defined PWSH_OK exit /b 0
+set "PWSH="
+set "PWSH_VERSION="
 exit /b 0
 
 :is_pwsh_ok
@@ -116,33 +127,11 @@ exit /b 0
 
 :install_pwsh
 echo [ensuretoolchain.cmd] PowerShell %MIN_PWSH_VERSION%+ was not found. Installing PowerShell %MIN_PWSH_VERSION%...
-set "PWSH_BASE_URL=https://github.com/PowerShell/PowerShell/releases/download/v%MIN_PWSH_VERSION%/PowerShell-%MIN_PWSH_VERSION%-win-x64"
-net session >nul 2>&1
-if errorlevel 1 (
-    call :install_pwsh_zip
-) else (
-    call :install_pwsh_msi
-)
+call :install_pwsh_zip
 exit /b %ERRORLEVEL%
 
-:install_pwsh_msi
-set "PWSH_MSI=%TEMP%\PowerShell-%MIN_PWSH_VERSION%-win-x64.msi"
-set "DL_URL=%PWSH_BASE_URL%.msi"
-set "DL_OUT=%PWSH_MSI%"
-echo [ensuretoolchain.cmd] Downloading "%DL_URL%"
-call :download_file
-if errorlevel 1 (
-    call :install_pwsh_zip
-    exit /b
-)
-echo [ensuretoolchain.cmd] Installing PowerShell MSI...
-start "" /wait msiexec /i "%PWSH_MSI%" /qn /norestart ADD_PATH=1
-del /f /q "%PWSH_MSI%" >nul 2>&1
-if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" exit /b 0
-call :install_pwsh_zip
-exit /b
-
 :install_pwsh_zip
+set "PWSH_BASE_URL=https://github.com/PowerShell/PowerShell/releases/download/v%MIN_PWSH_VERSION%/PowerShell-%MIN_PWSH_VERSION%-win-x64"
 set "PWSH_ZIP=%TEMP%\PowerShell-%MIN_PWSH_VERSION%-win-x64.zip"
 set "PWSH_DEST=%LOCALAPPDATA%\Programs\PowerShell\7"
 set "DL_URL=%PWSH_BASE_URL%.zip"
