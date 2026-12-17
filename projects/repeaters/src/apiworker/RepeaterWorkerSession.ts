@@ -1,0 +1,109 @@
+import type {
+  RepeaterCachedState,
+  RepeaterConnectionState
+} from "../typescript/shared/RepeaterModels.js";
+import type {
+  WorkerRequest,
+  WorkerResponse
+} from "../typescript/shared/RepeaterWorkerProtocol.js";
+import { AllTopics } from "../typescript/shared/RepeaterWorkerProtocol.js";
+import type { RepeaterSignalWorker } from "./RepeaterSignalWorker.js";
+
+interface SubscriptionRecord {
+  repeaterId: string;
+  topics: string[];
+}
+
+export class RepeaterWorkerSession {
+
+  private readonly subscriptions: Map<number, SubscriptionRecord> = new Map<number, SubscriptionRecord>();
+
+  constructor(
+    private readonly worker: RepeaterSignalWorker,
+    private readonly send: (message: WorkerResponse) => void
+  ) {
+  }
+
+  public handleMessage(message: WorkerRequest): void {
+    void this.processMessage(message);
+  }
+
+  public acceptsEvent(repeaterId: string, topic: string): boolean {
+    for (const subscription of this.subscriptions.values()) {
+      if (subscription.repeaterId !== repeaterId) continue;
+      if (subscription.topics.includes(AllTopics) || subscription.topics.includes(topic)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public hasRepeaterSubscription(repeaterId: string): boolean {
+    for (const subscription of this.subscriptions.values()) {
+      if (subscription.repeaterId === repeaterId) return true;
+    }
+
+    return false;
+  }
+
+  public sendEvent(repeaterId: string, topic: string, payload: unknown, timestamp: number): void {
+    this.send({ kind: "event", repeaterId: repeaterId, topic: topic, payload: payload, timestamp: timestamp });
+  }
+
+  public sendConnectionState(repeaterId: string, state: RepeaterConnectionState): void {
+    this.send({ kind: "connection-state", repeaterId: repeaterId, state: state });
+  }
+
+  private async processMessage(message: WorkerRequest): Promise<void> {
+    try {
+      switch (message.kind) {
+        case "init":
+          await this.worker.initialize(message.applicationRoot);
+          this.send({ kind: "registry", registry: this.worker.getRegistry() });
+          return;
+
+        case "subscribe": {
+          await this.worker.whenReady();
+          this.subscriptions.set(message.id, { repeaterId: message.repeaterId, topics: message.topics });
+
+          const state: RepeaterCachedState | undefined = this.worker.getCachedState(message.repeaterId);
+
+          if (!state) {
+            this.send({ kind: "error", repeaterId: message.repeaterId, error: "Unknown repeater '" + message.repeaterId + "'" });
+            return;
+          }
+
+          this.send({ kind: "snapshot", repeaterId: message.repeaterId, state: state });
+          this.send({ kind: "connection-state", repeaterId: message.repeaterId, state: state.connection });
+          return;
+        }
+
+        case "unsubscribe":
+          this.subscriptions.delete(message.id);
+          return;
+
+        case "request": {
+          await this.worker.whenReady();
+          const result: unknown = await this.worker.handleRequest(message.repeaterId, message.method, message.params);
+          this.send({ kind: "response", requestId: message.requestId, ok: true, result: result });
+          return;
+        }
+
+        case "disconnect":
+          this.subscriptions.clear();
+          return;
+      }
+    } catch (error) {
+      const errorMessage: string = error instanceof Error ? error.message : String(error);
+
+      if (message.kind === "init") {
+        this.send({ kind: "registry-error", error: errorMessage });
+      } else if (message.kind === "request") {
+        this.send({ kind: "response", requestId: message.requestId, ok: false, error: errorMessage });
+      } else if (message.kind === "subscribe") {
+        this.send({ kind: "error", repeaterId: message.repeaterId, error: errorMessage });
+      }
+    }
+  }
+}

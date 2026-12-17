@@ -1,0 +1,304 @@
+import { WebComponentBase } from "../../../../shared/typescript/AppComponents/webcomponents/WebComponentBase.js";
+import { RepeaterSignalClient } from "./RepeaterSignalClient.js";
+import type {
+  ApiConfig,
+  AudioLevelEvent,
+  DigitalSessionEvent,
+  EchoLinkReceivingEvent,
+  LogicTransmitEvent,
+  RepeaterCachedState,
+  RepeaterConfigEntry,
+  RepeaterConnectionState,
+  RepeaterInfoResponse,
+  RepeaterProfile,
+  Recording,
+  TelemetryEntry,
+  VoterSqlStateEvent
+} from "./shared/RepeaterModels.js";
+import type { WorkerResponse } from "./shared/RepeaterWorkerProtocol.js";
+import { AllTopics } from "./shared/RepeaterWorkerProtocol.js";
+
+export abstract class RepeaterSignalComponentBase extends WebComponentBase {
+
+  protected static get ownObservedAttributes(): ReadonlyArray<string> {
+    return ["repeater-id"];
+  }
+
+  private unsubscribeSignal: (() => void) | null = null;
+  private readonly pendingEventPayloads: Map<string, unknown> = new Map<string, unknown>();
+  private flushScheduled: boolean = false;
+
+  protected get repeaterId(): string | null {
+    const value: string | null = this.getAttributeValue("repeater-id");
+    return value === null ? null : value.toLowerCase();
+  }
+
+  protected get subscribedTopics(): string[] {
+    return [AllTopics];
+  }
+
+  protected get signalClient(): RepeaterSignalClient {
+    return RepeaterSignalClient.instance();
+  }
+
+  protected onConnected(): void {
+    this.connectSignalSubscription();
+  }
+
+  protected onDisconnected(): void {
+    this.disconnectSignalSubscription();
+  }
+
+  protected onAttributeChanged(name: string, oldValue: string | null, newValue: string | null): void {
+    if (name === "repeater-id") {
+      this.connectSignalSubscription();
+    }
+  }
+
+  protected getSupportedRepeaters(): Promise<RepeaterConfigEntry[]> {
+    return this.signalClient.getSupportedRepeaters();
+  }
+
+  protected getCachedState(repeaterId: string): RepeaterCachedState | undefined {
+    return this.signalClient.getCachedState(repeaterId);
+  }
+
+  protected requestRepeaterConfig(repeaterId: string): Promise<ApiConfig> {
+    return this.requestRepeaterApi<ApiConfig>(repeaterId, "getConfig");
+  }
+
+  protected requestRepeaterInfo(repeaterId: string): Promise<RepeaterInfoResponse> {
+    return this.requestRepeaterApi<RepeaterInfoResponse>(repeaterId, "getInfo");
+  }
+
+  protected requestRepeaterProfile(repeaterId: string): Promise<RepeaterProfile> {
+    return this.requestRepeaterApi<RepeaterProfile>(repeaterId, "getProfile");
+  }
+
+  protected async requestHistory(fromMs: number, toMs: number): Promise<Recording[]> {
+    const repeaterId: string | null = this.repeaterId;
+    if (repeaterId === null) return [];
+
+    return await this.requestRepeaterApi<Recording[]>(repeaterId, "getRecordings", {
+      fromIso: new Date(fromMs).toISOString(),
+      toIso: new Date(toMs).toISOString()
+    });
+  }
+
+  protected async requestTelemetry(fromMs: number, toMs: number): Promise<TelemetryEntry[]> {
+    const repeaterId: string | null = this.repeaterId;
+    if (repeaterId === null) return [];
+
+    return await this.requestRepeaterApi<TelemetryEntry[]>(repeaterId, "getTelemetry", {
+      fromIso: new Date(fromMs).toISOString(),
+      toIso: new Date(toMs).toISOString()
+    });
+  }
+
+  protected async requestRecordingUrl(recordingId: string, audioUrl?: string): Promise<string> {
+    const repeaterId: string | null = this.repeaterId;
+    if (repeaterId === null) throw new Error("No repeater selected");
+
+    return await this.requestRepeaterApi<string>(repeaterId, "getRecordingUrl", {
+      recordingId: recordingId,
+      audioUrl: audioUrl
+    });
+  }
+
+  private async requestRepeaterApi<TResult>(
+    repeaterId: string,
+    method: "getConfig" | "getInfo" | "getProfile" | "getHistoryIndex" | "getRecordings" | "getTelemetry" | "getRecordingUrl",
+    params?: unknown
+  ): Promise<TResult> {
+    try {
+      return await this.signalClient.request<TResult>(repeaterId, method, params);
+    } catch (error) {
+      const apiError: Error = error instanceof Error ? error : new Error(String(error));
+      this.onRepeaterApiError(repeaterId, apiError);
+      throw apiError;
+    }
+  }
+
+  protected onVoterSqlState(repeaterId: string, payload: VoterSqlStateEvent): void {
+  }
+
+  protected onLogicTransmit(repeaterId: string, payload: LogicTransmitEvent): void {
+  }
+
+  protected onEchoLinkReceiving(repeaterId: string, payload: EchoLinkReceivingEvent): void {
+  }
+
+  protected onEchoLinkClients(repeaterId: string, payload: unknown): void {
+  }
+
+  protected onAudioLevel(repeaterId: string, payload: AudioLevelEvent): void {
+  }
+
+  protected onDigitalSession(repeaterId: string, payload: DigitalSessionEvent): void {
+  }
+
+  protected onAprsStationList(repeaterId: string, payload: unknown): void {
+  }
+
+  protected onAprsStationUpdate(repeaterId: string, payload: unknown): void {
+  }
+
+  protected onAprsTrackUpdate(repeaterId: string, payload: unknown): void {
+  }
+
+  protected onAprsQrvQrt(repeaterId: string, payload: unknown): void {
+  }
+
+  protected onRepeaterConnectionStateChanged(repeaterId: string, state: RepeaterConnectionState): void {
+  }
+
+  protected onRepeaterApiError(repeaterId: string, error: Error): void {
+  }
+
+  protected onRepeaterSnapshot(repeaterId: string, state: RepeaterCachedState): void {
+  }
+
+  protected onRepeaterEvent(repeaterId: string, eventName: string, payload: unknown): void {
+  }
+
+  private connectSignalSubscription(): void {
+    this.disconnectSignalSubscription();
+
+    const repeaterId: string | null = this.repeaterId;
+    if (repeaterId === null) return;
+
+    this.unsubscribeSignal = this.signalClient.subscribe(
+      repeaterId,
+      this.subscribedTopics,
+      (message: WorkerResponse): void => this.onWorkerMessage(repeaterId, message)
+    );
+  }
+
+  private disconnectSignalSubscription(): void {
+    if (this.unsubscribeSignal !== null) {
+      this.unsubscribeSignal();
+      this.unsubscribeSignal = null;
+    }
+
+    this.pendingEventPayloads.clear();
+  }
+
+  private onWorkerMessage(repeaterId: string, message: WorkerResponse): void {
+    if (repeaterId !== this.repeaterId) return;
+
+    switch (message.kind) {
+      case "snapshot": {
+        const state: RepeaterCachedState = message.state;
+        this.onRepeaterSnapshot(repeaterId, state);
+        this.applyConnectionState(repeaterId, state.connection);
+
+        if (state.live?.events) {
+          for (const [topic, payload] of Object.entries(state.live.events)) {
+            if (payload) {
+              this.pendingEventPayloads.set(topic, payload);
+            }
+          }
+        }
+
+        if (state.aprs) {
+          this.pendingEventPayloads.set("Proxy:stationList", state.aprs);
+        }
+
+        if (state.aprs?.echolinkList) {
+          this.pendingEventPayloads.set("EchoLink:clients", { clients: state.aprs.echolinkList });
+        }
+
+        if (this.pendingEventPayloads.size > 0) {
+          this.scheduleFlush();
+        }
+
+        return;
+      }
+
+      case "event":
+        this.pendingEventPayloads.set(message.topic, message.payload);
+        this.scheduleFlush();
+        return;
+
+      case "connection-state":
+        this.applyConnectionState(repeaterId, message.state);
+        return;
+
+      case "error":
+        this.onRepeaterApiError(repeaterId, new Error(message.error));
+        return;
+    }
+  }
+
+  private applyConnectionState(repeaterId: string, state: RepeaterConnectionState): void {
+    this.classList.toggle("connected", state.live === "connected");
+    this.classList.toggle("offline", state.live === "disconnected" || state.live === "error");
+    this.classList.toggle("loading", state.live === "connecting");
+    this.onRepeaterConnectionStateChanged(repeaterId, state);
+  }
+
+  private scheduleFlush(): void {
+    if (this.flushScheduled) return;
+
+    this.flushScheduled = true;
+    queueMicrotask((): void => this.flushPendingEvents());
+  }
+
+  private flushPendingEvents(): void {
+    this.flushScheduled = false;
+
+    const entries: Array<[string, unknown]> = Array.from(this.pendingEventPayloads.entries());
+    this.pendingEventPayloads.clear();
+
+    const repeaterId: string | null = this.repeaterId;
+    if (repeaterId === null) return;
+
+    for (const [topic, payload] of entries) {
+      this.dispatchEventTopic(repeaterId, topic, payload);
+    }
+  }
+
+  private dispatchEventTopic(repeaterId: string, topic: string, payload: unknown): void {
+    switch (topic) {
+      case "Voter:sql_state":
+        this.onVoterSqlState(repeaterId, payload as VoterSqlStateEvent);
+        return;
+
+      case "Logic:transmit":
+        this.onLogicTransmit(repeaterId, payload as LogicTransmitEvent);
+        return;
+
+      case "EchoLink:is_receiving":
+        this.onEchoLinkReceiving(repeaterId, payload as EchoLinkReceivingEvent);
+        return;
+
+      case "EchoLink:clients":
+        this.onEchoLinkClients(repeaterId, payload);
+        return;
+
+      case "Audio:level":
+        this.onAudioLevel(repeaterId, payload as AudioLevelEvent);
+        return;
+
+      case "Proxy:stationList":
+        this.onAprsStationList(repeaterId, payload);
+        return;
+
+      case "Proxy:qrvStation":
+      case "Proxy:qrtStation":
+        this.onAprsQrvQrt(repeaterId, payload);
+        return;
+
+      case "Proxy:trackUpdate":
+        this.onAprsTrackUpdate(repeaterId, payload);
+        return;
+
+      default:
+        if (topic.startsWith("digital:session")) {
+          this.onDigitalSession(repeaterId, payload as DigitalSessionEvent);
+        } else {
+          this.onRepeaterEvent(repeaterId, topic, payload);
+        }
+    }
+  }
+}

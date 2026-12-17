@@ -1,0 +1,296 @@
+import type {
+  ApiConfig,
+  LiveSnapshotFrame,
+  RepeaterCachedState,
+  RepeaterConfigEntry,
+  RepeaterConnectionState,
+  RepeaterInfoResponse,
+  RepeaterProfile,
+  RepeaterRegistryFile
+} from "../typescript/shared/RepeaterModels.js";
+import type { WorkerRequestMethod, WorkerResponse } from "../typescript/shared/RepeaterWorkerProtocol.js";
+import { RepeaterConfigSource } from "../typescript/shared/RepeaterConfigLoader.js";
+import { buildRepeaterEndpointUrl } from "../typescript/shared/RepeaterUrlBuilder.js";
+import { AprsFeedConnection } from "./AprsFeedConnection.js";
+import { RepeaterApiClient } from "./RepeaterApiClient.js";
+import { RepeaterHistoryService } from "./RepeaterHistoryService.js";
+import { RepeaterLiveConnection } from "./RepeaterLiveConnection.js";
+import { RepeaterWorkerSession } from "./RepeaterWorkerSession.js";
+
+interface RepeaterRuntime {
+  entry: RepeaterConfigEntry;
+  apiClient: RepeaterApiClient;
+  historyService: RepeaterHistoryService;
+  liveConnection: RepeaterLiveConnection;
+  state: RepeaterCachedState;
+}
+
+function aprsSymbolTypeKey(position: any): string {
+  return (position?.symA ? "A" : "P") + "|" + String(position?.symC ?? "") + "|" + String(position?.symO ?? "");
+}
+
+function aprsStationMatchesSymbol(station: any, position: any): boolean {
+  const positions: any[] | undefined = station?.pos;
+  if (!Array.isArray(positions) || positions.length === 0) return false;
+  return aprsSymbolTypeKey(positions[positions.length - 1]) === aprsSymbolTypeKey(position);
+}
+
+export class RepeaterSignalWorker {
+
+  private readonly sessions: Set<RepeaterWorkerSession> = new Set<RepeaterWorkerSession>();
+  private readonly repeaters: Map<string, RepeaterRuntime> = new Map<string, RepeaterRuntime>();
+  private registry: RepeaterRegistryFile | null = null;
+  private initializePromise: Promise<void> | null = null;
+
+  public createSession(send: (message: WorkerResponse) => void): RepeaterWorkerSession {
+    const session = new RepeaterWorkerSession(this, send);
+    this.sessions.add(session);
+    return session;
+  }
+
+  public initialize(applicationRoot: string): Promise<void> {
+    if (this.initializePromise === null) {
+      this.initializePromise = this.initializeCore(applicationRoot);
+    }
+
+    return this.initializePromise;
+  }
+
+  public whenReady(): Promise<void> {
+    if (this.initializePromise === null) {
+      return Promise.reject(new Error("Repeater signal worker is not initialized"));
+    }
+
+    return this.initializePromise;
+  }
+
+  public getRegistry(): RepeaterRegistryFile {
+    if (this.registry === null) {
+      throw new Error("Repeater signal worker is not initialized");
+    }
+
+    return this.registry;
+  }
+
+  public getCachedState(repeaterId: string): RepeaterCachedState | undefined {
+    return this.repeaters.get(repeaterId)?.state;
+  }
+
+  public async handleRequest(repeaterId: string, method: string, params?: unknown): Promise<unknown> {
+    const runtime = this.repeaters.get(repeaterId);
+
+    if (!runtime) {
+      throw new Error("Unknown repeater '" + repeaterId + "'");
+    }
+
+    switch (method as WorkerRequestMethod) {
+      case "getConfig": {
+        const result: ApiConfig = await runtime.apiClient.getConfig();
+        runtime.state.config = result;
+        return result;
+      }
+
+      case "getInfo": {
+        const result: RepeaterInfoResponse = await runtime.apiClient.getInfo();
+        runtime.state.info = result;
+        return result;
+      }
+
+      case "getProfile": {
+        const result: RepeaterProfile = await runtime.apiClient.getProfile();
+        runtime.state.profile = result;
+        return result;
+      }
+
+      case "getHistoryIndex":
+        return await runtime.historyService.getHistoryIndex();
+
+      case "getRecordings": {
+        const range = params as { fromIso: string; toIso: string };
+        return await runtime.historyService.getRecordings(range.fromIso, range.toIso);
+      }
+
+      case "getTelemetry": {
+        const range = params as { fromIso: string; toIso: string };
+        return await runtime.historyService.getTelemetry(range.fromIso, range.toIso);
+      }
+
+      case "getRecordingUrl": {
+        const recording = params as { recordingId: string; audioUrl?: string };
+        return runtime.historyService.getRecordingUrl(recording.recordingId, recording.audioUrl);
+      }
+
+      default:
+        throw new Error("Unknown repeater request method '" + method + "'");
+    }
+  }
+
+  private async initializeCore(applicationRoot: string): Promise<void> {
+    const source = new RepeaterConfigSource();
+    const registry: RepeaterRegistryFile = await source.load(applicationRoot);
+
+    this.registry = registry;
+
+    for (const entry of registry.repeaters) {
+      const state: RepeaterCachedState = {
+        repeaterId: entry.id,
+        connection: { live: "connecting" }
+      };
+
+      const apiClient = new RepeaterApiClient(applicationRoot, entry);
+      const historyService = new RepeaterHistoryService(applicationRoot, entry);
+      const liveConnection = new RepeaterLiveConnection(
+        buildRepeaterEndpointUrl(applicationRoot, entry, "events"),
+        {
+          onSnapshot: (frame: LiveSnapshotFrame): void => {
+            state.live = frame;
+          },
+          onEvent: (topic: string, payload: any, timestamp: number): void => {
+            this.applyLiveEventToState(state, topic, payload, timestamp);
+            this.broadcastEvent(entry.id, topic, payload, timestamp);
+          },
+          onStateChanged: (connectionState: RepeaterConnectionState): void => {
+            state.connection = connectionState;
+            this.broadcastConnectionState(entry.id, connectionState);
+          }
+        }
+      );
+
+      this.repeaters.set(entry.id, {
+        entry: entry,
+        apiClient: apiClient,
+        historyService: historyService,
+        liveConnection: liveConnection,
+        state: state
+      });
+
+      liveConnection.start();
+
+      if (entry.endpoints.aprsEvents) {
+        const aprsUrl: string = buildRepeaterEndpointUrl(applicationRoot, entry, "aprsEvents");
+        const aprsConnection: AprsFeedConnection = new AprsFeedConnection(aprsUrl, {
+          onEvent: (topic: string, payload: any, timestamp: number): void => {
+            this.applyAprsEventToState(state, topic, payload);
+            this.broadcastEvent(entry.id, topic, payload, timestamp);
+          }
+        });
+
+        aprsConnection.start();
+
+        if (entry.endpoints.aprsStations) {
+          const snapshotUrl: string = buildRepeaterEndpointUrl(applicationRoot, entry, "aprsStations");
+          void this.loadAprsSnapshot(state, snapshotUrl);
+        }
+      }
+    }
+  }
+
+  private applyLiveEventToState(state: RepeaterCachedState, topic: string, payload: any, timestamp: number): void {
+    const current = state.live;
+    const events = current?.events ?? {};
+    state.live = {
+      connected: current?.connected ?? true,
+      events: { ...events, [topic]: payload },
+      updated: new Date(timestamp).toISOString()
+    };
+  }
+
+  private async loadAprsSnapshot(state: RepeaterCachedState, url: string): Promise<void> {
+    try {
+      const response: Response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) return;
+
+      const payload: any = await response.json();
+      if (!payload || typeof payload.event !== "string") return;
+
+      this.applyAprsEventToState(state, payload.event, payload);
+      this.broadcastEvent(state.repeaterId, payload.event, payload, Date.now());
+    } catch (error) {
+      // the SSE feed remains the primary source
+    }
+  }
+
+  private applyAprsEventToState(state: RepeaterCachedState, topic: string, payload: any): void {
+    if (topic === "Proxy:stationList") {
+      state.aprs = payload;
+      return;
+    }
+
+    if (!payload) return;
+
+    if (!state.aprs) {
+      state.aprs = {
+        event: "Proxy:stationList",
+        echolinkList: [],
+        aprsQrvList: [],
+        aprsTrackedList: [],
+        ...payload
+      } as any;
+      return;
+    }
+
+    const aprs: any = state.aprs;
+
+    if (topic === "Proxy:qrvStation" && typeof payload.station === "string") {
+      const baseCall: string = payload.station.split("-")[0].toUpperCase();
+      if (!(aprs.aprsQrvList ?? []).some((entry: any): boolean =>
+        String(entry.call).split("-")[0].toUpperCase() === baseCall)) {
+        aprs.aprsQrvList = [...(aprs.aprsQrvList ?? []), {
+          call: payload.station,
+          mom: Date.now(),
+          mom0: Date.now()
+        }];
+      }
+      return;
+    }
+
+    if (topic === "Proxy:qrtStation" && typeof payload.station === "string") {
+      const baseCall: string = payload.station.split("-")[0].toUpperCase();
+      aprs.aprsQrvList = (aprs.aprsQrvList ?? []).filter((entry: any): boolean =>
+        String(entry.call).split("-")[0].toUpperCase() !== baseCall);
+      aprs.aprsTrackedList = (aprs.aprsTrackedList ?? []).filter((entry: any): boolean =>
+        String(entry.call).split("-")[0].toUpperCase() !== baseCall);
+      return;
+    }
+
+    if (topic === "Proxy:trackUpdate" && typeof payload.station === "string" && payload.pos) {
+      const list: any[] = aprs.aprsTrackedList ?? (aprs.aprsTrackedList = []);
+      let station: any = list.find((entry: any): boolean =>
+        entry.call === payload.station && aprsStationMatchesSymbol(entry, payload.pos));
+      if (!station) {
+        station = {
+          call: payload.station,
+          mom: payload.pos.mom,
+          mom0: payload.pos.mom,
+          pos: []
+        };
+        list.push(station);
+      }
+
+      if (payload.reset) {
+        station.pos = [payload.pos];
+      } else if (payload.pos.repl && station.pos.length > 0) {
+        station.pos[station.pos.length - 1] = payload.pos;
+      } else {
+        station.pos.push(payload.pos);
+      }
+      station.mom = payload.pos.mom;
+    }
+  }
+
+  private broadcastEvent(repeaterId: string, topic: string, payload: unknown, timestamp: number): void {
+    for (const session of this.sessions) {
+      if (session.acceptsEvent(repeaterId, topic)) {
+        session.sendEvent(repeaterId, topic, payload, timestamp);
+      }
+    }
+  }
+
+  private broadcastConnectionState(repeaterId: string, state: RepeaterConnectionState): void {
+    for (const session of this.sessions) {
+      if (session.hasRepeaterSubscription(repeaterId)) {
+        session.sendConnectionState(repeaterId, state);
+      }
+    }
+  }
+}

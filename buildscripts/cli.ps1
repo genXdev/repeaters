@@ -1,0 +1,23 @@
+#requires -Version 7.7
+<#
+.SYNOPSIS
+    Unattended bootstrap for the Repeaters build.
+.DESCRIPTION
+    Runs under PowerShell 7.7.0+. Ensures the execution policy is RemoteSigned,
+    makes GenXdev.PWA 3.41.0+ available, and imports it.
+#>
+param (
+)
+
+begin {
+
+    & "$PSScriptRoot\ensuretoolchain.ps1"
+
+    Import-Module -Name "$PSScriptRoot\build.psm1" -Force
+
+    Set-Location "$PSScriptRoot\.."
+
+    Clear-Host
+
+    build -?
+}

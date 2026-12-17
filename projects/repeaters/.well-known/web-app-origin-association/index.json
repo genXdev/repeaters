@@ -1,0 +1,16 @@
+{
+    "web_apps": [
+        {
+           "web_app_identity": "https://pi2nos.hamradio.nl"
+        },
+        {
+           "web_app_identity": "https://pi3utr.hamradio.nl"
+        },
+        {
+           "web_app_identity": "https://catalog.genxdev.net"
+        },
+        {
+           "web_app_identity": "https://hobbyscoop.nl"
+        }
+    ]
+}

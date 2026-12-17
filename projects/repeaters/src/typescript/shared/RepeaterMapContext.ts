@@ -1,0 +1,159 @@
+import type { MapBounds } from "./RepeaterModels.js";
+
+export interface LatLon {
+  lat: number;
+  lon: number;
+}
+
+export interface MapPixel {
+  x: number;
+  y: number;
+}
+
+export interface MapMarkerOptions {
+  lat: number;
+  lon: number;
+  title?: string;
+  label?: string;
+  icon?: string | { url: string; width?: number; height?: number };
+  zIndex?: number;
+  clickable?: boolean;
+}
+
+export interface IMapMarker {
+  setPosition(lat: number, lon: number): void;
+  setIcon(icon: string | { url: string; width?: number; height?: number } | null): void;
+  setLabel(label: string | null): void;
+  setTitle(title: string): void;
+  setVisible(visible: boolean): void;
+  setZIndex(zIndex: number): void;
+  onClick(handler: () => void): () => void;
+  remove(): void;
+}
+
+export interface MapPolylineOptions {
+  path: LatLon[];
+  strokeColor?: string;
+  strokeOpacity?: number;
+  strokeWeight?: number;
+  zIndex?: number;
+}
+
+export interface IMapPolyline {
+  setPath(path: LatLon[]): void;
+  setStrokeColor(strokeColor: string): void;
+  setStrokeOpacity(strokeOpacity: number): void;
+  setVisible(visible: boolean): void;
+  remove(): void;
+}
+
+export interface MapShapeStyleOptions {
+  strokeColor?: string;
+  strokeOpacity?: number;
+  strokeWeight?: number;
+  fillColor?: string;
+  fillOpacity?: number;
+  zIndex?: number;
+  visible?: boolean;
+}
+
+export interface MapCircleOptions extends MapShapeStyleOptions {
+  lat: number;
+  lon: number;
+  radiusMeters: number;
+}
+
+export type MapShapeEventName = "mouseover" | "mouseout" | "click";
+
+export interface IMapCircle {
+  setCenter(lat: number, lon: number): void;
+  setRadius(radiusMeters: number): void;
+  setStrokeOpacity(strokeOpacity: number): void;
+  setOptions(options: MapShapeStyleOptions): void;
+  addListener(eventName: MapShapeEventName, handler: () => void): () => void;
+  setVisible(visible: boolean): void;
+  remove(): void;
+}
+
+export interface MapRectangleOptions extends MapShapeStyleOptions {
+  bounds: MapBounds;
+}
+
+export interface IMapRectangle {
+  setBounds(bounds: MapBounds): void;
+  setOptions(options: MapShapeStyleOptions): void;
+  addListener(eventName: MapShapeEventName, handler: () => void): () => void;
+  setVisible(visible: boolean): void;
+  remove(): void;
+}
+
+export interface IMapBoundsOverlay {
+  setBounds(bounds: MapBounds): void;
+  setVisible(visible: boolean): void;
+  remove(): void;
+}
+
+export interface MapImageOverlayOptions {
+  bounds: MapBounds;
+  imageUrl: string;
+  opacity?: number;
+  mapTypes?: string[];
+}
+
+export interface IMapImageOverlay {
+  setVisible(visible: boolean): void;
+  remove(): void;
+}
+
+export interface MapDomOverlayOptions {
+  lat: number;
+  lon: number;
+  anchorX?: string;
+  anchorY?: string;
+  clickable?: boolean;
+  belowVectors?: boolean;
+}
+
+export interface IMapDomOverlay {
+  setPosition(lat: number, lon: number): void;
+  setVisible(visible: boolean): void;
+  remove(): void;
+}
+
+export type MapEventName =
+  | "bounds_changed"
+  | "zoom_changed"
+  | "maptype_changed"
+  | "idle"
+  | "click"
+  | "mousemove"
+  | "projection_changed"
+  | "dragend";
+
+export interface MapClickPayload {
+  lat: number;
+  lon: number;
+}
+
+export interface IMapContext {
+  getCenter(): LatLon;
+  getZoom(): number;
+  getMapTypeId(): string;
+  setMapTypeId(mapTypeId: string): void;
+  setDraggableCursor(cursor: string): void;
+  getBounds(): MapBounds | null;
+  setCenter(lat: number, lon: number): void;
+  panTo(lat: number, lon: number): void;
+  setZoom(zoom: number): void;
+  fitBounds(bounds: MapBounds): void;
+  project(lat: number, lon: number): MapPixel | null;
+  createMarker(options: MapMarkerOptions): IMapMarker;
+  createPolyline(options: MapPolylineOptions): IMapPolyline;
+  createCircle(options: MapCircleOptions): IMapCircle;
+  createRectangle(options: MapRectangleOptions): IMapRectangle;
+  createImageOverlay(options: MapImageOverlayOptions): IMapImageOverlay;
+  createDomOverlay(element: HTMLElement, options: MapDomOverlayOptions): IMapDomOverlay;
+  createBoundsOverlay(element: HTMLElement, bounds: MapBounds, onDraw?: (heightPixels: number) => void): IMapBoundsOverlay;
+  onMapEvent(eventName: MapEventName, handler: (payload?: any) => void): () => void;
+  getMapElement(): HTMLElement;
+}

@@ -1,0 +1,56 @@
+DirectoryIndex index.html index.json index.js
+
+AddType "text/plain; charset=utf-8" .ps1
+AddType "application/manifest+json; charset=utf-8" .webmanifest
+AddType "application/x-rle; charset=utf-8" .rle
+AddType "application/wasm" .wasm
+AddType "text/plain" .wat
+AddType "application/javascript; charset=utf-8" .js
+AddType "application/javascript; charset=utf-8" .jsx
+AddType "application/typescript; charset=utf-8" .ts
+AddType "application/typescript; charset=utf-8" .tsx
+AddType "text/css; charset=utf-8" .css
+AddType "text/plain; charset=utf-8" .txt
+AddType "application/json; charset=utf-8" .json
+AddType "application/vnd.google-earth.kml+xml; charset=utf-8" .kml
+
+<IfModule mod_headers.c>
+    Header unset Cache-Control
+    Header set Cache-Control "max-age=60, must-revalidate"
+
+    Header unset Server
+    Header unset Content-Security-Policy
+    Header set Content-Security-Policy "default-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https: wss://pi2nos.hamradio.nl wss://source-pi2nos.hamradio.nl  wss://pi3utr.hamradio.nl wss://source-pi3utr.hamradio.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests"
+    Header unset Content-Language
+    Header set Content-Language "en, avk, ar, de, es, fr, it, ja, ko, nl, pl, pt, ru, th, tr, uk, vi, yi, zh"
+    Header unset Service-Worker-Allowed
+    Header set Service-Worker-Allowed "/"
+</IfModule>
+
+<IfModule mod_headers.c>
+    SetEnvIf Request_URI "_cachable_[a-fA-F0-9]{8}\.[a-zA-Z0-9]+$" HAS_HASH
+    Header set Cache-Control "public, max-age=31536000, immutable" env=HAS_HASH
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Reverse Proxies (Requires mod_proxy)
+    RewriteRule ^api/aprs(?:/(.*))?$ http://192.168.1.14:8099/api/aprs/$1 [P,L]
+    RewriteRule ^pi3utr/api/aprs(?:/(.*))?$ http://192.168.1.14:8099/api/aprs/$1 [P,L]
+    RewriteRule ^api(?:/(.*))?$ https://pi2nos.hamnet.nl/api/$1 [P,L]
+    RewriteRule ^history(?:/(.*))?$ https://pi2nos.hamnet.nl/history/$1 [P,L]
+    RewriteRule ^repeater-info.json(?:/(.*))?$ https://pi2nos.hamnet.nl/repeater-info.json [P,L]
+    RewriteRule ^pi3utr/api(?:/(.*))?$ https://pi3utr.hamnet.nl/api/$1 [P,L]
+    RewriteRule ^pi3utr/history(?:/(.*))?$ https://pi3utr.hamnet.nl/history/$1 [P,L]
+    RewriteRule ^pi3utr/repeater-info.json(?:/(.*))?$ https://pi3utr.hamnet.nl/repeater-info.json [P,L]
+
+    RewriteRule ^(.*/)?index\.html$ /$1 [R=301,L]
+
+    RewriteCond %{HTTP_HOST} !^localhost(:\d+)?$ [NC]
+    RewriteCond %{REQUEST_URI} !\.well\-known\/acme-challenge [NC]
+    RewriteCond %{REQUEST_URI} !\/store\/ [NC]
+    RewriteCond %{REQUEST_URI} !(\.apk)$ [NC]
+    RewriteCond %{HTTPS} off
+    RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=302,L]
+</IfModule>

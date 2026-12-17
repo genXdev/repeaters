@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /assets/scripts/
+Disallow: /assets/scripts/*
+Disallow: /src/
+Disallow: /src/*

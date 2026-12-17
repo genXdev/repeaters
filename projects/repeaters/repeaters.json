@@ -1,0 +1,102 @@
+{
+  "defaultRepeaterId": "pi2nos",
+  "repeaters": [
+    {
+      "id": "pi2nos",
+      "callsign": "PI2NOS",
+      "name": "PI2NOS",
+      "googleMapsApiKey": "Enter-Your-GoogleMaps-API-Key-Here",
+      "basePath": "",
+      "endpoints": {
+        "config": "api/config",
+        "info": "api/info",
+        "events": "api/events",
+        "history": "api/history",
+        "telemetryHistory": "api/telemetry/history",
+        "recordings": "api/recordings/{id}",
+        "historyIndex": "history/index.json",
+        "historyRoot": "history/",
+        "profile": "repeater-info.json",
+        "whep": "api/live/whep",
+        "flv": "api/live/flv",
+        "aprsEvents": "api/aprs/events",
+        "aprsStations": "api/aprs/stations"
+      },
+      "profileOverrides": {
+        "map": {
+          "aprs": {
+            "relocations": [
+              {
+                "name": "aruba",
+                "source": {
+                  "latMin": 12.393,
+                  "lonMin": -70.104,
+                  "latMax": 12.640,
+                  "lonMax": -69.845
+                },
+                "destination": {
+                  "latMin": 52.726,
+                  "lonMin": 2.65,
+                  "latMax": 53.005,
+                  "lonMax": 3.0408
+                }
+              },
+              {
+                "name": "curacao",
+                "source": {
+                  "latMin": 12.0245,
+                  "lonMin": -69.193,
+                  "latMax": 12.405,
+                  "lonMax": -68.720
+                },
+                "destination": {
+                  "latMin": 52.135,
+                  "lonMin": 2.65,
+                  "latMax": 52.6195,
+                  "lonMax": 3.443
+                }
+              },
+              {
+                "name": "bonaire",
+                "source": {
+                  "latMin": 12.0115,
+                  "lonMin": -68.435,
+                  "latMax": 12.329,
+                  "lonMax": -68.1565
+                },
+                "destination": {
+                  "latMin": 51.66,
+                  "lonMin": 2.65,
+                  "latMax": 52.0295,
+                  "lonMax": 3.078
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "pi3utr",
+      "callsign": "PI3UTR",
+      "name": "PI3UTR",
+      "googleMapsApiKey": "Enter-Your-GoogleMaps-API-Key-Here",
+      "basePath": "pi3utr/",
+      "endpoints": {
+        "config": "api/config",
+        "info": "api/info",
+        "events": "api/events",
+        "history": "api/history",
+        "telemetryHistory": "api/telemetry/history",
+        "recordings": "api/recordings/{id}",
+        "historyIndex": "history/index.json",
+        "historyRoot": "history/",
+        "profile": "repeater-info.json",
+        "whep": "api/live/whep",
+        "flv": "api/live/flv",
+        "aprsEvents": "api/aprs/events",
+        "aprsStations": "api/aprs/stations"
+      }
+    }
+  ]
+}

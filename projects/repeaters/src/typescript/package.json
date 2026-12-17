@@ -1,0 +1,9 @@
+{
+    "name": "GenXdev",
+    "sideEffects": [
+        "./AppComponents/**/*.js",
+        "./AppComponents/**/*.tsx",
+        "../../../../shared/typescript/AppComponents/*.js",
+        "../../../../shared/typescript/AppComponents/*.tsx"
+    ]
+}

@@ -1,0 +1,351 @@
+{
+  "ProjectName": "repeaters",
+  "SolutionRootFolder": "..\\..\\",
+  "Optimize": false,
+  "Obfuscate": false,
+  "Plugins": [
+    {
+      "PluginName": "CustomPowerShellPlugin",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "ProjectScriptFolder": ".powershell"
+      }
+    },
+    {
+      "PluginName": "TypescriptCompile",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "SourceFolder": "typescript",
+        "RelativeEntryPointLocation": "main.tsx",
+        "JsxRuntime": "Custom",
+        "JsxFactory": "h",
+        "JsxFragmentFactory": "Fragment",
+        "AdditionalEsBuildParams": [],
+        "CommonSharedRelativePath": "../../../../shared/typescript/",
+        "CommonSharedRelativeTargetPath": "../shared/"
+      }
+    },
+    {
+      "PluginName": "TypescriptCompile",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "Target": "ServiceWorker",
+        "SourceFolder": "serviceworker",
+        "RelativeEntryPointLocation": "serviceworker.ts",
+        "CommonSharedRelativePath": "../../../../shared/typescript/",
+        "CommonSharedRelativeTargetPath": "../shared/"
+      }
+    },
+    {
+      "PluginName": "TypescriptCompile",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "Target": "WebWorker",
+        "SourceFolder": "apiworker",
+        "RelativeEntryPointLocation": "apiworker.ts",
+        "CommonSharedRelativePath": "../../../../shared/typescript/",
+        "CommonSharedRelativeTargetPath": "../shared/"
+      }
+    },
+    {
+      "PluginName": "PWAStyleBundlerPlugin",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "Bundles": [
+          {
+            "SourceRoot": "src\\typescript",
+            "Name": "repeaters"
+          },
+          {
+            "SourceRoot": "..\\..\\shared\\typescript\\",
+            "Name": "shared"
+          }
+        ]
+      }
+    },
+    {
+      "PluginName": "PWAMetaPlugin",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "Features": {
+          "Htaccess": true
+        },
+        "AppMetaData": {
+          "IncludeInCatalog": false,
+          "CatalogIndex": 6,
+          "Robots": {
+            "Index": true,
+            "Follow": true
+          },
+          "SiteUrlOptimized": "https://pi2nos.hamradio.nl/",
+          "SiteUrlUnoptimized": "https://source-pi2nos.hamradio.nl/",
+          "ContentSecurityPolicyOptimized": "default-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https: wss://pi2nos.hamradio.nl wss://source-pi2nos.hamradio.nl  wss://pi3utr.hamradio.nl wss://source-pi3utr.hamradio.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
+          "ContentSecurityPolicyUnoptimized": "default-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https: wss://pi2nos.hamradio.nl wss://source-pi2nos.hamradio.nl  wss://pi3utr.hamradio.nl wss://source-pi3utr.hamradio.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
+          "AppFileName": "repeaters",
+          "OgType": "website",
+          "Author": "genXdev",
+          "Description": "statuspage for dutch amateur radio repeaters",
+          "LongDescription": "A graphical statuspage for dutch amateur radio repeaters.",
+          "ThemeColor": "#191919",
+          "VirtualDir": "",
+          "BackgroundColor": "#051A45",
+          "ShortName": "repeaters",
+          "Orientation": "any",
+          "ArticleTags": [
+            "entertainment",
+            "hamradio",
+            "amateurradio",
+            "utilities",
+            "personalization"
+          ],
+          "SiteName": "repeaters",
+          "Shortcuts": [
+            {
+              "Url": "/#/map/google/pi2nos",
+              "Name": "PI2NOS",
+              "Description": "Open PI2NOS statuspage"
+            },
+            {
+              "Url": "/#/map/google/pi3utr",
+              "Name": "PI3UTR",
+              "Description": "Open PI3UTR statuspage"
+            },
+          ],
+          "HandleLinks": "not-preferred",
+          "LaunchHandler": {
+            "ClientMode": [
+              "navigate-existing",
+              "auto"
+            ]
+          }
+        },
+        "AdditionalPages": [
+        ],
+        "AssociatedWebAppsOptimized": [
+          "https://pi2nos.hamradio.nl/",
+          "https://pi3utr.hamradio.nl/",
+          "https://catalog.genxdev.net/",
+          "https://hobbyscoop.nl/"
+        ],
+        "AssociatedWebAppsUnoptimized": [
+          "https://source-pi2nos.hamradio.nl",
+          "https://source-pi3utr.hamradio.nl",
+          "https://source-catalog.pi2nos.hamradio.nl",
+          "https://source-catalog.genxdev.net/",
+          "https://hobbyscoop.nl/"
+        ],
+        "ManifestExtensions": {
+          "Enabled": true,
+          "IdOptimized": "https://pi2nos.hamradio.nl",
+          "IdUnoptimized": "https://source-pi2nos.hamradio.nl",
+          "Display": "fullscreen",
+          "DisplayOverride": [
+            "fullscreen",
+            "standalone"
+          ]
+        },
+        "ThemeColors": {
+          "Enabled": true,
+          "Light": "#ffffff",
+          "Dark": "#191919"
+        },
+        "StructuredData": {
+          "Enabled": true,
+          "ApplicationCategory": "Entertainment",
+          "OperatingSystem": "All",
+          "Price": "0",
+          "PriceCurrency": "EUR"
+        },
+        "OEmbed": [
+          {
+            "Enabled": true,
+            "EndpointPath": "oembed/index.json",
+            "Endpoint": "https://pi2nos.hamradio.nl/oembed/",
+            "Format": "json",
+            "Type": "rich",
+            "Version": "1.0",
+            "Title": "statuspage for dutch amateur radio repeaters",
+            "AuthorName": "GenXdev",
+            "AuthorUrl": "https://pi2nos.hamradio.nl",
+            "ProviderName": "GenXdev",
+            "ProviderUrl": "https://pi2nos.hamradio.nl",
+            "CacheAge": 3600,
+            "Width": 720,
+            "Height": 1280,
+            "ThumbnailUrl": "https://pi2nos.hamradio.nl/assets/images/oembed/720x1280.png",
+            "ThumbnailWidth": 720,
+            "ThumbnailHeight": 1280,
+            "AllowDirectives": [
+              "autoplay",
+              "fullscreen",
+              "picture-in-picture"
+            ],
+            "SandboxDirectives": []
+          }
+        ],
+        "WebServer": {
+          "CustomErrors": "On",
+          "MaxUrl": 32768,
+          "MaxQueryString": 16384,
+          "MimeTypes": [
+            {
+              "FileExtension": ".ps1",
+              "MimeType": "text/plain; charset=utf-8"
+            },
+            {
+              "FileExtension": ".webmanifest",
+              "MimeType": "application/manifest+json; charset=utf-8"
+            },
+            {
+              "FileExtension": ".rle",
+              "MimeType": "application/x-rle; charset=utf-8"
+            },
+            {
+              "FileExtension": ".wasm",
+              "MimeType": "application/wasm"
+            },
+            {
+              "FileExtension": ".wat",
+              "MimeType": "text/plain"
+            },
+            {
+              "FileExtension": ".js",
+              "MimeType": "application/javascript; charset=utf-8"
+            },
+            {
+              "FileExtension": ".jsx",
+              "MimeType": "application/javascript; charset=utf-8"
+            },
+            {
+              "FileExtension": ".ts",
+              "MimeType": "application/typescript; charset=utf-8"
+            },
+            {
+              "FileExtension": ".tsx",
+              "MimeType": "application/typescript; charset=utf-8"
+            },
+            {
+              "FileExtension": ".css",
+              "MimeType": "text/css; charset=utf-8"
+            },
+            {
+              "FileExtension": ".txt",
+              "MimeType": "text/plain; charset=utf-8"
+            },
+            {
+              "FileExtension": ".json",
+              "MimeType": "application/json; charset=utf-8"
+            },
+            {
+              "FileExtension": ".kml",
+              "MimeType": "application/vnd.google-earth.kml+xml; charset=utf-8"
+            }
+          ],
+          "ExtraHeaders": [
+            {
+              "Name": "Content-Language",
+              "Value": "en, avk, ar, de, es, fr, it, ja, ko, nl, pl, pt, ru, th, tr, uk, vi, yi, zh"
+            },
+            {
+              "Name": "Service-Worker-Allowed",
+              "Value": "/"
+            }
+          ],
+          "RemovedHeaders": [
+            "Server"
+          ],
+          "EnableHttpsRedirect": true,
+          "HttpsRedirectExceptions": [
+            "\\.well\\-known\\/acme-challenge",
+            "\\/store\\/",
+            "(\\.apk)$"
+          ],
+          "ReverseProxyEndpoints": [
+            {
+              "Path": "api/aprs/",
+              "TargetUrl": "https://pi2nos.hamnet.nl/api/aprs/{R:1}"
+            },
+            {
+              "Path": "pi3utr/api/aprs/",
+              "TargetUrl": "https://pi2nos.hamnet.nl/api/aprs/{R:1}"
+            },
+            {
+              "Path": "api/",
+              "TargetUrl": "https://pi2nos.hamnet.nl/api/{R:1}"
+            },
+            {
+              "Path": "history/",
+              "TargetUrl": "https://pi2nos.hamnet.nl/history/{R:1}"
+            },
+            {
+              "Path": "repeater-info.json",
+              "TargetUrl": "https://pi2nos.hamnet.nl/repeater-info.json"
+            },
+            {
+              "Path": "pi3utr/api/",
+              "TargetUrl": "https://pi3utr.hamnet.nl/api/{R:1}"
+            },
+            {
+              "Path": "pi3utr/history/",
+              "TargetUrl": "https://pi3utr.hamnet.nl/history/{R:1}"
+            },
+            {
+              "Path": "pi3utr/repeater-info.json",
+              "TargetUrl": "https://pi3utr.hamnet.nl/repeater-info.json"
+            }
+          ],
+          "CacheableMaxAgeSeconds": 31536000,
+          "UncacheableMaxAgeSeconds": 60,
+          "WwwRedirect": false
+        },
+        "ServiceWorker": {
+          "AutoInstall": true
+        }
+      }
+    },
+    {
+      "PluginName": "PWAAssetsDeployment",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "FileIncludes": [],
+        "FileExcludes": [
+          "README.md"
+        ],
+        "ExtraFileExcludesOptimized": []
+      }
+    }
+  ],
+  "SourceFolderName": "src",
+  "ProjectRelativeOutputPath": "..\\..\\build",
+  "AssetsFolderName": "assets",
+  "ImageAssetsFolderName": "images",
+  "AudioAssetsFolderName": "audio",
+  "DataAssetsFolderName": "data",
+  "ScriptAssetsFolderName": "scripts",
+  "ScriptBundleAssetsFolderName": "scripts",
+  "FixedFilenames": [
+    "robots.txt",
+    "serviceworker.js",
+    ".htaccess",
+    "web.config",
+    "favicon.ico",
+    "index.html",
+    "index.json"
+  ],
+  "ErrorOutput": "Pretty",
+  "SuccessOutput": "Pretty",
+  "FileIncludes": [],
+  "FileExcludes": [
+    "*.pdn",
+    "repeaters.config.schema.json",
+    "AGENTS.md"
+  ],
+  "ExtraFileExcludesOptimized": []
+}

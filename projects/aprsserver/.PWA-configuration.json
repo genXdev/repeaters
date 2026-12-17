@@ -1,0 +1,15 @@
+{
+  "ProjectName": "aprsserver",
+  "SolutionRootFolder": "..\\..\\",
+  "Plugins": [
+    {
+      "PluginName": "CustomPowerShellPlugin",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "ProjectScriptFolder": ".powershell"
+      }
+    }
+  ],
+  "ProjectRelativeOutputPath": "..\\..\\build"
+}

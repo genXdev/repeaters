@@ -1,0 +1,22 @@
+[Unit]
+Description=GenXdev APRS-IS ingest
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=genxdev-aprs
+Group=genxdev-aprs
+Environment=APRS_CONFIG=/etc/genxdev-aprs/config.php
+ExecStart=/usr/bin/php /opt/genxdev-aprs/bin/aprs-ingest.php
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/genxdev-aprs
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

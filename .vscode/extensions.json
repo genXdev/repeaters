@@ -1,0 +1,12 @@
+{
+    "recommendations": [
+        "kakumei.ts-debug",
+        "dbaeumer.vscode-eslint",
+        "nikolaosgeorgiou.html-fmt-vscode",
+        "dtsvet.vscode-wasm",
+        "ecmel.vscode-html-css",
+        "michaeljolley.vscode-vs-outlining",
+        "yzhang.markdown-all-in-one"
+    ],
+    "unwantedRecommendations": []
+}

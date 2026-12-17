@@ -1,0 +1,125 @@
+{
+  "window.zoomLevel": 1,
+  "explorer.confirmDelete": false,
+  "debug.onTaskErrors": "showErrors",
+  "[html]": {
+    "editor.defaultFormatter": "NikolaosGeorgiou.html-fmt-vscode"
+  },
+  "[javascript]": {
+    "editor.defaultFormatter": "vscode.typescript-language-features"
+  },
+  "[typescript]": {
+    "editor.defaultFormatter": "vscode.typescript-language-features"
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "vscode.typescript-language-features"
+  },
+  "[markdown]": {
+    "editor.formatOnSave": false,
+    "editor.formatOnPaste": false
+  },
+  "files.autoSave": "afterDelay",
+  "files.trimTrailingWhitespace": true,
+  "files.defaultLanguage": "powershell",
+  "editor.formatOnSaveMode": "file",
+  "editor.formatOnSave": false,
+  "editor.formatOnPaste": true,
+  "editor.folding": true,
+  "editor.foldingStrategy": "auto",
+  "editor.foldingHighlight": true,
+  "javascript.updateImportsOnFileMove.enabled": "always",
+  "terminal.integrated.allowMnemonics": true,
+  "terminal.integrated.defaultLocation": "view",
+  "powershell.scriptAnalysis.enable": true,
+  "powershell.enableProfileLoading": true,
+  "powershell.codeFolding.enable": true,
+  "powershell.buttons.showRunButtons": true,
+  "powershell.integratedConsole.suppressStartupBanner": true,
+  "powershell.codeFormatting.useCorrectCasing": false,
+  "workbench.panel.defaultLocation": "bottom",
+  "debug.javascript.usePreview": true,
+  "debug.console.closeOnEnd": true,
+  "powershell.codeFormatting.autoCorrectAliases": false,
+  "powershell.codeFormatting.fullyQualifiedCmdletNames": true,
+  "powershell.codeFormatting.whitespaceBetweenParameters": true,
+  "powershell.debugging.createTemporaryIntegratedConsole": true,
+  "git.autofetch": false,
+  "git.enableSmartCommit": true,
+  "terminal.integrated.copyOnSelection": true,
+  "terminal.integrated.tabs.enabled": true,
+  "terminal.integrated.tabs.focusMode": "singleClick",
+  "terminal.integrated.tabs.location": "right",
+  "powershell.promptToUpdatePowerShell": false,
+  "workbench.settings.useSplitJSON": false,
+  "workbench.sideBar.location": "left",
+  "workbench.startupEditor": "readme",
+  "terminal.integrated.allowWorkspaceConfiguration": true,
+  "terminal.integrated.cursorBlinking": true,
+  "terminal.integrated.cursorStyle": "underline",
+  "terminal.integrated.cwd": ".\\",
+  "terminal.integrated.profiles.windows": {
+    "PowerShell": {
+      "source": "PowerShell",
+      "icon": "terminal-powershell",
+    },
+    "Command Prompt": {
+      "path": [
+        "${env:windir}\\Sysnative\\cmd.exe",
+        "${env:windir}\\System32\\cmd.exe"
+      ],
+      "args": [],
+      "icon": "terminal-cmd"
+    },
+    "Git Bash": {
+      "source": "Git Bash"
+    }
+  },
+  "powershell.codeFormatting.aliasesToExpand": [
+    "Microsoft.PowerShell.Management",
+    "Microsoft.PowerShell.Utility",
+    "Microsoft.PowerShell.Management",
+    "Microsoft.PowerShell.Utility",
+    "GenXdev",
+    "GenXdev.PWA",
+    "GenXdev.psm1",
+    "GenXdev.PWA.psm1",
+  ],
+  "chat.agent.enabled": true,
+  "copilot.enabled": false,
+  "powershell.codeFormatting.pipelineIndentationStyle": "IncreaseIndentationForFirstPipeline",
+  "github.copilot.chat.codeGeneration.useInstructionFiles": true,
+  "github.copilot.chat.instructionFiles.enabled": true,
+  "github.copilot.chat.instructionFiles.searchPaths": [
+    "AGENTS.md"
+  ],
+  "github.copilot.enable": {
+    "*": false,
+    "plaintext": true,
+    "markdown": false,
+    "scminput": false,
+    "powershell": true,
+    "xml": true
+  },
+  "github.copilot.advanced": {
+    "debug.overrideEngine": "",
+    "debug.testOverrideProxyUrl": ""
+  },
+  "github.copilot.chat.codeGeneration.instructions": [
+    {
+      "file": ".github/copilot-instructions.md"
+    }
+  ],
+  "terminal.integrated.shellIntegration.enabled": false,
+  "chat.hookFilesLocations": {
+    "agents.md": true,
+    "README.md": true
+  },
+  "chat.byokUtilityModelDefault": "mainAgent",
+  "chat.agent.maxRequests": 5000,
+  "chat.editing.explainChanges.enabled": true,
+  "chat.restoreLastPanelSession": true,
+  "chat.viewProgressBadge.enabled": true,
+  "chat.tools.terminal.terminalProfile.windows": {},
+  "chat.useNestedAgentsMdFiles": true,
+  "git.ignoreLimitWarning": true
+}

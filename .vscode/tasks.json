@@ -1,0 +1,147 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run Typescript Compiler Watchmode",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-NoLogo",
+        "-MTA",
+        "-File",
+        "${workspaceFolder}\\.configs\\watchmode.ps1"
+      ],
+      "type": "process",
+      "isBackground": true,
+      "runOptions": {
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "revealProblems": "onProblem",
+        "focus": true,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": true,
+        "group": "build"
+      },
+      "problemMatcher": [
+        {
+          "owner": "tsc-static",
+          "fileLocation": [
+            "relative",
+            "${workspaceFolder}"
+          ],
+          "pattern": {
+            "regexp": "^([^\\s].*)\\((\\d+),(\\d+)\\):\\s+(error|warning)\\s+(TS\\d+):\\s+(.*)$",
+            "file": 1,
+            "line": 2,
+            "column": 3,
+            "severity": 4,
+            "code": 5,
+            "message": 6
+          }
+        },
+        {
+          "owner": "asc-static",
+          "fileLocation": "autoDetect",
+          "pattern": {
+            "regexp": "^(?:ERROR\\s+)?([^:]+):(\\d+):(\\d+):\\s+(error|warning)?\\s*(AS\\d+)?:?\\s*(.*)$",
+            "file": 1,
+            "line": 2,
+            "column": 3,
+            "severity": 4,
+            "code": 5,
+            "message": 6
+          }
+        },
+        {
+          "owner": "PowerShellCustom",
+          "fileLocation": "autoDetect",
+          "pattern": [
+            {
+              "regexp": " (.+) At (.*\\.psm?1):(\\d*) char:(\\d*)(.*)",
+              "message": 1,
+              "file": 2,
+              "line": 3,
+              "column": 4
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "(.+)",
+              "message": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Compile Repeaters",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "'${workspaceFolder}\\build.cmd';"
+      ],
+      "type": "process",
+      "runOptions": {
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "revealProblems": "onProblem",
+        "focus": true,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": true,
+        "group": "build"
+      },
+      "problemMatcher": [
+        {
+          "owner": "PowerShellCustom",
+          "fileLocation": "autoDetect",
+          "pattern": [
+            {
+              "regexp": " (.+) At (.*\\.psm?1):(\\d*) char:(\\d*)(.*)",
+              "message": 1,
+              "file": 2,
+              "line": 3,
+              "column": 4
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "(.+)",
+              "message": 1
+            }
+          ]
+        },
+        {
+          "owner": "tsc-pretty-errors",
+          "fileLocation": "absolute",
+          "severity": "error",
+          "pattern": [
+            {
+              "regexp": "([^\\[]+)\\[([^\\[]+)\\((\\d+),(\\d+)\\): error (TS\\d+): ([^\\]]+)\\]$",
+              "file": 2,
+              "line": 3,
+              "column": 4,
+              "code": 5,
+              "message": 6
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

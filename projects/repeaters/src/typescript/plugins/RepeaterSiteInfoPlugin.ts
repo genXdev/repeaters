@@ -1,0 +1,616 @@
+import { h } from "../../../../../shared/typescript/AppComponents/jsxRuntime.js";
+import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
+import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import type { IMapImageOverlay } from "../shared/RepeaterMapContext.js";
+import type { ReceiverSqlState, TransmitterInfo, VoterSqlStateEvent } from "../shared/RepeaterModels.js";
+import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
+import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
+import { getRepeaterLanguage, translateRepeater } from "../RepeaterTranslations.js";
+import { formatFrequencyMhz, getSqlColor, translateRelocatedLocation } from "./PluginHelpers.js";
+import {
+  RepeaterReceiverClickEventName,
+  RepeaterReceiverHoverEventName
+} from "./RepeaterRxPresenterHelpers.js";
+import type { RepeaterReceiverEventDetail } from "./RepeaterRxPresenterHelpers.js";
+
+const siteInfoStyles: string = `
+:host {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: calc(var(--repeater-timeline-height, 0em) + var(--repeater-audio-levels-height, 0em));
+    width: 22em;
+    z-index: 3500;
+    display: block;
+    overflow: hidden;
+    box-sizing: border-box;
+    background-color: var(--repeater-color-site-info-bg);
+    color: var(--repeater-color-text);
+    font-family: var(--repeater-font-family);
+    text-shadow: 1px 1px 2px var(--repeater-color-site-info-text-shadow);
+}
+
+.bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: 50% 0%;
+    background-repeat: no-repeat;
+}
+
+.bg-tint {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: var(--repeater-color-site-info-tint);
+}
+
+.content {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    box-sizing: border-box;
+    padding: 0.5em;
+    font-size: 140%;
+    line-height: 1.25;
+}
+
+h2 {
+    color: var(--repeater-color-text);
+    font-size: 1.5em;
+    line-height: 1.2;
+    margin: 0.1em 0 0.1em 0;
+}
+
+h3 {
+    color: var(--repeater-color-text);
+    font-size: 75%;
+    line-height: 1.2;
+    font-style: italic;
+    margin: 0.1em 0 0.3em 0;
+}
+
+.homepage {
+    color: var(--repeater-color-text);
+    text-decoration: none;
+    font-size: 70%;
+    display: inline-block;
+    margin-bottom: 0.4em;
+}
+
+.section {
+    display: block;
+    margin-bottom: 0.5em;
+}
+
+.columns {
+    display: flex;
+    align-items: stretch;
+    background-color: var(--repeater-color-site-info-column-bg);
+    border-left: var(--repeater-color-site-info-border-light) solid 1px;
+    border-top: var(--repeater-color-site-info-border-light) solid 1px;
+    border-bottom: var(--repeater-color-site-info-border-dark) solid 1px;
+    border-right: var(--repeater-color-site-info-border-dark) solid 1px;
+    box-sizing: border-box;
+    padding: 0.15em 0.2em 0.2em 0.2em;
+    line-height: 1.25;
+}
+
+.columns.clickable {
+    cursor: pointer;
+}
+
+.columns.clickable:hover {
+    background-color: var(--repeater-color-site-info-column-hover);
+}
+
+.title {
+    width: 50%;
+    font-size: 80%;
+    color: var(--repeater-color-text);
+    text-shadow: 1px 1px 4px var(--repeater-color-site-info-text-shadow);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.value {
+    width: 50%;
+    text-align: right;
+    font-size: 80%;
+    color: var(--repeater-color-text);
+    padding-right: 0.4em;
+    box-sizing: border-box;
+    text-shadow: 1px 1px 4px var(--repeater-color-site-info-text-shadow);
+}
+
+.valueSfx {
+    margin-left: 0.3em;
+}
+
+.sectionTitle {
+    padding-bottom: 0.5em;
+    margin-bottom: 0.3em;
+    margin-top: 0.8em;
+    font-size: 75%;
+    color: var(--repeater-color-text);
+}
+
+.level-row {
+    font-size: 80%;
+    padding: 0.05em 0.2em;
+}
+
+.level-name {
+    color: var(--repeater-color-sql-open);
+}
+
+.level-value {
+    float: right;
+}
+
+.timeline-shortcuts {
+    display: none;
+}
+
+:host(.timeline-visible) .timeline-shortcuts {
+    display: block;
+}
+
+.columns.selected {
+    background-color: var(--repeater-color-site-info-column-selected);
+}
+
+.full {
+    width: 100%;
+}
+
+select {
+    width: 100%;
+    box-sizing: border-box;
+    border: 0.15em solid var(--repeater-color-input-border);
+    border-radius: 0.2em;
+    background-color: var(--repeater-color-input-bg);
+    color: var(--repeater-color-input-text);
+    font-family: inherit;
+    font-size: 80%;
+    cursor: pointer;
+}
+
+select option {
+    color: var(--repeater-color-input-text);
+    background-color: var(--repeater-color-input-bg);
+}
+`;
+
+export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
+
+  protected static get ownStyles(): ReadonlyArray<string> {
+    return [siteInfoStyles];
+  }
+
+  private contentElement: HTMLElement | null = null;
+  private backgroundElement: HTMLElement | null = null;
+  private smartValues: boolean = false;
+  private lastVoterState: VoterSqlStateEvent | null = null;
+  private liveReceiverId: string | null = null;
+  private historicalReceiverId: string | null = null;
+  private historical: boolean = false;
+  private hoveredReceiverId: string | null = null;
+  private pinnedReceiverId: string | null = null;
+  private selectedTxId: string | null = null;
+  private selectedCoverageSetId: string | null = null;
+  private coverageOverlay: IMapImageOverlay | null = null;
+
+  protected render(): void {
+    this.contentElement = h("div", { className: "content" });
+    const background: HTMLElement = h("div", { className: "bg" });
+    this.backgroundElement = background;
+    this.Shadow.replaceChildren(
+      background,
+      h("div", { className: "bg-tint" }),
+      this.contentElement
+    );
+  }
+
+  protected onPluginAttached(context: RepeaterMapPluginContext): void {
+    window.addEventListener("repeater-language-changed", this.onLanguageChanged);
+    window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
+    window.addEventListener(RepeaterReceiverHoverEventName, this.onReceiverHover);
+    window.addEventListener(RepeaterReceiverClickEventName, this.onReceiverClick);
+    if (this.lastVoterState !== null) {
+      this.liveReceiverId = this.pickActiveReceiver(this.lastVoterState.rx);
+    }
+    this.updateAutoBackground();
+    this.refresh();
+  }
+
+  protected onPluginDetached(): void {
+    window.removeEventListener("repeater-language-changed", this.onLanguageChanged);
+    window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
+    window.removeEventListener(RepeaterReceiverHoverEventName, this.onReceiverHover);
+    window.removeEventListener(RepeaterReceiverClickEventName, this.onReceiverClick);
+    this.hoveredReceiverId = null;
+    this.pinnedReceiverId = null;
+    this.removeCoverageOverlay();
+  }
+
+  private onReceiverHover = (event: Event): void => {
+    const detail: RepeaterReceiverEventDetail = (event as CustomEvent<RepeaterReceiverEventDetail>).detail;
+    if (!detail || detail.repeaterId !== this.repeaterId) return;
+    this.hoveredReceiverId = detail.receiverId;
+    this.updateAutoBackground();
+  };
+
+  private onReceiverClick = (event: Event): void => {
+    const detail: RepeaterReceiverEventDetail = (event as CustomEvent<RepeaterReceiverEventDetail>).detail;
+    if (!detail || detail.repeaterId !== this.repeaterId || !detail.receiverId) return;
+    this.pinnedReceiverId = this.pinnedReceiverId === detail.receiverId ? null : detail.receiverId;
+    this.updateAutoBackground();
+  };
+
+  private pickActiveReceiver(rxState: Record<string, ReceiverSqlState> | undefined): string | null {
+    if (!rxState || !this.isPluginAttached) return null;
+
+    const context: RepeaterMapPluginContext = this.pluginContext;
+    const declaredOrder: string[] = context.profile.raw.rxlist ?? context.info.rxlist ?? [];
+    const receiverIds: string[] = Array.from(new Set<string>([
+      ...declaredOrder,
+      ...Object.keys(context.profile.raw.rx ?? {}),
+      ...Object.keys(context.info.rx ?? {}),
+      ...Object.keys(rxState)
+    ]));
+
+    let bestId: string | null = null;
+    let bestRank: number = 0;
+    let bestLevel: number = -Infinity;
+
+    for (const receiverId of receiverIds) {
+      const receiverState = rxState[receiverId];
+      if (!receiverState) continue;
+
+      const rank: number = receiverState.sql === "active" ? 2 : receiverState.sql === "open" ? 1 : 0;
+      if (rank === 0) continue;
+
+      const level: number = Number(receiverState.lvl ?? 0);
+      if (rank > bestRank || (rank === bestRank && level > bestLevel)) {
+        bestId = receiverId;
+        bestRank = rank;
+        bestLevel = level;
+      }
+    }
+
+    return bestId;
+  }
+
+  private receiverImageUrl(receiverId: string | null): string | null {
+    if (!receiverId || !this.isPluginAttached) return null;
+
+    const context: RepeaterMapPluginContext = this.pluginContext;
+    const receiver = context.profile.raw.rx?.[receiverId] ?? context.info.rx?.[receiverId];
+    const locationName: string | undefined = receiver?.location;
+    if (!locationName) return null;
+
+    return context.profile.locationImageUrls.get(locationName) ?? null;
+  }
+
+  private updateAutoBackground(): void {
+    if (!this.isPluginAttached || this.selectedTxId !== null) return;
+
+    const autoReceiverId: string | null = this.historical ? this.historicalReceiverId : this.liveReceiverId;
+    const receiverId: string | null = this.hoveredReceiverId ?? this.pinnedReceiverId ?? autoReceiverId;
+    this.setBackgroundImage(this.receiverImageUrl(receiverId) ?? this.pluginContext.profile.defaultLocationImageUrl);
+  }
+
+  private onHistoryState = (event: Event): void => {
+    const detail: RepeaterHistoryStateDetail = (event as CustomEvent<RepeaterHistoryStateDetail>).detail;
+    if (!detail || detail.repeaterId !== this.repeaterId) return;
+
+    this.historical = detail.active;
+    if (detail.active && detail.state?.available) {
+      const voterEvent = (detail.state.events["Voter:sql_state"]
+        ?? detail.state.events["Voter_sql_state"]) as VoterSqlStateEvent | undefined;
+      this.historicalReceiverId = this.pickActiveReceiver(voterEvent?.rx);
+    } else {
+      this.historicalReceiverId = null;
+    }
+
+    this.updateAutoBackground();
+  };
+
+  private removeCoverageOverlay(): void {
+    this.coverageOverlay?.remove();
+    this.coverageOverlay = null;
+  }
+
+  private setBackgroundImage(url: string): void {
+    if (this.backgroundElement) {
+      this.backgroundElement.style.backgroundImage = "url('" + url + "')";
+    }
+  }
+
+  private handleTxClick(txId: string, tx: TransmitterInfo): void {
+    if (!this.isPluginAttached) return;
+
+    if (this.selectedTxId === txId) {
+      this.selectedTxId = null;
+      this.selectedCoverageSetId = null;
+      this.removeCoverageOverlay();
+      this.updateAutoBackground();
+      this.refresh();
+      return;
+    }
+
+    this.selectedTxId = txId;
+    const coverageSetList: string[] = tx.map?.coverage?.setList ?? [];
+    if (!this.selectedCoverageSetId || !coverageSetList.includes(this.selectedCoverageSetId)) {
+      this.selectedCoverageSetId = coverageSetList.length > 0 ? coverageSetList[0] : null;
+    }
+    this.applySelectedTx();
+    const location = this.pluginContext.profile.raw.location?.[tx.location];
+    if (location) {
+      const translated = translateRelocatedLocation(this.pluginContext.profile, { lat: location.lat, lon: location.lon });
+      this.mapContext.panTo(translated.lat, translated.lon);
+    }
+    this.refresh();
+  }
+
+  private applySelectedTx(): void {
+    if (!this.isPluginAttached) return;
+
+    this.removeCoverageOverlay();
+    const context: RepeaterMapPluginContext = this.pluginContext;
+    const txId: string | null = this.selectedTxId;
+    const tx: TransmitterInfo | undefined = txId ? context.profile.raw.tx?.[txId] : undefined;
+
+    if (!tx) {
+      this.updateAutoBackground();
+      return;
+    }
+
+    this.setBackgroundImage(context.profile.locationImageUrls.get(tx.location) ?? context.profile.defaultLocationImageUrl);
+
+    const coverage = tx.map?.coverage;
+    if (!coverage?.set || coverage.setList.length === 0) return;
+
+    const selectedSetId: string | null = this.selectedCoverageSetId;
+    const setId: string = selectedSetId && coverage.set[selectedSetId]
+      ? selectedSetId
+      : coverage.setList[0];
+    const coverageSet = coverage.set[setId];
+    if (!coverageSet) return;
+
+    this.selectedCoverageSetId = setId;
+    const imageUrl: string | undefined = context.profile.coverageImageUrls.get(coverageSet.imageUrl);
+    if (!imageUrl) return;
+
+    this.coverageOverlay = this.mapContext.createImageOverlay({
+      bounds: coverage.bounds,
+      imageUrl: imageUrl,
+      opacity: 1
+    });
+  }
+
+  private onLanguageChanged = (): void => {
+    this.refresh();
+  };
+
+  protected onVoterSqlState(repeaterId: string, payload: VoterSqlStateEvent): void {
+    this.lastVoterState = payload;
+    if (this.isPluginAttached) {
+      this.liveReceiverId = this.pickActiveReceiver(payload.rx);
+      if (!this.historical) this.updateAutoBackground();
+    }
+    if (this.smartValues) this.refreshSmartValues();
+  }
+
+  protected onRepeaterSnapshot(repeaterId: string, state: any): void {
+    const event: VoterSqlStateEvent | undefined = state?.live?.events?.["Voter_sql_state"]
+      ?? state?.live?.events?.["Voter:sql_state"];
+    if (event) {
+      this.lastVoterState = event;
+      if (this.isPluginAttached) {
+        this.liveReceiverId = this.pickActiveReceiver(event.rx);
+        if (!this.historical) this.updateAutoBackground();
+      }
+      if (this.smartValues) this.refreshSmartValues();
+    }
+  }
+
+  private refresh(): void {
+    if (!this.contentElement || !this.isPluginAttached) return;
+
+    const context: RepeaterMapPluginContext = this.pluginContext;
+    const profile = context.profile.raw;
+    const children: HTMLElement[] = [];
+
+    const language: string = getRepeaterLanguage();
+    const translatedName: string | undefined = context.profile.translations[language]?.name;
+    children.push(h("div", { className: "section" },
+      h("h2", null, profile.callsign.toUpperCase()),
+      h("h3", null, translatedName ?? profile.name),
+      profile.uri?.homepage
+        ? h("a", { className: "homepage", href: profile.uri.homepage, target: "_blank", rel: "noopener" }, profile.uri.homepage)
+        : null
+    ));
+
+    if (this.smartValues) {
+      const smartContainer: HTMLElement = h("div", { className: "section smart-values" });
+      const toggle: HTMLElement = h("div", {
+        className: "columns clickable",
+        onClick: (): void => {
+          this.smartValues = false;
+          this.refresh();
+        }
+      },
+        h("div", { className: "title" }, translateRepeater("siteInfo.smartValues", "Show open receiver names")),
+        h("div", { className: "value" }, translateRepeater("siteInfo.hide", "hide"))
+      );
+      this.contentElement.replaceChildren(...children, h("div", { className: "section" }, toggle), smartContainer);
+      this.refreshSmartValues();
+      return;
+    }
+
+    const sections: HTMLElement[] = [];
+
+    if (profile.output_freq > 0) {
+      sections.push(this.frequencyRow(translateRepeater("siteInfo.outputFrequency", "output freq."), formatFrequencyMhz(profile.output_freq), "MHz", profile.output_freq / 1000000 + " MHz"));
+    }
+
+    if (profile.input_freq > 0) {
+      sections.push(this.frequencyRow(translateRepeater("siteInfo.inputFrequency", "input freq."), formatFrequencyMhz(profile.input_freq), "MHz", profile.input_freq / 1000000 + " MHz"));
+    }
+
+    if (profile.ctcss_in > 0 || profile.ctcss_out > 0) {
+      if (profile.ctcss_in > 0) {
+        sections.push(this.frequencyRow(translateRepeater("siteInfo.inputCTCSS", "ctcss input"), String(profile.ctcss_in), "Hz", profile.ctcss_in + " Hz"));
+      }
+      if (profile.ctcss_out > 0) {
+        sections.push(this.frequencyRow(translateRepeater("siteInfo.outputCTCSS", "ctcss output"), String(profile.ctcss_out), "Hz", profile.ctcss_out + " Hz"));
+      }
+    } else {
+      sections.push(h("div", { className: "columns" },
+        h("div", { className: "title" }, translateRepeater("siteInfo.CTCSS", "ctcss")),
+        h("div", { className: "value" }, translateRepeater("siteInfo.disabled", "disabled"))
+      ));
+    }
+
+    if (profile.echolink_id > 0) {
+      sections.push(h("div", { className: "columns" },
+        h("div", { className: "title" }, translateRepeater("siteInfo.echoLinkId", "echolink node")),
+        h("div", { className: "value" }, String(profile.echolink_id))
+      ));
+    }
+
+    const txRows: HTMLElement[] = [];
+    for (const txId of profile.txlist ?? []) {
+      const tx = profile.tx[txId];
+      if (!tx || tx.type !== "radio" || tx.name === "?") continue;
+
+      const antenna = profile.antenna?.[tx.antenna];
+      if (!antenna) continue;
+
+      txRows.push(h("div", {
+        className: "columns clickable" + (this.selectedTxId === txId ? " selected" : ""),
+        title: tx.description,
+        onClick: (): void => {
+          this.handleTxClick(txId, tx);
+        }
+      },
+        h("div", { className: "title" }, "tx " + tx.name),
+        h("div", { className: "value" }, String(antenna.asl) + " " + translateRepeater("siteInfo.meters", "meter") + " " + translateRepeater("siteInfo.asl", "ASL"))
+      ));
+    }
+
+    if (txRows.length > 0) sections.push(h("div", { className: "section" }, ...txRows));
+
+    const selectedTx: TransmitterInfo | undefined = this.selectedTxId ? profile.tx?.[this.selectedTxId] : undefined;
+    const selectedCoverage = selectedTx?.map?.coverage;
+    if (selectedCoverage?.set && selectedCoverage.setList.length > 0) {
+      const select: HTMLSelectElement = h("select", {
+        onChange: (event: Event): void => {
+          this.selectedCoverageSetId = (event.target as HTMLSelectElement).value;
+          this.applySelectedTx();
+        }
+      }) as HTMLSelectElement;
+
+      for (const setId of selectedCoverage.setList) {
+        const coverageSet = selectedCoverage.set[setId];
+        if (!coverageSet) continue;
+        const typeKey: string = "siteInfo.rx" + coverageSet.type;
+        const typeLabel: string = translateRepeater(typeKey, coverageSet.type);
+        const option: HTMLOptionElement = h("option", { value: setId },
+          typeLabel + " - " + coverageSet.gaindBi + " dBi @" + coverageSet.agl + "m AGL"
+        ) as HTMLOptionElement;
+        select.appendChild(option);
+      }
+
+      if (this.selectedCoverageSetId) select.value = this.selectedCoverageSetId;
+      sections.push(h("div", { className: "section" },
+        h("div", { className: "columns" }, h("div", { className: "full" }, select))
+      ));
+    }
+
+    sections.push(h("div", { className: "section" },
+      h("div", {
+        className: "columns clickable",
+        onClick: (): void => {
+          this.smartValues = !this.smartValues;
+          this.refresh();
+        }
+      }, h("div", { className: "title" }, translateRepeater("siteInfo.smartValues", "Show open receiver names")), h("div", { className: "value" }, translateRepeater("siteInfo.show", "show")))
+    ));
+
+    const shortcuts: HTMLElement[] = [
+      ["siteInfo.playAdvance", translateRepeater("siteInfo.spacebar", "spacebar"), "advance"],
+      ["siteInfo.pausePlay", "P", "pause"],
+      ["siteInfo.stopBegin", "Q", "stop"],
+      ["siteInfo.center", "C", "center"],
+      ["siteInfo.next", "Z", "next"],
+      ["siteInfo.prior", "X", "prior"],
+      ["siteInfo.nextBlock", "A", "nextBlock"],
+      ["siteInfo.priorBlock", "S", "priorBlock"]
+    ].map(([key, shortcut, action]: string[]): HTMLElement => h("div", {
+      className: "columns clickable",
+      onClick: (): void => {
+        window.dispatchEvent(new CustomEvent("repeater-timeline-control", {
+          detail: { repeaterId: this.repeaterId, action: action }
+        }));
+      }
+    },
+      h("div", { className: "title" }, translateRepeater(key)),
+      h("div", { className: "value" }, shortcut)
+    ));
+
+    sections.push(h("div", { className: "section timeline-shortcuts" },
+      h("div", { className: "sectionTitle" }, translateRepeater("siteInfo.timelineShortcuts", "timeline control:")),
+      ...shortcuts
+    ));
+
+    this.contentElement.replaceChildren(...children, ...sections);
+  }
+
+  private frequencyRow(label: string, value: string, suffix: string, title: string): HTMLElement {
+    return h("div", { className: "columns", title: title },
+      h("div", { className: "title" }, label),
+      h("div", { className: "value" }, value, h("span", { className: "valueSfx" }, suffix))
+    );
+  }
+
+  private refreshSmartValues(): void {
+    if (!this.contentElement || !this.isPluginAttached) return;
+
+    const container: HTMLElement | null = this.contentElement.querySelector(".smart-values");
+    if (!container) return;
+
+    const context: RepeaterMapPluginContext = this.pluginContext;
+    const rxState = this.lastVoterState?.rx ?? {};
+    const rows: HTMLElement[] = [];
+    const receiverIds: string[] = context.profile.raw.rxlist ?? context.info.rxlist ?? Object.keys(rxState);
+
+    for (const receiverId of receiverIds) {
+      const state = rxState[receiverId];
+      if (!state) continue;
+
+      const name: string = context.profile.raw.rx?.[receiverId]?.name ?? receiverId;
+      const levelText: HTMLElement = h("span", { className: "level-value" }, String(state.lvl));
+      levelText.style.color = getSqlColor(state.sql);
+
+      rows.push(h("div", { className: "level-row" },
+        h("span", { className: "level-name" }, name),
+        levelText
+      ));
+    }
+
+    container.replaceChildren(...rows);
+  }
+}
+
+customElements.define("repeater-siteinfo-plugin", RepeaterSiteInfoPlugin);

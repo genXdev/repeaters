@@ -1,0 +1,423 @@
+import { h } from "../../../../shared/typescript/AppComponents/jsxRuntime.js";
+import { RepeaterSignalComponentBase } from "./RepeaterSignalComponentBase.js";
+import type { RepeaterConfigEntry } from "./shared/RepeaterModels.js";
+import { loadRepeaterImageManifest, RepeaterImageResolver } from "./shared/RepeaterImageManifest.js";
+import { PluginEnablementService } from "./PluginEnablementService.js";
+import { getRepeaterPluginDefaultEnabled, RepeaterMapPlugins } from "./RepeaterMapPluginRegistry.js";
+import {
+  getRepeaterLanguage,
+  getRepeaterLanguages,
+  setRepeaterLanguage,
+  translateRepeater
+} from "./RepeaterTranslations.js";
+import { repeaterMenuStyles } from "./RepeaterStyles.js";
+import { getRepeaterTheme, setRepeaterTheme } from "./RepeaterTheme.js";
+import {
+    isRepeaterAudioStreamEnabled,
+    RepeaterAudioStreamChangedEventName,
+    setRepeaterAudioStreamEnabled
+} from "./RepeaterAudioStream.js";
+
+interface HeaderMenuItem {
+  id: string;
+  title: string;
+  icon: string;
+  checkbox: boolean;
+  checked: boolean;
+  radio: boolean;
+  onClick: () => void;
+}
+
+interface HeaderMenu {
+  id: string;
+  icon: string;
+  items: HeaderMenuItem[];
+}
+
+const headerIcons: ReadonlyArray<string> = [
+  "repeater", "locationwhite", "viewwhite", "layerswhite", "settingswhite",
+  "audiostream", "nos", "utr", "mountain", "satellite", "roadmap", "hybridmap",
+  "bars", "circles", "measure", "magnify", "stationinfo", "multilat",
+  "stationsOnMap", "clock", "txcircles", "vulevels", "fullscreen", "mapnl",
+  "checkedroundwhite", "uncheckedroundwhite", "radiocheckedroundwhite", "en", "nl", "de"
+];
+
+export class RepeaterMenu extends RepeaterSignalComponentBase {
+
+  protected static get ownStyles(): ReadonlyArray<string> {
+    return [repeaterMenuStyles];
+  }
+
+  private repeatersValue: RepeaterConfigEntry[] = [];
+  private activeRepeaterIdValue: string | null = null;
+  private iconUrls: Record<string, string> = {};
+  private openMenuId: string | null = null;
+  private audioStreamEnabled: boolean = false;
+  private highlightCountry: boolean = true;
+  private mapTypeValue: string = "terrain";
+  private pluginEnabled: Map<string, boolean> = new Map<string, boolean>();
+  private iconsLoaded: boolean = false;
+
+  protected get CanRender(): boolean {
+    return this.iconsLoaded;
+  }
+
+  public set repeaters(value: RepeaterConfigEntry[]) {
+    this.repeatersValue = value;
+    this.requestRender();
+  }
+
+  public get repeaters(): RepeaterConfigEntry[] {
+    return this.repeatersValue;
+  }
+
+  public set activeRepeaterId(value: string | null) {
+    this.activeRepeaterIdValue = value;
+    if (value) {
+      this.mapTypeValue = this.readSavedMapType(value);
+    }
+    this.requestRender();
+  }
+
+  protected onConnected(): void {
+    super.onConnected();
+    try {
+      this.highlightCountry = window.localStorage.getItem("repeaters.mapnl") !== "false";
+    } catch (error) {
+      this.highlightCountry = true;
+    }
+    void this.loadIcons();
+    window.addEventListener("repeater-map-type-changed", this.onMapTypeChanged);
+    window.addEventListener("repeater-language-changed", this.onLanguageChanged);
+    window.addEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
+    this.audioStreamEnabled = isRepeaterAudioStreamEnabled();
+    if (this.repeatersValue.length === 0) {
+      void this.getSupportedRepeaters().then((entries: RepeaterConfigEntry[]): void => {
+        this.repeatersValue = entries;
+        this.requestRender();
+      }).catch((): void => undefined);
+    }
+  }
+
+  protected onDisconnected(): void {
+    super.onDisconnected();
+    window.removeEventListener("repeater-map-type-changed", this.onMapTypeChanged);
+    window.removeEventListener("repeater-language-changed", this.onLanguageChanged);
+    window.removeEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
+  }
+
+  private onAudioStreamChanged = (event: Event): void => {
+    this.audioStreamEnabled = Boolean((event as CustomEvent).detail?.enabled);
+    this.requestRender();
+  };
+
+  private onMapTypeChanged = (event: Event): void => {
+    const mapType: string | undefined = (event as CustomEvent).detail?.mapType;
+    if (mapType) {
+      this.mapTypeValue = mapType;
+    }
+  };
+
+  private onLanguageChanged = (): void => {
+    this.requestRender();
+  };
+
+  private async loadIcons(): Promise<void> {
+    try {
+      const applicationRoot: string = new URL(".", document.baseURI).href;
+      const manifest = await loadRepeaterImageManifest(applicationRoot);
+      const resolver = new RepeaterImageResolver(applicationRoot, manifest);
+      const urls: Record<string, string> = {};
+
+      for (const icon of headerIcons) {
+        urls[icon] = resolver.resolveRootImage(icon + ".png", false);
+      }
+
+      this.iconUrls = urls;
+      this.iconsLoaded = true;
+      this.requestRender();
+    } catch (error) {
+      this.iconsLoaded = true;
+      this.requestRender();
+    }
+  }
+
+  private iconUrl(name: string): string {
+    return this.iconUrls[name] ?? "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+  }
+
+  private readSavedMapType(repeaterId: string): string {
+    try {
+      const raw: string | null = window.localStorage.getItem("repeaters.mapView." + repeaterId);
+      if (!raw) return "terrain";
+      const parsed = JSON.parse(raw);
+      return typeof parsed?.mapType === "string" ? parsed.mapType : "terrain";
+    } catch (error) {
+      return "terrain";
+    }
+  }
+
+  private isPluginEnabled(pluginId: string, defaultEnabled: boolean): boolean {
+    let value = this.pluginEnabled.get(pluginId);
+    if (value === undefined) {
+      value = PluginEnablementService.isEnabled(pluginId, defaultEnabled);
+      this.pluginEnabled.set(pluginId, value);
+    }
+    return value;
+  }
+
+  private buildMenus(): HeaderMenu[] {
+    if (this.isPluginEnabled("barsRxStatusPresenter", true) &&
+        this.isPluginEnabled("circlesRxStatusPresenter", false)) {
+      this.pluginEnabled.set("circlesRxStatusPresenter", false);
+      PluginEnablementService.setEnabled("circlesRxStatusPresenter", false);
+    }
+
+    const activeId: string | null = this.activeRepeaterIdValue;
+
+    const repeaterItems: HeaderMenuItem[] = this.repeatersValue.map((entry: RepeaterConfigEntry): HeaderMenuItem => ({
+      id: entry.id,
+      title: entry.callsign.toUpperCase(),
+      icon: entry.id === "pi2nos" ? "nos" : "utr",
+      checkbox: true,
+      checked: entry.id === activeId,
+      radio: false,
+      onClick: (): void => {
+        this.dispatchEvent(new CustomEvent("repeater-selected", {
+          detail: { repeaterId: entry.id },
+          bubbles: true,
+          composed: true
+        }));
+      }
+    }));
+
+    repeaterItems.push({
+      id: "audiostream",
+      title: translateRepeater("audiostream", "Audiostream"),
+      icon: "audiostream",
+      checkbox: true,
+      checked: this.audioStreamEnabled,
+      radio: false,
+      onClick: (): void => {
+        setRepeaterAudioStreamEnabled(!this.audioStreamEnabled);
+      }
+    });
+
+    const mapTypeItems: HeaderMenuItem[] = [
+      { id: "terrain", icon: "mountain" },
+      { id: "satellite", icon: "satellite" },
+      { id: "roadmap", icon: "roadmap" },
+      { id: "hybrid", icon: "hybridmap" }
+    ].map((entry: { id: string; icon: string }): HeaderMenuItem => ({
+      id: entry.id,
+      title: translateRepeater("mapType." + entry.id, entry.id),
+      icon: entry.icon,
+      checkbox: true,
+      checked: this.mapTypeValue === entry.id,
+      radio: true,
+      onClick: (): void => {
+        this.mapTypeValue = entry.id;
+        window.dispatchEvent(new CustomEvent("repeater-map-type-change", {
+          detail: { mapType: entry.id }
+        }));
+      }
+    }));
+
+    const representationIds: ReadonlyArray<string> = ["barsRxStatusPresenter", "circlesRxStatusPresenter"];
+
+    const createPluginItems = (
+      predicate: (id: string) => boolean,
+      radio: boolean = false,
+      exclusiveIds: ReadonlyArray<string> = []
+    ): HeaderMenuItem[] =>
+      RepeaterMapPlugins.filter((definition) => predicate(definition.id)).map((definition): HeaderMenuItem => {
+        const defaultEnabled: boolean = getRepeaterPluginDefaultEnabled(definition);
+        return {
+        id: definition.id,
+        title: translateRepeater("plugins." + definition.id, definition.title),
+        icon: definition.icon.replace(/\.png$/i, ""),
+        checkbox: true,
+        checked: this.isPluginEnabled(definition.id, defaultEnabled),
+        radio: radio,
+        onClick: (): void => {
+          const currentlyEnabled: boolean = this.isPluginEnabled(definition.id, defaultEnabled);
+          if (radio && currentlyEnabled) return;
+
+          if (radio) {
+            for (const otherId of exclusiveIds) {
+              if (otherId === definition.id) continue;
+              const otherDefinition = RepeaterMapPlugins.find((candidate) => candidate.id === otherId);
+              if (!otherDefinition) continue;
+              if (!this.isPluginEnabled(otherId, getRepeaterPluginDefaultEnabled(otherDefinition))) continue;
+              this.pluginEnabled.set(otherId, false);
+              PluginEnablementService.setEnabled(otherId, false);
+              window.dispatchEvent(new CustomEvent("repeater-plugin-toggle", {
+                detail: { pluginId: otherId, enabled: false }
+              }));
+            }
+          }
+
+          const nextValue: boolean = radio ? true : !currentlyEnabled;
+          this.pluginEnabled.set(definition.id, nextValue);
+          PluginEnablementService.setEnabled(definition.id, nextValue);
+          window.dispatchEvent(new CustomEvent("repeater-plugin-toggle", {
+            detail: { pluginId: definition.id, enabled: nextValue }
+          }));
+        }
+        };
+      });
+
+    return [
+      { id: "repeaterMenu", icon: "repeater", items: repeaterItems },
+      { id: "mapTypeMenu", icon: "locationwhite", items: mapTypeItems },
+      {
+        id: "representationsMenu",
+        icon: "viewwhite",
+        items: createPluginItems((id: string): boolean => id.includes("RxStatusPresenter"), true, representationIds)
+      },
+      {
+        id: "layersMenu",
+        icon: "layerswhite",
+        items: [
+          ...createPluginItems((id: string): boolean =>
+            !id.includes("RxStatusPresenter") && id !== "measureLayerProvider"),
+          {
+            id: "pc7xBlueTheme",
+            title: translateRepeater("theme.pc7xBlue", "PC7X blue theme"),
+            icon: "settingswhite",
+            checkbox: true,
+            checked: getRepeaterTheme() === "pc7x-blue",
+            radio: false,
+            onClick: (): void => {
+              setRepeaterTheme(getRepeaterTheme() === "pc7x-blue" ? "dark" : "pc7x-blue");
+            }
+          }
+        ]
+      },
+      {
+        id: "settingsMenu",
+        icon: "settingswhite",
+        items: [
+          {
+            id: "doMeasure",
+            title: translateRepeater("measureAction", "Measure distances"),
+            icon: "measure",
+            checkbox: false,
+            checked: false,
+            radio: false,
+            onClick: (): void => {
+              window.dispatchEvent(new CustomEvent("repeater-measure-toggle"));
+            }
+          },
+          {
+            id: "fullscreen",
+            title: translateRepeater("fullscreen", "Toggle fullscreen"),
+            icon: "fullscreen",
+            checkbox: false,
+            checked: false,
+            radio: false,
+            onClick: (): void => {
+              window.dispatchEvent(new CustomEvent("repeater-fullscreen-toggle"));
+            }
+          },
+          {
+            id: "mapnl",
+            title: translateRepeater("highlightCountry", "Highlight Country"),
+            icon: "mapnl",
+            checkbox: true,
+            checked: this.highlightCountry,
+            radio: false,
+            onClick: (): void => {
+              this.highlightCountry = !this.highlightCountry;
+              try {
+                window.localStorage.setItem("repeaters.mapnl", String(this.highlightCountry));
+              } catch (error) {
+                // storage may be unavailable
+              }
+              window.dispatchEvent(new CustomEvent("repeater-highlight-country-toggle", {
+                detail: { enabled: this.highlightCountry }
+              }));
+            }
+          }
+        ]
+      }
+    ];
+  }
+
+  protected render(): void {
+    const menus: HeaderMenu[] = this.buildMenus();
+
+    const menuButtons: HTMLElement[] = menus.map((menu: HeaderMenu): HTMLElement =>
+      h("button", {
+        type: "button",
+        className: "header-menu-button" + (this.openMenuId === menu.id ? " active" : ""),
+        title: menu.id,
+        onClick: (event: Event): void => {
+          event.stopPropagation();
+          this.openMenuId = this.openMenuId === menu.id ? null : menu.id;
+          this.requestRender();
+        }
+      }, h("img", { src: this.iconUrl(menu.icon), alt: "", className: "header-icon" })));
+
+    const activeMenu: HeaderMenu | undefined = menus.find((menu: HeaderMenu): boolean => menu.id === this.openMenuId);
+    let dropdown: HTMLElement | null = null;
+
+    if (activeMenu) {
+      const rows: HTMLElement[] = activeMenu.items.map((item: HeaderMenuItem): HTMLElement => {
+        const checkIcon: string = item.checked
+          ? (item.radio ? "radiocheckedroundwhite" : "checkedroundwhite")
+          : "uncheckedroundwhite";
+        const checkImage: HTMLElement | null = item.checkbox
+          ? h("img", {
+              src: this.iconUrl(checkIcon),
+              alt: "",
+              className: "menuitem-check"
+            })
+          : null;
+
+        return h("button", {
+          type: "button",
+          className: "menu-item",
+          onClick: (): void => {
+            item.onClick();
+            this.openMenuId = null;
+            this.requestRender();
+          }
+        },
+          h("img", { src: this.iconUrl(item.icon), alt: "", className: "menuitem-icon" }),
+          h("span", { className: "menuitem-title" }, item.title),
+          checkImage
+        );
+      });
+
+      dropdown = h("div", { className: "menu-dropdown" }, h("div", { className: "menu-scrollbox" }, ...rows));
+    }
+
+    const activeRepeater: RepeaterConfigEntry | undefined = this.repeatersValue.find(
+      (entry: RepeaterConfigEntry): boolean => entry.id === this.activeRepeaterIdValue);
+    const titleText: string = activeRepeater ? activeRepeater.callsign.toUpperCase() + " LIVE" : "";
+
+    const languageButtons: HTMLElement[] = getRepeaterLanguages().map((language: string): HTMLElement =>
+      h("button", {
+        type: "button",
+        className: "language-button" + (language === getRepeaterLanguage() ? " active" : ""),
+        title: language.toUpperCase(),
+        onClick: (): void => {
+          setRepeaterLanguage(language);
+        }
+      }, h("img", { src: this.iconUrl(language), alt: language.toUpperCase() })));
+
+    const header: HTMLElement = h(
+      "div",
+      { className: "header" },
+      ...menuButtons,
+      h("div", { className: "header-spacer" }),
+      h("span", { className: "header-title" }, titleText),
+      h("div", { className: "language-bar" }, ...languageButtons)
+    );
+
+    this.Shadow.replaceChildren(...(dropdown ? [header, dropdown] : [header]));
+  }
+}
+
+customElements.define("repeater-menu", RepeaterMenu);

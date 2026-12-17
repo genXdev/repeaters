@@ -1,0 +1,53 @@
+interface PersistedPluginState {
+  enabled?: boolean;
+  settings?: Record<string, unknown>;
+}
+
+const StorageKey: string = "repeaters.plugins.v1";
+
+export class PluginEnablementService {
+
+  private static readState(): Record<string, PersistedPluginState> {
+    try {
+      const raw: string | null = window.localStorage.getItem(StorageKey);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return typeof parsed === "object" && parsed !== null ? parsed : {};
+    } catch (error) {
+      return {};
+    }
+  }
+
+  private static writeState(state: Record<string, PersistedPluginState>): void {
+    try {
+      window.localStorage.setItem(StorageKey, JSON.stringify(state));
+    } catch (error) {
+      // storage may be unavailable
+    }
+  }
+
+  public static isEnabled(pluginId: string, defaultEnabled: boolean): boolean {
+    const state = this.readState();
+    const persisted = state[pluginId]?.enabled;
+    return typeof persisted === "boolean" ? persisted : defaultEnabled;
+  }
+
+  public static setEnabled(pluginId: string, enabled: boolean): void {
+    const state = this.readState();
+    state[pluginId] = { ...(state[pluginId] ?? {}), enabled: enabled };
+    this.writeState(state);
+  }
+
+  public static getSetting<TValue>(pluginId: string, key: string, defaultValue: TValue): TValue {
+    const value = this.readState()[pluginId]?.settings?.[key];
+    return value === undefined ? defaultValue : value as TValue;
+  }
+
+  public static setSetting(pluginId: string, key: string, value: unknown): void {
+    const state = this.readState();
+    const current = state[pluginId] ?? {};
+    current.settings = { ...(current.settings ?? {}), [key]: value };
+    state[pluginId] = current;
+    this.writeState(state);
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "compilerOptions": {
+    "allowJs": false,
+    "allowSyntheticDefaultImports": true,
+    "allowUnreachableCode": true,
+    "allowUnusedLabels": false,
+    "declaration": false,
+    "diagnostics": false,
+    "disableSizeLimit": false,
+    "emitBOM": false,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "forceConsistentCasingInFileNames": true,
+    "inlineSourceMap": false,
+    "inlineSources": true,
+    "isolatedModules": false,
+    "listEmittedFiles": false,
+    "listFiles": false,
+    "module": "esnext",
+    "noEmit": false,
+    "jsx": "react",
+    "jsxFactory": "h",
+    "jsxFragmentFactory": "Fragment",
+    "allowUmdGlobalAccess": false,
+    "typeRoots": [
+      "../../../../shared/types"
+    ],
+    "noEmitHelpers": false,
+    "noEmitOnError": false,
+    "noFallthroughCasesInSwitch": false,
+    "noImplicitAny": false,
+    "noImplicitReturns": false,
+    "noImplicitThis": false,
+    "noLib": false,
+    "noResolve": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "preserveConstEnums": true,
+    "pretty": true,
+    "removeComments": false,
+    "lib": [
+      "DOM",
+      "ESNext"
+    ],
+    "rootDirs": [],
+    "skipLibCheck": true,
+    "skipDefaultLibCheck": true,
+    "sourceMap": true,
+    "strictNullChecks": true,
+    "strict": false,
+    "stripInternal": true,
+    "target": "esnext",
+    "traceResolution": false
+  },
+  "include": [
+    "../../../../shared/typescript/*.d.ts",
+    "../../../../shared/typescript/**/*.d.ts",
+    "*.ts",
+    "*.tsx",
+    "**/*.ts",
+    "**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/node_modules",
+    "**/*.spec.ts"
+  ]
+}
