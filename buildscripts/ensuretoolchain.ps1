@@ -72,6 +72,9 @@ begin {
     Write-Host "[build.ps1] Loading module $RequiredModuleName $($module.Version)..."
     Import-Module -Name $RequiredModuleName -MinimumVersion $RequiredModuleVersion -Force -Global
 
+    # Match the npm global prefix expected by the Ensure* functions.
+    $env:npm_config_prefix = Join-Path $env:APPDATA 'npm'
+
     GenXdev.PWA\EnsureNodeJs -AutoConsent -AutoConsentAllPackages
     GenXdev.PWA\EnsurePrettier -AutoConsent -AutoConsentAllPackages
     GenXdev.PWA\EnsureTypeScript -AutoConsent -AutoConsentAllPackages
