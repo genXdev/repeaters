@@ -332,13 +332,47 @@ well, including handling the `OPTIONS` preflight for `POST /api/live/whep`.
 
 This project is maintained by volunteers and contributors of Hobbyscoop.
 
-- Hobbyscoop maintainers and contributors with commit rights can work on
-  branches and commit directly.
-- External contributors are welcome to open pull requests. Keep changes
-  minimal and focused; follow `AGENTS.md` for architecture, styling, and build
-  rules.
-- Please do not edit generated files or deploy artifacts by hand, and do not
-  commit secrets or local configuration.
+> **`main` is protected.** Direct pushes to `main` are rejected. All changes go
+> through a pull request that must pass the **Build** workflow before merging.
+
+### Workflow for contributors
+
+1. Create a branch for your change and commit to that branch.
+2. Run the build locally before pushing when possible:
+
+   ```powershell
+   .\make.cmd
+   ```
+
+   The bootstrap installs missing PowerShell, Node.js, and build tools
+   automatically. Requirements: 64-bit Windows 10 or newer and network access.
+3. Push the branch and open a pull request targeting `main`.
+4. Wait for the **Build** check to start. It runs `make.cmd` on a GitHub-hosted
+   Windows runner.
+5. Enable automatic merging when the checks are green: on the pull request page,
+   open the dropdown next to the merge button and choose **Enable auto-merge**
+   (for example **Enable auto-merge (squash)**).
+6. If the build fails, open the failed check or the **build-log** artifact for
+   details, fix the error on your branch, and push again. The pull request stays
+   open and auto-merge completes once the required checks pass.
+7. If the pull request requires an approval, ask another contributor or
+   maintainer to review it. Authors cannot approve their own pull requests.
+8. Pushing new commits to an approved pull request dismisses old approvals, so
+   ask for another review after making changes. Auto-merge pauses until the pull
+   request is approved again and the checks pass.
+9. Resolve any merge conflicts; auto-merge pauses until the branch is mergeable.
+
+### Guidelines
+
+- Keep changes minimal and focused; follow `AGENTS.md` for architecture,
+  styling, and build rules.
+- Run `.\make.cmd` or the type checks in the Building section before opening a
+  pull request. CI failures block merging.
+- Do not edit generated files or deploy artifacts by hand.
+- Do not commit secrets, API keys, deployment credentials, or local
+  configuration such as `projects/aprsserver/config/config.php`.
+- External contributors without write access can fork the repository and open a
+  pull request.
 
 For questions about the underlying repeater network and services, see
 <https://hobbyscoop.nl/>.
