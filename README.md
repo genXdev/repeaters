@@ -1,5 +1,7 @@
 ![Stichting Hobbyfonds SCOOP repeaters status map](./projects/repeaters/assets/images/icons/1200x630.jpeg)
 
+![Made by Human](https://madebyhuman.iamjarl.com/badges/made-white.svg)
+
 # Repeaters PWA
 
 A Progressive Web Application that shows the live status map of the Dutch
