@@ -1,4 +1,4 @@
-![Stichting Hobbyfonds SCOOP repeaters status map](./projects/repeaters/assets/images/icons/1200x630.jpeg)
+[![Stichting Hobbyfonds SCOOP repeaters status map](./projects/repeaters/assets/images/icons/1200x630.jpeg)](https://hobbyscoop.nl/)
 
 [![Made by Human](https://madebyhuman.iamjarl.com/badges/made-white.svg)](https://madebyhuman.iamjarl.com/badges)
 
