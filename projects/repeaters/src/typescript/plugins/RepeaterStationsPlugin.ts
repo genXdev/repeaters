@@ -1,5 +1,5 @@
 import { h } from "../../../../../shared/typescript/AppComponents/jsxRuntime.js";
-import type { IMapDomOverlay, IMapPolyline } from "../shared/RepeaterMapContext.js";
+import type { IMapDomOverlay, IMapLayerOverlay, MapLayerDrawContext } from "../shared/RepeaterMapContext.js";
 import type {
   AprsPosition,
   AprsStationListEvent,
@@ -80,7 +80,7 @@ interface TrackedUi {
   iconElement: HTMLImageElement;
   iconWrapper: HTMLElement;
   linkElement: HTMLAnchorElement;
-  line: IMapPolyline;
+  lineElement: SVGPolylineElement;
   path: AprsPosition[];
 }
 
@@ -98,6 +98,7 @@ interface StationEntry {
 }
 
 const emptyPixel: string = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+const svgNamespace: string = "http://www.w3.org/2000/svg";
 
 const iconFiles: ReadonlyArray<string> = [
   "aprsAircraftNoMore", "aprsCrashedBalloon", "aprsJoker", "aprsAircraft", "aprsBalloon", "aprsBicycle",
@@ -129,6 +130,9 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   private attached: boolean = false;
   private pendingStationList: AprsStationListEvent | null = null;
   private pendingUpdates: Array<{ kind: "qrv" | "track"; payload: unknown }> = [];
+  private trackLayer: IMapLayerOverlay | null = null;
+  private trackLayerGroup: SVGGElement | null = null;
+  private trackDrawContext: MapLayerDrawContext | null = null;
 
   protected render(): void {
     const list: HTMLElement = h("div", { className: "stationsC" });
@@ -171,8 +175,12 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     this.attached = false;
     for (const item of this.tracked.values()) {
       item.overlay.remove();
-      item.line.remove();
+      item.lineElement.remove();
     }
+    this.trackLayer?.remove();
+    this.trackLayer = null;
+    this.trackLayerGroup = null;
+    this.trackDrawContext = null;
 
     this.tracked.clear();
     this.qrvCalls.clear();
@@ -263,7 +271,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     for (const [key, item] of this.tracked.entries()) {
       if (presentKeys.has(key)) continue;
       item.overlay.remove();
-      item.line.remove();
+      item.lineElement.remove();
       this.tracked.delete(key);
     }
 
@@ -352,14 +360,12 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     const latest: AprsPosition = translatedPath[translatedPath.length - 1];
     const key: string = stationTrackedKey(station);
     const existing = this.tracked.get(key);
-    const path = translatedPath.map((position: AprsPosition) => ({ lat: position.lat, lon: position.lon }));
 
     if (existing) {
       existing.station = station;
       existing.path = translatedPath;
       existing.overlay.setPosition(latest.lat, latest.lon);
       this.updateTrackedLabel(existing, station, latest);
-      existing.line.setPath(path);
       return;
     }
 
@@ -370,7 +376,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     element.style.width = "0";
     element.style.height = "0";
     element.style.position = "relative";
-    element.style.zIndex = "0";
+    element.style.zIndex = "1";
     element.style.fontFamily = computedStyle.fontFamily || '"Segoe UI", Frutiger, "Frutiger Linotype", "Helvetica", sans-serif';
     element.style.fontSize = (Number.isFinite(baseFontSize) && baseFontSize > 0 ? baseFontSize : 16) * aprsMapVisualScale + "px";
     element.style.lineHeight = "1";
@@ -406,16 +412,19 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
 
     const overlay: IMapDomOverlay = this.mapContext.createDomOverlay(element, {
       lat: latest.lat,
-      lon: latest.lon
+      lon: latest.lon,
+      belowVectors: true
     });
 
-    const line: IMapPolyline = this.mapContext.createPolyline({
-      path: path,
-      strokeColor: this.lineColor(station),
-      strokeOpacity: 1.0,
-      strokeWeight: 3,
-      zIndex: 0
-    });
+    const group: SVGGElement = this.ensureTrackLayer();
+    const lineElement: SVGPolylineElement = document.createElementNS(svgNamespace, "polyline") as SVGPolylineElement;
+    lineElement.setAttribute("fill", "none");
+    lineElement.setAttribute("stroke-width", "3");
+    lineElement.setAttribute("stroke-opacity", "1");
+    lineElement.setAttribute("stroke-linecap", "round");
+    lineElement.setAttribute("stroke-linejoin", "round");
+    lineElement.setAttribute("pointer-events", "none");
+    group.appendChild(lineElement);
 
     const item: TrackedUi = {
       station: station,
@@ -424,7 +433,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
       iconElement: iconElement,
       iconWrapper: iconWrapper,
       linkElement: linkElement,
-      line: line,
+      lineElement: lineElement,
       path: translatedPath
     };
     this.updateTrackedLabel(item, station, latest);
@@ -463,13 +472,51 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     return station.pos.length > 0;
   }
 
-  private refreshTrackedVisuals(): void {
+  private ensureTrackLayer(): SVGGElement {
+    if (this.trackLayerGroup !== null) return this.trackLayerGroup;
+
+    const svg: SVGSVGElement = document.createElementNS(svgNamespace, "svg") as SVGSVGElement;
+    svg.style.overflow = "visible";
+    svg.style.pointerEvents = "none";
+    const group: SVGGElement = document.createElementNS(svgNamespace, "g") as SVGGElement;
+    svg.appendChild(group);
+    this.trackLayerGroup = group;
+    this.trackLayer = this.mapContext.createLayerOverlay(svg, {
+      zIndex: 0,
+      draw: (context: MapLayerDrawContext): void => {
+        this.trackDrawContext = context;
+        svg.setAttribute("width", String(context.width));
+        svg.setAttribute("height", String(context.height));
+        this.renderTrackedLines();
+      }
+    });
+    return group;
+  }
+
+  private renderTrackedLines(): void {
+    const context: MapLayerDrawContext | null = this.trackDrawContext;
+    if (context === null) return;
+
     for (const item of this.tracked.values()) {
       const show: boolean = this.shouldShow(item.station);
-      item.overlay.setVisible(show);
-      item.line.setStrokeColor(this.lineColor(item.station));
-      item.line.setVisible(show);
+      item.lineElement.style.display = show ? "" : "none";
+      if (!show) continue;
+
+      item.lineElement.setAttribute("stroke", this.lineColor(item.station));
+      const points: string[] = [];
+      for (const position of item.path) {
+        const pixel = context.project(position.lat, position.lon);
+        if (pixel) points.push(pixel.x.toFixed(2) + "," + pixel.y.toFixed(2));
+      }
+      item.lineElement.setAttribute("points", points.join(" "));
     }
+  }
+
+  private refreshTrackedVisuals(): void {
+    for (const item of this.tracked.values()) {
+      item.overlay.setVisible(this.shouldShow(item.station));
+    }
+    this.trackLayer?.redraw();
   }
 
   private iconForPosition(position: AprsPosition): string {

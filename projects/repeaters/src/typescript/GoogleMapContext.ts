@@ -4,6 +4,7 @@ import type {
   IMapContext,
   IMapDomOverlay,
   IMapImageOverlay,
+  IMapLayerOverlay,
   IMapMarker,
   IMapPolyline,
   IMapRectangle,
@@ -12,6 +13,7 @@ import type {
   MapDomOverlayOptions,
   MapEventName,
   MapImageOverlayOptions,
+  MapLayerOverlayOptions,
   MapMarkerOptions,
   MapPixel,
   MapPolylineOptions,
@@ -589,6 +591,57 @@ export class GoogleMapContext implements IMapContext {
       },
       setVisible: (visible: boolean): void => {
         element.style.display = visible ? "" : "none";
+      },
+      remove: (): void => {
+        overlay.setMap(null);
+      }
+    };
+  }
+
+  public createLayerOverlay(element: HTMLElement | SVGElement, options: MapLayerOverlayOptions): IMapLayerOverlay {
+    const google = this.google;
+    const maps = google.maps;
+    const container = this.container;
+
+    function LayerOverlay(this: any): void {
+      maps.OverlayView.call(this);
+      this.div = element;
+    }
+
+    LayerOverlay.prototype = Object.create(maps.OverlayView.prototype);
+    LayerOverlay.prototype.onAdd = function (this: any): void {
+      const pane = this.getPanes();
+      this.div.style.position = "absolute";
+      this.div.style.left = "0";
+      this.div.style.top = "0";
+      this.div.style.zIndex = String(options.zIndex ?? 0);
+      pane.overlayLayer.appendChild(this.div);
+    };
+    LayerOverlay.prototype.draw = function (this: any): void {
+      const projection = this.getProjection();
+      if (!projection) return;
+
+      const width: number = container.clientWidth;
+      const height: number = container.clientHeight;
+      const project = (lat: number, lon: number): MapPixel | null => {
+        const pixel: any = projection.fromLatLngToDivPixel(toLatLng(google, lat, lon));
+        return pixel ? { x: pixel.x, y: pixel.y } : null;
+      };
+
+      options.draw({ width: width, height: height, project: project });
+    };
+    LayerOverlay.prototype.onRemove = function (this: any): void {
+      if (this.div.parentElement) {
+        this.div.parentElement.removeChild(this.div);
+      }
+    };
+
+    const overlay: any = new (LayerOverlay as any)();
+    overlay.setMap(this.map);
+
+    return {
+      redraw: (): void => {
+        overlay.draw();
       },
       remove: (): void => {
         overlay.setMap(null);

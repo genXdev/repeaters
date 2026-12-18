@@ -120,6 +120,22 @@ export interface IMapDomOverlay {
   remove(): void;
 }
 
+export interface MapLayerDrawContext {
+  width: number;
+  height: number;
+  project(lat: number, lon: number): MapPixel | null;
+}
+
+export interface MapLayerOverlayOptions {
+  zIndex?: number;
+  draw: (context: MapLayerDrawContext) => void;
+}
+
+export interface IMapLayerOverlay {
+  redraw(): void;
+  remove(): void;
+}
+
 export type MapEventName =
   | "bounds_changed"
   | "zoom_changed"
@@ -153,6 +169,7 @@ export interface IMapContext {
   createRectangle(options: MapRectangleOptions): IMapRectangle;
   createImageOverlay(options: MapImageOverlayOptions): IMapImageOverlay;
   createDomOverlay(element: HTMLElement, options: MapDomOverlayOptions): IMapDomOverlay;
+  createLayerOverlay(element: HTMLElement | SVGElement, options: MapLayerOverlayOptions): IMapLayerOverlay;
   createBoundsOverlay(element: HTMLElement, bounds: MapBounds, onDraw?: (heightPixels: number) => void): IMapBoundsOverlay;
   onMapEvent(eventName: MapEventName, handler: (payload?: any) => void): () => void;
   getMapElement(): HTMLElement;

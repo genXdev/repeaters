@@ -12,6 +12,8 @@ import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { getTransmitterMapLocation } from "./PluginHelpers.js";
 
+const TxCircleZIndex: number = 1000;
+
 interface RingGroup {
   handles: Array<IMapCircle | IMapPolyline>;
 }
@@ -183,7 +185,7 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
               strokeColor: "#ffffff",
               strokeOpacity: opacity,
               strokeWeight: 2,
-              zIndex: 20
+              zIndex: TxCircleZIndex
             }));
           } else {
             handles.push(this.mapContext.createCircle({
@@ -195,7 +197,7 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
               strokeWeight: 2,
               fillColor: "#ffffff",
               fillOpacity: 0,
-              zIndex: 20
+              zIndex: TxCircleZIndex
             }));
           }
         }

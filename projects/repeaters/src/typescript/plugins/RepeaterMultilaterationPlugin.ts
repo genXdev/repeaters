@@ -31,6 +31,7 @@ const EstimateCrosshairExtentFactor: number = 1.2;
 const EstimateFillOpacity: number = 0.2;
 const EstimateZIndex: number = 10000;
 const EstimateCrosshairZIndex: number = EstimateZIndex + 1;
+const EstimateTooltipZIndex: number = EstimateCrosshairZIndex + 1;
 const EstimateLingerMilliseconds: number = 5000;
 const EstimateFadeMilliseconds: number = 600;
 
@@ -254,7 +255,7 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
       tooltip.style.borderRadius = "0.25em";
       tooltip.style.boxShadow = "0 1px 4px var(--repeater-color-panel-shadow)";
       tooltip.style.pointerEvents = "none";
-      tooltip.style.zIndex = "10";
+      tooltip.style.zIndex = String(EstimateTooltipZIndex);
 
       const label: HTMLElement = document.createElement("span");
       this.estimateLabel = label;
