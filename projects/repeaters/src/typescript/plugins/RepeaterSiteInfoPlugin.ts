@@ -18,7 +18,7 @@ const siteInfoStyles: string = `
     position: absolute;
     left: 0;
     top: 0;
-    bottom: calc(var(--repeater-timeline-height, 0em) + var(--repeater-audio-levels-height, 0em));
+    bottom: var(--repeater-timeline-height, 0em);
     width: 22em;
     z-index: 3500;
     display: block;

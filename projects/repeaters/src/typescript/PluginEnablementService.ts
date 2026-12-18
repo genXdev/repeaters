@@ -1,3 +1,5 @@
+import type { RepeaterLayoutOrientation } from "./RepeaterPlatform.js";
+
 interface PersistedPluginState {
   enabled?: boolean;
   settings?: Record<string, unknown>;
@@ -36,6 +38,23 @@ export class PluginEnablementService {
     const state = this.readState();
     state[pluginId] = { ...(state[pluginId] ?? {}), enabled: enabled };
     this.writeState(state);
+  }
+
+  public static isEnabledForOrientation(
+    pluginId: string,
+    orientation: RepeaterLayoutOrientation,
+    defaultEnabled: boolean
+  ): boolean {
+    const persisted = this.getSetting<unknown>(pluginId, "enabled." + orientation, undefined);
+    return typeof persisted === "boolean" ? persisted : defaultEnabled;
+  }
+
+  public static setEnabledForOrientation(
+    pluginId: string,
+    orientation: RepeaterLayoutOrientation,
+    enabled: boolean
+  ): void {
+    this.setSetting(pluginId, "enabled." + orientation, enabled);
   }
 
   public static getSetting<TValue>(pluginId: string, key: string, defaultValue: TValue): TValue {

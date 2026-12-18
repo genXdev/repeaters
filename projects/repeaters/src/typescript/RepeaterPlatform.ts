@@ -16,6 +16,12 @@ export function isIOSPlatform(): boolean {
   }
 }
 
+export type RepeaterLayoutOrientation = "portrait" | "landscape";
+
+export function getRepeaterLayoutOrientation(): RepeaterLayoutOrientation {
+  return window.innerWidth > window.innerHeight ? "landscape" : "portrait";
+}
+
 export function isRepeaterMobilePlatform(): boolean {
   return isAndroidPlatform() || isIOSPlatform();
 }

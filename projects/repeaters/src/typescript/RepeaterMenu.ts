@@ -3,7 +3,14 @@ import { RepeaterSignalComponentBase } from "./RepeaterSignalComponentBase.js";
 import type { RepeaterConfigEntry } from "./shared/RepeaterModels.js";
 import { loadRepeaterImageManifest, RepeaterImageResolver } from "./shared/RepeaterImageManifest.js";
 import { PluginEnablementService } from "./PluginEnablementService.js";
-import { getRepeaterPluginDefaultEnabled, RepeaterMapPlugins } from "./RepeaterMapPluginRegistry.js";
+import { getRepeaterLayoutOrientation } from "./RepeaterPlatform.js";
+import type { RepeaterLayoutOrientation } from "./RepeaterPlatform.js";
+import {
+  isRepeaterPluginEnabled,
+  RepeaterMapPlugins,
+  setRepeaterPluginEnabled
+} from "./RepeaterMapPluginRegistry.js";
+import type { RepeaterMapPluginDefinition } from "./RepeaterMapPluginRegistry.js";
 import {
   getRepeaterLanguage,
   getRepeaterLanguages,
@@ -57,6 +64,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
   private mapTypeValue: string = "terrain";
   private pluginEnabled: Map<string, boolean> = new Map<string, boolean>();
   private iconsLoaded: boolean = false;
+  private layoutOrientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
 
   protected get CanRender(): boolean {
     return this.iconsLoaded;
@@ -90,6 +98,8 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     window.addEventListener("repeater-map-type-changed", this.onMapTypeChanged);
     window.addEventListener("repeater-language-changed", this.onLanguageChanged);
     window.addEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
+    window.addEventListener("resize", this.onWindowResize);
+    window.addEventListener("orientationchange", this.onWindowResize);
     this.audioStreamEnabled = isRepeaterAudioStreamEnabled();
     if (this.repeatersValue.length === 0) {
       void this.getSupportedRepeaters().then((entries: RepeaterConfigEntry[]): void => {
@@ -104,7 +114,17 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     window.removeEventListener("repeater-map-type-changed", this.onMapTypeChanged);
     window.removeEventListener("repeater-language-changed", this.onLanguageChanged);
     window.removeEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
+    window.removeEventListener("resize", this.onWindowResize);
+    window.removeEventListener("orientationchange", this.onWindowResize);
   }
+
+  private onWindowResize = (): void => {
+    const orientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
+    if (orientation === this.layoutOrientation) return;
+    this.layoutOrientation = orientation;
+    this.pluginEnabled.clear();
+    this.requestRender();
+  };
 
   private onAudioStreamChanged = (event: Event): void => {
     this.audioStreamEnabled = Boolean((event as CustomEvent).detail?.enabled);
@@ -166,11 +186,20 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     return value;
   }
 
+  private isDefinitionEnabled(definition: RepeaterMapPluginDefinition): boolean {
+    let value = this.pluginEnabled.get(definition.id);
+    if (value === undefined) {
+      value = isRepeaterPluginEnabled(definition);
+      this.pluginEnabled.set(definition.id, value);
+    }
+    return value;
+  }
+
   private buildMenus(): HeaderMenu[] {
-    if (this.isPluginEnabled("barsRxStatusPresenter", true) &&
-        this.isPluginEnabled("circlesRxStatusPresenter", false)) {
-      this.pluginEnabled.set("circlesRxStatusPresenter", false);
-      PluginEnablementService.setEnabled("circlesRxStatusPresenter", false);
+    if (this.isPluginEnabled("barsRxStatusPresenter", false) &&
+        this.isPluginEnabled("circlesRxStatusPresenter", true)) {
+      this.pluginEnabled.set("barsRxStatusPresenter", false);
+      PluginEnablementService.setEnabled("barsRxStatusPresenter", false);
     }
 
     const activeId: string | null = this.activeRepeaterIdValue;
@@ -231,26 +260,24 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
       exclusiveIds: ReadonlyArray<string> = []
     ): HeaderMenuItem[] =>
       RepeaterMapPlugins.filter((definition) => predicate(definition.id)).map((definition): HeaderMenuItem => {
-        const defaultEnabled: boolean = getRepeaterPluginDefaultEnabled(definition);
         return {
         id: definition.id,
         title: translateRepeater("plugins." + definition.id, definition.title),
         icon: definition.icon.replace(/\.png$/i, ""),
         checkbox: true,
-        checked: this.isPluginEnabled(definition.id, defaultEnabled),
+        checked: this.isDefinitionEnabled(definition),
         radio: radio,
         onClick: (): void => {
-          const currentlyEnabled: boolean = this.isPluginEnabled(definition.id, defaultEnabled);
+          const currentlyEnabled: boolean = this.isDefinitionEnabled(definition);
           if (radio && currentlyEnabled) return;
 
           if (radio) {
             for (const otherId of exclusiveIds) {
               if (otherId === definition.id) continue;
               const otherDefinition = RepeaterMapPlugins.find((candidate) => candidate.id === otherId);
-              if (!otherDefinition) continue;
-              if (!this.isPluginEnabled(otherId, getRepeaterPluginDefaultEnabled(otherDefinition))) continue;
+              if (!otherDefinition || !this.isDefinitionEnabled(otherDefinition)) continue;
               this.pluginEnabled.set(otherId, false);
-              PluginEnablementService.setEnabled(otherId, false);
+              setRepeaterPluginEnabled(otherDefinition, false);
               window.dispatchEvent(new CustomEvent("repeater-plugin-toggle", {
                 detail: { pluginId: otherId, enabled: false }
               }));
@@ -259,7 +286,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
 
           const nextValue: boolean = radio ? true : !currentlyEnabled;
           this.pluginEnabled.set(definition.id, nextValue);
-          PluginEnablementService.setEnabled(definition.id, nextValue);
+          setRepeaterPluginEnabled(definition, nextValue);
           window.dispatchEvent(new CustomEvent("repeater-plugin-toggle", {
             detail: { pluginId: definition.id, enabled: nextValue }
           }));

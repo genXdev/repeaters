@@ -5,6 +5,7 @@ import type {
   EchoLinkReceivingEvent,
   LogicTransmitEvent,
   Recording,
+  RecordingSegment,
   TelemetryEntry,
   TelemetryState,
   VoterSqlStateEvent
@@ -29,37 +30,45 @@ const DefaultWindowHours: number = 8;
 const WindowMilliseconds: number = DefaultWindowHours * 60 * 60 * 1000;
 const HourMilliseconds: number = 60 * 60 * 1000;
 const TelemetryBucketMilliseconds: number = 5 * 60 * 1000;
-const QuarterHourMilliseconds: number = 15 * 60 * 1000;
 const BlockGapMilliseconds: number = 15000;
 const MinimumBlockDurationMilliseconds: number = 120000;
 const TimelineRefreshMilliseconds: number = 5000;
 const TimelineHeight: number = 80;
+const WaveformGridMilliseconds: number = 5 * 60 * 1000;
+const WaveformViewBoxHeight: number = 120;
+const WaveformBaselineY: number = 60;
+const WaveformPeakHalfHeight: number = 48;
 
 const timelineStyles: string = `
 :host {
+    box-sizing: border-box;
     left: 0;
     right: 0;
     bottom: 0;
-    height: 5em;
+    height: calc(5em + var(--repeater-timeline-audio-inset, 0em));
     z-index: 4600;
     position: absolute;
     display: block;
     background-color: var(--repeater-color-timeline-bg);
+    border-top: 1px solid var(--repeater-color-timeline-panel-border);
+    border-radius: 0.75em 0.75em 0 0;
+    box-shadow: 0 -0.25em 1em var(--repeater-color-timeline-panel-shadow);
+    overflow: hidden;
     font-family: var(--repeater-font-family);
     font-size: var(--repeater-font-size);
 }
 
 .timeline-buttons {
     box-sizing: border-box;
-    background-color: var(--repeater-color-timeline-bg);
+    background-color: transparent;
     width: 7.5em;
     height: 5em;
     position: absolute;
-    bottom: 0;
+    bottom: var(--repeater-timeline-audio-inset, 0em);
     left: 0;
     overflow: hidden;
-    box-shadow: 0.5em 0.1em 0em var(--repeater-color-timeline-button-shadow);
-    cursor: pointer;
+    border-right: 1px solid var(--repeater-color-timeline-panel-border);
+    cursor: default;
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -68,13 +77,11 @@ const timelineStyles: string = `
     width: 2.5em;
     height: 2.5em;
     box-sizing: border-box;
-    border-top: solid 2px var(--repeater-color-button-border-light);
-    border-left: solid 2px var(--repeater-color-button-border-light);
-    border-bottom: solid 2px var(--repeater-color-button-border-dark);
-    border-right: solid 2px var(--repeater-color-button-border-dark);
-    opacity: 0.75;
+    border: none;
+    border-radius: 0.45em;
+    opacity: 0.85;
     background-color: transparent;
-    padding: 0.2em;
+    padding: 0.35em;
     cursor: pointer;
     font: inherit;
     touch-action: manipulation;
@@ -87,14 +94,13 @@ const timelineStyles: string = `
 }
 
 .timeline-button:active {
-    background-color: var(--repeater-color-button-border-dark);
-    opacity: 0.85;
+    background-color: var(--repeater-color-button-active-bg);
+    opacity: 0.75;
 }
 
 .timeline-button.active {
     background-color: var(--repeater-color-button-active-bg);
     opacity: 1;
-    box-shadow: -0.15em -0.15em 1em 0px var(--repeater-color-timeline-active-shadow);
 }
 
 .timeline-button img {
@@ -112,12 +118,12 @@ const timelineStyles: string = `
 
 .timeline {
     box-sizing: border-box;
-    right: 0;
+    right: calc(var(--repeater-timeline-audio-right, 0em) + 1.25em);
     height: 5em;
     background-color: var(--repeater-color-timeline-bg);
     position: absolute;
-    bottom: 0;
-    left: 7.5em;
+    bottom: var(--repeater-timeline-audio-inset, 0em);
+    left: 8.75em;
     display: block;
     overflow: hidden;
 }
@@ -131,11 +137,41 @@ const timelineStyles: string = `
     position: absolute;
     top: 0;
     height: 5em;
-    width: 0.25em;
-    margin-left: -0.125em;
-    background-color: var(--repeater-color-timeline-cursor);
+    width: 2px;
+    margin-left: -1px;
+    background-color: var(--repeater-color-timeline-waveform-cursor);
     pointer-events: none;
     display: none;
+    z-index: 3;
+}
+
+.timeline-hoverline {
+    position: absolute;
+    top: 0;
+    height: 5em;
+    width: 1px;
+    margin-left: -0.5px;
+    background-color: var(--repeater-color-timeline-waveform-ink);
+    pointer-events: none;
+    display: none;
+    z-index: 2;
+}
+
+.timeline-hovertime {
+    position: absolute;
+    top: 0.25em;
+    transform: translateX(-50%);
+    padding: 0.15em 0.35em;
+    border: 1px solid var(--repeater-color-panel-border);
+    border-radius: 0.2em;
+    background-color: var(--repeater-color-timeline-bg);
+    color: var(--repeater-color-timeline-waveform-ink);
+    font-size: 0.75em;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+    display: none;
+    z-index: 4;
 }
 
 canvas {
@@ -144,12 +180,105 @@ canvas {
     cursor: crosshair;
     touch-action: pan-x;
 }
+
+.timeline-arrows {
+    position: absolute;
+    left: 7.5em;
+    right: var(--repeater-timeline-audio-right, 0em);
+    bottom: var(--repeater-timeline-audio-inset, 0em);
+    height: 5em;
+    pointer-events: none;
+    z-index: 10;
+}
+
+.timeline-arrow {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1.25em;
+    padding: 0;
+    border: none;
+    background-color: transparent;
+    display: none;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+    font: inherit;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.timeline-arrow.visible {
+    display: block;
+}
+
+.timeline-arrow-back {
+    left: 0;
+}
+
+.timeline-arrow-forward {
+    right: 0;
+}
+
+.timeline-arrow-icon {
+    position: absolute;
+    inset: 0;
+    display: block;
+}
+
+.timeline-arrow-icon::before,
+.timeline-arrow-icon::after {
+    content: "";
+    position: absolute;
+    left: 0.56em;
+    width: 0.12em;
+    height: 52%;
+    border-radius: 0.06em;
+    background-color: var(--repeater-color-timeline-waveform-ink);
+    opacity: 0.75;
+}
+
+.timeline-arrow-icon::before {
+    top: 0;
+    transform-origin: 50% 100%;
+    transform: rotate(14deg);
+}
+
+.timeline-arrow-icon::after {
+    bottom: 0;
+    transform-origin: 50% 0;
+    transform: rotate(-14deg);
+}
+
+.timeline-arrow-forward .timeline-arrow-icon {
+    transform: scaleX(-1);
+}
+
+.timeline-arrow:hover .timeline-arrow-icon::before,
+.timeline-arrow:hover .timeline-arrow-icon::after,
+.timeline-arrow:active .timeline-arrow-icon::before,
+.timeline-arrow:active .timeline-arrow-icon::after {
+    opacity: 1;
+}
 `;
 
 interface WallAudioPosition {
   offsetSeconds: number;
   wallMs: number;
 }
+
+interface WaveformScale {
+  canvasWidth: number;
+  pixelsPerSecond: number;
+  baselineY: number;
+  halfHeightScale: number;
+}
+
+interface WaveformPeakLine {
+  x: number;
+  halfHeight: number;
+}
+
+type WaveformSource = "receiver" | "echolink";
 
 type TimelinePlayState = "stopped" | "playing" | "paused";
 
@@ -167,15 +296,10 @@ const monthFallbacks: ReadonlyArray<string> = [
   "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"
 ];
 
-function formatTimelineTime(date: Date, compact: boolean = false): string {
+function formatTimelineTime(date: Date): string {
   const day: string = translateRepeater("dates.day." + dayKeys[date.getDay()], dayFallbacks[date.getDay()]);
   const hour: string = String(date.getHours()).padStart(2, "0");
   const minute: string = String(date.getMinutes()).padStart(2, "0");
-
-  if (compact) {
-    return day + " " + hour + ":" + minute;
-  }
-
   const month: string = translateRepeater("dates.month." + monthKeys[date.getMonth()], monthFallbacks[date.getMonth()]);
   const dayOfMonth: string = String(date.getDate()).padStart(2, "0");
 
@@ -197,6 +321,18 @@ function liveEventTimeMs(payload: { time?: string } | null | undefined): number 
   return value > 1e12 ? value : value * 1000;
 }
 
+function waveformAudioToWall(recording: Recording, offsetSeconds: number): number {
+  const segments = recording.segments;
+  if (!segments?.length) return Date.parse(recording.start) + offsetSeconds * 1000;
+
+  const segment = segments.find((candidate): boolean =>
+    offsetSeconds < candidate.offset + candidate.duration) ?? segments[segments.length - 1];
+  const segmentDuration: number = Math.max(0.0001, segment.duration);
+  const progress: number = Math.max(0, Math.min(1, (offsetSeconds - segment.offset) / segmentDuration));
+  return Date.parse(segment.start) +
+    progress * (Date.parse(segment.end) - Date.parse(segment.start));
+}
+
 export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
 
   protected static get ownStyles(): ReadonlyArray<string> {
@@ -204,7 +340,14 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   }
 
   private canvas: HTMLCanvasElement | null = null;
+  private timelineElement: HTMLElement | null = null;
+  private backArrowElement: HTMLElement | null = null;
+  private forwardArrowElement: HTMLElement | null = null;
   private cursorElement: HTMLElement | null = null;
+  private hoverLineElement: HTMLElement | null = null;
+  private hoverTimeElement: HTMLElement | null = null;
+  private hoverTime: number | null = null;
+  private hoverClientX: number = 0;
   private playButton: HTMLElement | null = null;
   private pauseButton: HTMLElement | null = null;
   private stopButton: HTMLElement | null = null;
@@ -300,21 +443,48 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     const canvas: HTMLCanvasElement = h("canvas", null) as HTMLCanvasElement;
     canvas.addEventListener("pointerdown", (event: PointerEvent): void => this.onPointerDown(event));
     canvas.addEventListener("pointermove", (event: PointerEvent): void => this.onPointerMove(event));
-    canvas.addEventListener("pointerleave", (): void => {
-      if (this.canvas) this.canvas.style.cursor = "crosshair";
-    });
+    canvas.addEventListener("pointerleave", (): void => this.onPointerLeave());
     canvas.addEventListener("click", (event: MouseEvent): void => this.onCanvasClick(event));
     this.canvas = canvas;
+
+    const hoverLine: HTMLElement = h("div", { className: "timeline-hoverline" });
+    this.hoverLineElement = hoverLine;
+
+    const hoverTime: HTMLElement = h("div", { className: "timeline-hovertime" });
+    this.hoverTimeElement = hoverTime;
 
     const cursor: HTMLElement = h("div", { className: "timeline-audiocursor" });
     this.cursorElement = cursor;
 
-    const scroller: HTMLElement = h("div", { className: "timeline-scroller" }, canvas, cursor);
-    const timeline: HTMLElement = h("div", { className: "timeline" }, scroller);
+    const backLabel: string = translateRepeater("hourBack", "-1 hour");
+    const forwardLabel: string = translateRepeater("hourForward", "+1 hour");
+    const backArrow: HTMLElement = h("button", {
+      type: "button",
+      className: "timeline-arrow timeline-arrow-back",
+      title: backLabel,
+      "aria-label": backLabel,
+      onClick: (): void => this.scrollTimelineByHour(-1)
+    }, h("span", { className: "timeline-arrow-icon" }));
+    const forwardArrow: HTMLElement = h("button", {
+      type: "button",
+      className: "timeline-arrow timeline-arrow-forward",
+      title: forwardLabel,
+      "aria-label": forwardLabel,
+      onClick: (): void => this.scrollTimelineByHour(1)
+    }, h("span", { className: "timeline-arrow-icon" }));
+    this.backArrowElement = backArrow;
+    this.forwardArrowElement = forwardArrow;
+
+    this.hoverTime = null;
+    const scroller: HTMLElement = h("div", { className: "timeline-scroller" }, canvas, hoverLine, cursor);
+    const timeline: HTMLElement = h("div", { className: "timeline" }, scroller, hoverTime);
+    const arrows: HTMLElement = h("div", { className: "timeline-arrows" }, backArrow, forwardArrow);
+    this.timelineElement = timeline;
 
     this.Shadow.replaceChildren(
       h("div", { className: "timeline-buttons" }, parrotButton, playButton, pauseButton, stopButton, centerButton),
-      timeline
+      timeline,
+      arrows
     );
   }
 
@@ -441,6 +611,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.currentRecording = null;
     this.playState = "stopped";
     this.pendingSeekWall = null;
+    this.clearHover();
     this.scrollView?.destroy();
     this.scrollView = null;
 
@@ -460,7 +631,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   }
 
   private reattachScrollView(): void {
-    const wrapper: HTMLElement | null = this.Shadow.querySelector(".timeline");
+    const wrapper: HTMLElement | null = this.timelineElement;
     if (!wrapper) return;
 
     this.scrollView?.destroy();
@@ -479,6 +650,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.scrollView.on("scrollStart", (): void => {
       this.userScrolling = true;
       this.autoFollow = false;
+      this.clearHover();
     });
     this.scrollView.on("scrollEnd", (): void => {
       this.userScrolling = false;
@@ -490,12 +662,15 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
           this.autoFollow = true;
         }
       }
+      this.updateArrowVisibility();
     });
     this.draw();
   }
 
   private onThemeChanged = (): void => {
+    this.clearHover();
     this.draw();
+    this.centerCursor(0);
   };
 
   private onLanguageChanged = (): void => {
@@ -504,14 +679,20 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       [".play-button", "timeline.playHint", "Start playback (spacebar)"],
       [".pause-button", "timeline.pauseHint", "Pause playback (P)"],
       [".stop-button", "timeline.stopHint", "Stop playback (Q)"],
-      [".center-button", "timeline.centerHint", "Center current position (C)"]
+      [".center-button", "timeline.centerHint", "Center current position (C)"],
+      [".timeline-arrow-back", "hourBack", "-1 hour"],
+      [".timeline-arrow-forward", "hourForward", "+1 hour"]
     ];
     for (const [selector, key, fallback] of titles) {
       const button: HTMLElement | null = this.Shadow.querySelector(selector);
-      if (button) button.title = translateRepeater(key, fallback);
+      if (!button) continue;
+      const title: string = translateRepeater(key, fallback);
+      button.title = title;
+      if (selector.startsWith(".timeline-arrow")) button.setAttribute("aria-label", title);
     }
     this.draw();
     this.updateCursorElement();
+    this.updateHoverElement();
   };
 
   protected onLogicTransmit(repeaterId: string, payload: LogicTransmitEvent): void {
@@ -852,6 +1033,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
         recordingStartMs(a) - recordingStartMs(b));
       this.draw();
       this.updateCursorElement();
+      if (this.autoFollow) this.centerCursor(0);
     } catch (error) {
       this.recordings = [];
       this.draw();
@@ -859,7 +1041,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   }
 
   private getTimelineViewWidth(): number {
-    const timeline: HTMLElement | null = this.Shadow.querySelector(".timeline");
+    const timeline: HTMLElement | null = this.timelineElement;
     if (timeline && timeline.clientWidth > 0) return timeline.clientWidth;
     return Math.max(100, this.getBoundingClientRect().width - this.getFontSizePixels() * 7.5);
   }
@@ -871,41 +1053,30 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   }
 
   private getCanvasHeight(): number {
-    const height: number = Math.round(this.getBoundingClientRect().height);
+    const timeline: HTMLElement | null = this.timelineElement;
+    const height: number = Math.round(timeline ? timeline.clientHeight : this.getBoundingClientRect().height);
     return height > 0 ? height : TimelineHeight;
-  }
-
-  private getDragbarHeight(fontSizePixels: number = this.getFontSizePixels()): number {
-    return Math.round(fontSizePixels * 1.5);
-  }
-
-  private updateCanvasCursor(clientY: number, dragging: boolean = false): void {
-    if (!this.canvas) return;
-    const rect: DOMRect = this.canvas.getBoundingClientRect();
-    const overDragbar: boolean = clientY >= rect.bottom - this.getDragbarHeight() && clientY <= rect.bottom;
-    this.canvas.style.cursor = overDragbar ? (dragging ? "grabbing" : "grab") : "crosshair";
   }
 
   private timeToX(timeMs: number): number {
     const span: number = Math.max(1, this.windowEnd - this.windowStart);
-    return ((this.windowEnd - timeMs) / span) * this.canvasWidth;
+    return ((timeMs - this.windowStart) / span) * this.canvasWidth;
   }
 
   private xToTime(x: number): number {
     const span: number = Math.max(1, this.windowEnd - this.windowStart);
     const ratio: number = Math.max(0, Math.min(1, x / Math.max(1, this.canvasWidth)));
-    return this.windowEnd - ratio * span;
+    return this.windowStart + ratio * span;
   }
 
   private draw(): void {
     const canvas: HTMLCanvasElement | null = this.canvas;
     if (!canvas) return;
 
-    const fontSize: number = this.getFontSizePixels();
     const height: number = this.getCanvasHeight();
     const span: number = Math.max(1, this.windowEnd - this.windowStart);
     const hours: number = Math.max(1, Math.round(span / HourMilliseconds));
-    const width: number = Math.max(1600, Math.round(window.innerWidth * hours - fontSize * 7.5));
+    const width: number = Math.max(1600, Math.round(this.getTimelineViewWidth() * hours));
     this.canvasWidth = width;
 
     canvas.style.width = width + "px";
@@ -915,94 +1086,198 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     const context: CanvasRenderingContext2D | null = canvas.getContext("2d");
     if (!context) return;
 
+    this.drawWaveform(context, width, height, span);
+    this.scrollView?.refresh();
+    this.updateCursorElement();
+    this.updateHoverElement();
+    this.updateArrowVisibility();
+  }
+
+  private drawWaveform(context: CanvasRenderingContext2D, width: number, height: number, span: number): void {
+    const spanSeconds: number = span / 1000;
+    const scale: WaveformScale = {
+      canvasWidth: width,
+      pixelsPerSecond: width / Math.max(1, spanSeconds),
+      baselineY: (WaveformBaselineY / WaveformViewBoxHeight) * height,
+      halfHeightScale: height / WaveformViewBoxHeight
+    };
+    const bandTop: number = (3 / WaveformViewBoxHeight) * height;
+    const bandHeight: number = ((WaveformViewBoxHeight - 6) / WaveformViewBoxHeight) * height;
+    const ink: string = getRepeaterThemeColor("--repeater-color-timeline-waveform-ink", "#f5f5f5");
+    const receiverLight: string = getRepeaterThemeColor("--repeater-color-timeline-waveform-receiver-light", "#60cf8c");
+    const receiverDark: string = getRepeaterThemeColor("--repeater-color-timeline-waveform-receiver-dark", "#24a88a");
+    const echolinkLight: string = getRepeaterThemeColor("--repeater-color-timeline-waveform-echolink-light", "#c860cf");
+    const echolinkDark: string = getRepeaterThemeColor("--repeater-color-timeline-waveform-echolink-dark", "#a324a8");
+    const pendingColor: string = getRepeaterThemeColor("--repeater-color-timeline-waveform-pending", "#888888");
+
+    context.save();
     context.clearRect(0, 0, width, height);
-    context.fillStyle = getRepeaterThemeColor("--repeater-color-timeline-bg", "rgba(21,94,168,1)");
+    context.fillStyle = getRepeaterThemeColor("--repeater-color-timeline-bg", "#212121");
     context.fillRect(0, 0, width, height);
+    context.fillStyle = ink;
+    context.globalAlpha = 0.025;
+    context.fillRect(0, 0, width, height);
+
+    context.strokeStyle = ink;
+    context.lineWidth = 1;
+    context.globalAlpha = 0.12;
+    context.beginPath();
+    for (let time = Math.ceil(this.windowStart / WaveformGridMilliseconds) * WaveformGridMilliseconds;
+      time < this.windowEnd;
+      time += WaveformGridMilliseconds) {
+      const x: number = Math.round(((time - this.windowStart) / 1000) * scale.pixelsPerSecond) + 0.5;
+      context.moveTo(x, 0);
+      context.lineTo(x, height);
+    }
+    context.stroke();
+
+    context.globalAlpha = 0.15;
+    context.beginPath();
+    const centerBaseline: number = Math.round(scale.baselineY) + 0.5;
+    context.moveTo(0, centerBaseline);
+    context.lineTo(width, centerBaseline);
+    context.stroke();
+
+    const segmentColors: Map<RecordingSegment, string> = new Map<RecordingSegment, string>();
+    const recordingColors: Map<Recording, string> = new Map<Recording, string>();
+    let receiverRun: number = 0;
+    let echolinkRun: number = 0;
+    const nextColor = (source: WaveformSource): string => {
+      if (source === "echolink") {
+        receiverRun = 0;
+        echolinkRun++;
+        return echolinkRun % 2 === 1 ? echolinkLight : echolinkDark;
+      }
+
+      echolinkRun = 0;
+      receiverRun++;
+      return receiverRun % 2 === 1 ? receiverLight : receiverDark;
+    };
 
     for (const recording of this.recordings) {
       const start: number = recordingStartMs(recording);
-      const end: number = recordingEndMs(recording);
-      if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+      const end: number = Date.parse(recording.end);
+      const segments = recording.segments ?? [];
 
-      const x0: number = Math.round(((this.windowEnd - end) / span) * width);
-      const x1: number = Math.round(((this.windowEnd - start) / span) * width);
-      if (x1 < 0 || x0 > width) continue;
+      if (segments.length === 0) {
+        const duration: number = Number.isFinite(recording.duration) ? recording.duration : 0;
+        const durationSeconds: number = Number.isFinite(end)
+          ? Math.min(duration, (end - start) / 1000)
+          : duration;
+        if (Number.isFinite(start) && Number.isFinite(durationSeconds)) {
+          const color: string = nextColor("receiver");
+          recordingColors.set(recording, color);
+          const x: number = ((start - this.windowStart) / 1000) * scale.pixelsPerSecond;
+          context.fillStyle = recording.ready ? color : pendingColor;
+          context.globalAlpha = recording.ready ? 0.15 : 0.2;
+          context.fillRect(x, bandTop, durationSeconds * scale.pixelsPerSecond, bandHeight);
+        }
+      } else {
+        for (const segment of segments) {
+          const segmentStart: number = Date.parse(segment.start);
+          const segmentEnd: number = Date.parse(segment.end);
+          if (!Number.isFinite(segmentStart) || !Number.isFinite(segmentEnd)) continue;
 
-      const left: number = Math.max(0, x0);
-      const right: number = Math.min(width, Math.max(left + 1, x1));
-      const active: boolean = this.currentRecording?.id === recording.id;
-
-      context.fillStyle = active
-        ? getRepeaterThemeColor("--repeater-color-timeline-block-active", "rgb(34,200,34)")
-        : getRepeaterThemeColor("--repeater-color-timeline-block", "rgba(128,255,128,0.7)");
-      context.fillRect(left, 0, right - left, height);
-
-      const peaks: number[] = recording.peaks ?? [];
-      if (peaks.length > 0) {
-        context.fillStyle = active
-          ? getRepeaterThemeColor("--repeater-color-timeline-peak-active", "rgba(255,255,255,0.35)")
-          : getRepeaterThemeColor("--repeater-color-timeline-peak", "rgba(60,160,220,0.45)");
-        const count: number = Math.max(1, Math.min(right - left, Math.round((right - left) / 2)));
-        for (let i = 0; i < count; i++) {
-          const peak: number = peaks[Math.floor(i * peaks.length / count)] ?? 0.5;
-          const barHeight: number = Math.max(2, Math.round(height * Math.max(0.05, Math.min(1, peak))));
-          context.fillRect(left + i * 2, height - barHeight, 1, barHeight);
+          const source: WaveformSource = segment.source === "echolink" ? "echolink" : "receiver";
+          const color: string = nextColor(source);
+          segmentColors.set(segment, color);
+          const x: number = ((segmentStart - this.windowStart) / 1000) * scale.pixelsPerSecond;
+          const segmentWidth: number = ((segmentEnd - segmentStart) / 1000) * scale.pixelsPerSecond;
+          context.fillStyle = color;
+          context.globalAlpha = 0.15;
+          context.fillRect(x, bandTop, segmentWidth, bandHeight);
         }
       }
     }
 
-    const dragbarHeight: number = this.getDragbarHeight(fontSize);
-    context.fillStyle = getRepeaterThemeColor("--repeater-color-timeline-dragbar", "rgba(105,164,220,0.5)");
-    context.fillRect(0, height - dragbarHeight, width, dragbarHeight);
-    context.fillStyle = getRepeaterThemeColor("--repeater-color-timeline-dragbar-border-dark", "rgba(0,0,0,0.5)");
-    context.fillRect(0, height - Math.max(1, Math.round(fontSize * 0.1)), width, Math.max(1, Math.round(fontSize * 0.1)));
-    context.fillStyle = getRepeaterThemeColor("--repeater-color-timeline-dragbar-border-light", "rgba(255,255,255,0.5)");
-    context.fillRect(0, height - dragbarHeight, width, Math.max(1, Math.round(fontSize * 0.1)));
+    this.drawWaveformPeaks(context, scale, segmentColors, recordingColors, receiverLight);
+    context.restore();
+  }
 
-    const compactLabels: boolean = window.innerWidth <= 700 || window.innerHeight > window.innerWidth;
-    const labelFontSize: number = Math.round(fontSize * (compactLabels ? 0.9 : 1));
-    const fontFamily: string = getComputedStyle(this).fontFamily;
-    context.font = "bold " + labelFontSize + "px " + fontFamily;
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.shadowColor = getRepeaterThemeColor("--repeater-color-timeline-label-shadow", "rgba(255,255,255,0.2)");
-    context.shadowOffsetX = 2;
-    context.shadowOffsetY = 2;
-    context.fillStyle = getRepeaterThemeColor("--repeater-color-timeline-label", "#0F4072");
+  private drawWaveformPeaks(
+    context: CanvasRenderingContext2D,
+    scale: WaveformScale,
+    segmentColors: Map<RecordingSegment, string>,
+    recordingColors: Map<Recording, string>,
+    fallbackColor: string
+  ): void {
+    const batches: Map<string, WaveformPeakLine[]> = new Map<string, WaveformPeakLine[]>();
 
-    const startLabelWidth: number = context.measureText(formatTimelineTime(new Date(this.windowStart), compactLabels)).width;
-    const endLabelWidth: number = context.measureText(formatTimelineTime(new Date(Math.max(this.windowStart, this.windowEnd - 1)), compactLabels)).width;
-    const minimumLabelSpacing: number = Math.max(startLabelWidth, endLabelWidth) + fontSize;
-    const candidateIntervals: ReadonlyArray<number> = [
-      QuarterHourMilliseconds,
-      30 * 60 * 1000,
-      HourMilliseconds,
-      2 * HourMilliseconds,
-      4 * HourMilliseconds
-    ];
-    let labelInterval: number = candidateIntervals[candidateIntervals.length - 1];
-    for (const candidate of candidateIntervals) {
-      if ((width * candidate) / span >= minimumLabelSpacing) {
-        labelInterval = candidate;
-        break;
+    for (const recording of this.recordings) {
+      const peaks: number[] = recording.peaks ?? [];
+      if (peaks.length === 0) continue;
+
+      const duration: number = recording.duration ?? 0;
+      const segments = recording.segments ?? [];
+
+      for (let i = 0; i < peaks.length; i++) {
+        const audioOffset: number = i + Math.min(1, Math.max(0, duration - i)) / 2;
+        const segment = segments.find((candidate): boolean =>
+          audioOffset >= candidate.offset && audioOffset < candidate.offset + candidate.duration);
+        const color: string = segment
+          ? segmentColors.get(segment) ?? fallbackColor
+          : recordingColors.get(recording) ?? fallbackColor;
+
+        const wallMs: number = waveformAudioToWall(recording, audioOffset);
+        if (!Number.isFinite(wallMs)) continue;
+
+        const x: number = ((wallMs - this.windowStart) / 1000) * scale.pixelsPerSecond;
+        if (x < -1 || x > scale.canvasWidth + 1) continue;
+        const halfHeight: number = Math.max(0.6, Math.min(1, peaks[i]) * WaveformPeakHalfHeight) * scale.halfHeightScale;
+        const lines: WaveformPeakLine[] | undefined = batches.get(color);
+        const line: WaveformPeakLine = { x: Math.round(x) + 0.5, halfHeight: halfHeight };
+        if (lines) {
+          lines.push(line);
+        } else {
+          batches.set(color, [line]);
+        }
       }
     }
 
-    for (let time = Math.ceil(this.windowStart / labelInterval) * labelInterval;
-      time < this.windowEnd;
-      time += labelInterval) {
-      const x: number = this.timeToX(time);
-      if (x < -100 || x > width + 100) continue;
-      const label: string = formatTimelineTime(new Date(time), compactLabels);
-      context.fillText(label, x, height - dragbarHeight / 2);
+    context.globalAlpha = 1;
+    context.lineWidth = 1;
+    for (const [color, lines] of batches) {
+      context.strokeStyle = color;
+      context.beginPath();
+      for (const line of lines) {
+        context.moveTo(line.x, scale.baselineY - line.halfHeight);
+        context.lineTo(line.x, scale.baselineY + line.halfHeight);
+      }
+      context.stroke();
     }
+  }
 
-    context.shadowColor = "transparent";
-    context.shadowOffsetX = 0;
-    context.shadowOffsetY = 0;
+  private setHover(timeMs: number, clientX: number): void {
+    this.hoverTime = timeMs;
+    this.hoverClientX = clientX;
+    this.updateHoverElement();
+  }
 
-    this.scrollView?.refresh();
-    this.updateCursorElement();
+  private clearHover(): void {
+    if (this.hoverTime === null) return;
+    this.hoverTime = null;
+    this.updateHoverElement();
+  }
+
+  private updateHoverElement(): void {
+    const hoverLine: HTMLElement | null = this.hoverLineElement;
+    const hoverTime: HTMLElement | null = this.hoverTimeElement;
+    if (!hoverLine || !hoverTime) return;
+
+    const visible: boolean = this.hoverTime !== null;
+    hoverLine.style.display = visible ? "block" : "none";
+    hoverTime.style.display = visible ? "block" : "none";
+    if (!visible || this.hoverTime === null) return;
+
+    hoverLine.style.left = Math.round(this.timeToX(this.hoverTime)) + "px";
+    hoverTime.textContent = formatTimelineTime(new Date(this.hoverTime));
+
+    const timeline: HTMLElement | null = this.timelineElement;
+    if (!timeline) return;
+    const rect: DOMRect = timeline.getBoundingClientRect();
+    const margin: number = Math.min(60, rect.width / 2);
+    const left: number = Math.max(margin, Math.min(rect.width - margin, this.hoverClientX - rect.left));
+    hoverTime.style.left = left + "px";
   }
 
   private updateCursorElement(): void {
@@ -1031,6 +1306,29 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     const maximumOffset: number = Math.max(0, this.canvasWidth - viewWidth);
     const target: number = Math.max(0, Math.min(maximumOffset, cursorX - viewWidth / 2));
     this.scrollView?.scrollTo(target, 0, durationMilliseconds);
+    this.updateArrowVisibility();
+  }
+
+  private scrollTimelineByHour(direction: -1 | 1): void {
+    if (!this.scrollView) return;
+    const span: number = Math.max(1, this.windowEnd - this.windowStart);
+    const hourPixels: number = (this.canvasWidth * HourMilliseconds) / span;
+    const maximumOffset: number = Math.max(0, this.canvasWidth - this.getTimelineViewWidth());
+    const target: number = Math.max(0, Math.min(maximumOffset, this.scrollView.offsetX + direction * hourPixels));
+    this.autoFollow = false;
+    this.scrollView.scrollTo(target, 0, 0);
+    this.updateArrowVisibility();
+  }
+
+  private updateArrowVisibility(): void {
+    const back: HTMLElement | null = this.backArrowElement;
+    const forward: HTMLElement | null = this.forwardArrowElement;
+    if (!back || !forward) return;
+
+    const offset: number = this.scrollView?.offsetX ?? 0;
+    const maximumOffset: number = Math.max(0, this.canvasWidth - this.getTimelineViewWidth());
+    back.classList.toggle("visible", offset > 1);
+    forward.classList.toggle("visible", offset < maximumOffset - 1);
   }
 
   private updateButtonStates(): void {
@@ -1047,19 +1345,25 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       offsetX: this.scrollView?.offsetX ?? 0,
       time: Date.now()
     };
-    this.updateCanvasCursor(event.clientY, true);
+    if (this.canvas) this.canvas.style.cursor = "grabbing";
   }
 
   private onPointerMove(event: PointerEvent): void {
     if (!this.canvas) return;
     const rect: DOMRect = this.canvas.getBoundingClientRect();
     const x: number = (event.clientX - rect.left) / Math.max(1, rect.width) * this.canvasWidth;
-    this.canvas.title = formatTimelineTime(new Date(this.xToTime(x)));
-    this.updateCanvasCursor(event.clientY, this.pointerStart !== null);
+    if (event.pointerType !== "touch") {
+      this.setHover(this.xToTime(x), event.clientX);
+    }
   }
 
+  private onPointerLeave = (): void => {
+    this.clearHover();
+  };
+
   private onPointerUp = (event: PointerEvent): void => {
-    this.updateCanvasCursor(event.clientY, false);
+    if (this.canvas) this.canvas.style.cursor = "crosshair";
+    if (event.pointerType === "touch") this.clearHover();
     const start = this.pointerStart;
     this.pointerStart = null;
     if (!start) return;
@@ -1072,6 +1376,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
 
   private onPointerCancel = (): void => {
     this.pointerStart = null;
+    this.clearHover();
     if (this.canvas) this.canvas.style.cursor = "crosshair";
   };
 

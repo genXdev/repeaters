@@ -1,11 +1,15 @@
 import { h } from "../../../../shared/typescript/AppComponents/jsxRuntime.js";
 import { GoogleMapContext } from "./GoogleMapContext.js";
 import { loadGoogleMapsApi } from "./GoogleMapsLoader.js";
-import { isRepeaterMobileStandalone } from "./RepeaterPlatform.js";
-import { PluginEnablementService } from "./PluginEnablementService.js";
+import { getRepeaterLayoutOrientation, isRepeaterMobileStandalone } from "./RepeaterPlatform.js";
+import type { RepeaterLayoutOrientation } from "./RepeaterPlatform.js";
 import { RepeaterSignalComponentBase } from "./RepeaterSignalComponentBase.js";
 import { RepeaterAudioService } from "./RepeaterAudioService.js";
-import { getRepeaterPluginDefaultEnabled, RepeaterMapPlugins } from "./RepeaterMapPluginRegistry.js";
+import {
+  isRepeaterPluginEnabled,
+  RepeaterMapPlugins,
+  setRepeaterPluginEnabled
+} from "./RepeaterMapPluginRegistry.js";
 import type { RepeaterMapPluginDefinition } from "./RepeaterMapPluginRegistry.js";
 import type { RepeaterMapPluginComponentBase, RepeaterMapPluginContext } from "./RepeaterMapPlugin.js";
 import type { IMapContext, IMapImageOverlay } from "./shared/RepeaterMapContext.js";
@@ -151,6 +155,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
   private readonly mountedPlugins: Map<string, MountedPlugin> = new Map<string, MountedPlugin>();
   private readonly imageOverlays: IMapImageOverlay[] = [];
   private generation: number = 0;
+  private layoutOrientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
 
   protected onConnected(): void {
     super.onConnected();
@@ -327,8 +332,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
   private isPluginEnabled(entry: RepeaterConfigEntry, definition: RepeaterMapPluginDefinition): boolean {
     const configured = entry.pluginDefaults?.[definition.id];
-    const defaultEnabled: boolean = typeof configured === "boolean" ? configured : getRepeaterPluginDefaultEnabled(definition);
-    return PluginEnablementService.isEnabled(definition.id, defaultEnabled);
+    return isRepeaterPluginEnabled(definition, typeof configured === "boolean" ? configured : undefined);
   }
 
   private mountEnabledPlugins(entry: RepeaterConfigEntry): void {
@@ -337,12 +341,26 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     if (barsDefinition && circlesDefinition &&
         this.isPluginEnabled(entry, barsDefinition) &&
         this.isPluginEnabled(entry, circlesDefinition)) {
-      PluginEnablementService.setEnabled("circlesRxStatusPresenter", false);
+      setRepeaterPluginEnabled(barsDefinition, false);
     }
 
     for (const definition of RepeaterMapPlugins) {
       if (this.isPluginEnabled(entry, definition)) {
         this.mountPlugin(definition);
+      }
+    }
+  }
+
+  private updateOrientationPlugins(): void {
+    const entry: RepeaterConfigEntry | null = this.pluginContextValue?.entry ?? null;
+    if (!entry) return;
+
+    for (const definition of RepeaterMapPlugins) {
+      if (!definition.orientationKeyed) continue;
+      if (this.isPluginEnabled(entry, definition)) {
+        this.mountPlugin(definition);
+      } else {
+        this.unmountPlugin(definition.id);
       }
     }
   }
@@ -382,25 +400,36 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     const timelineVisible: boolean = this.mountedPlugins.has("timelineLayerProvider");
     const siteInfoVisible: boolean = this.mountedPlugins.has("siteInfoOverlayProvider");
     const audioLevelsVisible: boolean = this.mountedPlugins.has("audioLevelsLayerProvider");
-    this.style.setProperty("--repeater-timeline-height", timelineVisible ? "5em" : "0em");
-    this.style.setProperty("--repeater-site-info-width", siteInfoVisible ? "22em" : "0em");
-    this.style.setProperty("--repeater-audio-levels-height", audioLevelsVisible ? "8em" : "0em");
-    this.propagateTimelineHeight();
+    const landscapeAudio: boolean = audioLevelsVisible && timelineVisible &&
+      getRepeaterLayoutOrientation() === "landscape";
+    const audioSideWidth: string = "clamp(15em, 28vw, 22em)";
+    const timelineHeight: string = timelineVisible
+      ? (audioLevelsVisible ? (landscapeAudio ? "5em" : "8em") : "5em")
+      : (audioLevelsVisible ? "3em" : "0em");
+    const timelineAudioInset: string = audioLevelsVisible && timelineVisible && !landscapeAudio ? "3em" : "0em";
+    const timelineAudioRight: string = landscapeAudio ? audioSideWidth : "0em";
+    const siteInfoWidth: string = siteInfoVisible ? "22em" : "0em";
+
+    const applyLayout = (target: HTMLElement, toggleVisibilityClass: boolean): void => {
+      target.style.setProperty("--repeater-timeline-height", timelineHeight);
+      target.style.setProperty("--repeater-site-info-width", siteInfoWidth);
+      target.style.setProperty("--repeater-timeline-audio-inset", timelineAudioInset);
+      target.style.setProperty("--repeater-timeline-audio-right", timelineAudioRight);
+      target.style.setProperty("--repeater-audio-levels-side-width", audioSideWidth);
+      if (toggleVisibilityClass) target.classList.toggle("timeline-visible", timelineVisible);
+    };
+
+    applyLayout(this, false);
+    for (const [pluginId, mounted] of this.mountedPlugins) {
+      applyLayout(mounted.element, true);
+      if (pluginId === "audioLevelsLayerProvider") {
+        mounted.element.classList.toggle("audio-side", landscapeAudio);
+      }
+    }
+
     requestAnimationFrame((): void => {
       this.googleMapContext?.resize();
     });
-  }
-
-  private propagateTimelineHeight(): void {
-    const timelineVisible: boolean = this.mountedPlugins.has("timelineLayerProvider");
-    const siteInfoVisible: boolean = this.mountedPlugins.has("siteInfoOverlayProvider");
-    const audioLevelsVisible: boolean = this.mountedPlugins.has("audioLevelsLayerProvider");
-    for (const mounted of this.mountedPlugins.values()) {
-      mounted.element.style.setProperty("--repeater-timeline-height", timelineVisible ? "5em" : "0em");
-      mounted.element.style.setProperty("--repeater-site-info-width", siteInfoVisible ? "22em" : "0em");
-      mounted.element.style.setProperty("--repeater-audio-levels-height", audioLevelsVisible ? "8em" : "0em");
-      mounted.element.classList.toggle("timeline-visible", timelineVisible);
-    }
   }
 
   private onPluginToggle = (event: Event): void => {
@@ -458,9 +487,12 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
   };
 
   private onWindowResize = (): void => {
-    requestAnimationFrame((): void => {
-      this.googleMapContext?.resize();
-    });
+    const orientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
+    if (orientation !== this.layoutOrientation) {
+      this.layoutOrientation = orientation;
+      this.updateOrientationPlugins();
+    }
+    this.updateTimelineHeight();
   };
 
   private onFullscreenToggle = (): void => {

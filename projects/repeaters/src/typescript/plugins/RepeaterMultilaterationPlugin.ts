@@ -13,6 +13,7 @@ import {
 } from "./PluginHelpers.js";
 import {
   computeDistanceEstimate,
+  distanceMeters,
   estimateMultilateration
 } from "./RepeaterMultilaterationMath.js";
 import type {
@@ -45,6 +46,12 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   private estimateCircle: IMapCircle | null = null;
   private estimateLabel: HTMLElement | null = null;
   private estimateOverlay: IMapDomOverlay | null = null;
+  private estimateTooltip: HTMLElement | null = null;
+  private estimateTooltipArrow: HTMLElement | null = null;
+  private estimateLocation: LatLon | null = null;
+  private estimateTooltipVisible: boolean = false;
+  private estimateTooltipPinned: boolean = false;
+  private mapClickUnsubscribe: (() => void) | null = null;
 
   protected render(): void {
     this.Shadow.replaceChildren();
@@ -53,6 +60,15 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
     window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     window.addEventListener(RepeaterThemeEventName, this.onThemeChanged);
+    this.mapClickUnsubscribe = context.map.onMapEvent("click", (payload?: { lat?: number; lon?: number }): void => {
+      if (!this.estimateTooltipVisible) return;
+      if (this.estimateLocation && payload &&
+        typeof payload.lat === "number" && typeof payload.lon === "number" &&
+        distanceMeters({ lat: payload.lat, lon: payload.lon }, this.estimateLocation) <= EstimateCircleRadiusMeters) {
+        return;
+      }
+      this.hideEstimateTooltip();
+    });
 
     if (this.liveState === null) {
       const cached = this.getCachedState(this.repeaterId ?? "");
@@ -67,16 +83,22 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   protected onPluginDetached(): void {
     window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     window.removeEventListener(RepeaterThemeEventName, this.onThemeChanged);
+    this.mapClickUnsubscribe?.();
+    this.mapClickUnsubscribe = null;
     if (this.drawTimer !== 0) {
       window.clearTimeout(this.drawTimer);
       this.drawTimer = 0;
     }
 
+    this.hideEstimateTooltip();
     this.estimateCircle?.remove();
     this.estimateCircle = null;
     this.estimateOverlay?.remove();
     this.estimateOverlay = null;
+    this.estimateTooltip = null;
+    this.estimateTooltipArrow = null;
     this.estimateLabel = null;
+    this.estimateLocation = null;
   }
 
   protected onRepeaterSnapshot(repeaterId: string, state: any): void {
@@ -165,6 +187,17 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
         zIndex: 99,
         visible: false
       });
+      this.estimateCircle.addListener("mouseover", (): void => this.showEstimateTooltip(false));
+      this.estimateCircle.addListener("mouseout", (): void => {
+        if (!this.estimateTooltipPinned) this.hideEstimateTooltip();
+      });
+      this.estimateCircle.addListener("click", (): void => {
+        if (this.estimateTooltipPinned) {
+          this.hideEstimateTooltip();
+        } else {
+          this.showEstimateTooltip(true);
+        }
+      });
     }
     return this.estimateCircle;
   }
@@ -172,37 +205,110 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   private ensureEstimateOverlay(): IMapDomOverlay {
     if (this.estimateOverlay === null) {
       const computedStyle: CSSStyleDeclaration = getComputedStyle(this);
-      const element: HTMLElement = document.createElement("div");
-      element.style.display = "none";
-      element.style.boxSizing = "border-box";
-      element.style.padding = "0.2em 0.45em";
-      element.style.maxWidth = "15em";
-      element.style.textAlign = "center";
-      element.style.whiteSpace = "normal";
-      element.style.fontFamily = computedStyle.fontFamily || '"Segoe UI", Frutiger, "Frutiger Linotype", "Helvetica", sans-serif';
-      element.style.fontSize = "0.85em";
-      element.style.lineHeight = "1.25";
-      element.style.color = "var(--repeater-color-panel-text)";
-      element.style.backgroundColor = "var(--repeater-color-panel-bg)";
-      element.style.border = "1px solid var(--repeater-color-multilateration-circle)";
-      element.style.borderRadius = "0.25em";
-      element.style.boxShadow = "0 1px 4px var(--repeater-color-panel-shadow)";
-      element.style.pointerEvents = "none";
-      this.estimateLabel = element;
-      this.estimateOverlay = this.mapContext.createDomOverlay(element, {
+      const anchor: HTMLElement = document.createElement("div");
+      anchor.style.width = "0";
+      anchor.style.height = "0";
+      anchor.style.pointerEvents = "none";
+
+      const tooltip: HTMLElement = document.createElement("div");
+      tooltip.style.position = "absolute";
+      tooltip.style.top = "0";
+      tooltip.style.transform = "translateY(-50%)";
+      tooltip.style.display = "none";
+      tooltip.style.boxSizing = "border-box";
+      tooltip.style.padding = "0.25em 0.5em";
+      tooltip.style.maxWidth = "20em";
+      tooltip.style.textAlign = "left";
+      tooltip.style.whiteSpace = "normal";
+      tooltip.style.fontFamily = computedStyle.fontFamily || '"Segoe UI", Frutiger, "Frutiger Linotype", "Helvetica", sans-serif';
+      tooltip.style.fontSize = "0.85em";
+      tooltip.style.lineHeight = "1.25";
+      tooltip.style.borderRadius = "0.25em";
+      tooltip.style.boxShadow = "0 1px 4px var(--repeater-color-panel-shadow)";
+      tooltip.style.pointerEvents = "none";
+      tooltip.style.zIndex = "10";
+
+      const label: HTMLElement = document.createElement("span");
+      this.estimateLabel = label;
+      tooltip.appendChild(label);
+
+      const arrow: HTMLElement = document.createElement("div");
+      arrow.style.position = "absolute";
+      arrow.style.top = "50%";
+      arrow.style.width = "0";
+      arrow.style.height = "0";
+      arrow.style.borderStyle = "solid";
+      arrow.style.borderTopColor = "transparent";
+      arrow.style.borderBottomColor = "transparent";
+      arrow.style.borderLeftColor = "transparent";
+      arrow.style.borderRightColor = "transparent";
+      this.estimateTooltipArrow = arrow;
+      tooltip.appendChild(arrow);
+
+      this.estimateTooltip = tooltip;
+      anchor.appendChild(tooltip);
+      this.estimateOverlay = this.mapContext.createDomOverlay(anchor, {
         lat: 0,
         lon: 0,
-        anchorX: "-50%",
-        anchorY: "-50%",
         clickable: false
       });
     }
     return this.estimateOverlay;
   }
 
+  private showEstimateTooltip(pinned: boolean): void {
+    if (!this.estimateLocation) return;
+    this.estimateTooltipVisible = true;
+    if (pinned) this.estimateTooltipPinned = true;
+    this.updateEstimateTooltip();
+  }
+
+  private hideEstimateTooltip(): void {
+    this.estimateTooltipVisible = false;
+    this.estimateTooltipPinned = false;
+    this.estimateOverlay?.setVisible(false);
+    if (this.estimateTooltip) this.estimateTooltip.style.display = "none";
+  }
+
+  private updateEstimateTooltip(): void {
+    const tooltip: HTMLElement | null = this.estimateTooltip;
+    const arrow: HTMLElement | null = this.estimateTooltipArrow;
+    const overlay: IMapDomOverlay | null = this.estimateOverlay;
+    const location: LatLon | null = this.estimateLocation;
+    if (!tooltip || !arrow || !overlay || !location) return;
+
+    const visible: boolean = this.estimateTooltipVisible;
+    overlay.setPosition(location.lat, location.lon);
+    overlay.setVisible(visible);
+    tooltip.style.display = visible ? "block" : "none";
+    if (!visible) return;
+
+    const background: string = getRepeaterThemeColor("--repeater-color-panel-bg", "rgba(33, 33, 33, 0.94)");
+    const textColor: string = getRepeaterThemeColor("--repeater-color-panel-text", "#e0e0e0");
+    const borderColor: string = getRepeaterThemeColor("--repeater-color-panel-border", "#424242");
+    tooltip.style.backgroundColor = background;
+    tooltip.style.color = textColor;
+    tooltip.style.border = "1px solid " + borderColor;
+
+    const pixel = this.mapContext.project(location.lat, location.lon);
+    const mapElement: HTMLElement = this.mapContext.getMapElement();
+    const placeLeft: boolean = pixel !== null && mapElement.clientWidth > 0 &&
+      pixel.x + tooltip.offsetWidth + 16 > mapElement.clientWidth;
+    tooltip.style.left = placeLeft ? "auto" : "0.4em";
+    tooltip.style.right = placeLeft ? "0.4em" : "auto";
+
+    arrow.style.marginTop = "-5px";
+    arrow.style.left = placeLeft ? "auto" : "-6px";
+    arrow.style.right = placeLeft ? "-6px" : "auto";
+    arrow.style.borderWidth = placeLeft ? "5px 0 5px 6px" : "5px 6px 5px 0";
+    arrow.style.borderLeftColor = placeLeft ? background : "transparent";
+    arrow.style.borderRightColor = placeLeft ? "transparent" : background;
+  }
+
   private hideAll(): void {
     this.estimateCircle?.setVisible(false);
-    this.estimateOverlay?.setVisible(false);
+    this.estimateLocation = null;
+    this.hideEstimateTooltip();
   }
 
   private performDraw(): void {
@@ -250,6 +356,7 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
     }
 
     const location: LatLon = estimate.location;
+    this.estimateLocation = location;
     const color: string = this.getEstimateColor();
     const circle: IMapCircle = this.ensureEstimateCircle();
     circle.setCenter(location.lat, location.lon);
@@ -265,14 +372,13 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
     });
     circle.setVisible(true);
 
-    const overlay: IMapDomOverlay = this.ensureEstimateOverlay();
+    this.ensureEstimateOverlay();
     if (this.estimateLabel) {
       this.estimateLabel.textContent = translateRepeater(
         "multilateration.estimateLabel",
         "Estimated transmitter (uncalibrated signal-level heuristic)");
     }
-    overlay.setPosition(location.lat, location.lon);
-    overlay.setVisible(true);
+    this.updateEstimateTooltip();
   }
 }
 

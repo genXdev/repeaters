@@ -10,14 +10,22 @@ import { getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.
 
 const audioLevelsStyles: string = `
 :host {
+    box-sizing: border-box;
     position: absolute;
     left: 0;
     right: 0;
-    bottom: var(--repeater-timeline-height, 0em);
-    height: 8em;
-    z-index: 3550;
+    bottom: 0;
+    height: 3em;
+    z-index: 4700;
     display: block;
     background-color: var(--repeater-color-audio-levels-bg);
+}
+
+:host(.audio-side) {
+    left: auto;
+    width: var(--repeater-audio-levels-side-width, clamp(15em, 28vw, 22em));
+    height: 5em;
+    border-left: 1px solid var(--repeater-color-timeline-panel-border);
 }
 
 canvas {
@@ -178,7 +186,7 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
     if (!canvas) return;
 
     const width: number = Math.max(160, Math.round(canvas.clientWidth || 800));
-    const height: number = Math.max(60, Math.round(canvas.clientHeight || 80));
+    const height: number = Math.max(24, Math.round(canvas.clientHeight || 80));
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
 
