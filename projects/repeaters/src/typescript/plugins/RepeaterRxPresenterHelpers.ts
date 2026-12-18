@@ -48,9 +48,9 @@ export function getRxStatusColors(
       case "closed": {
         const shape: RxShapeColors = {
           color: "#FFFFFF",
-          colorOpacity: 1,
+          colorOpacity: variant === "circles" ? 0.5 : 1,
           backgroundColor: "#808080",
-          backgroundColorOpacity: isTerrain ? 0.4 : 0.2
+          backgroundColorOpacity: (isTerrain ? 0.4 : 0.2) * (variant === "circles" ? 0.5 : 1)
         };
         return { labelColor: "#000000", inner: { ...shape }, outer: { ...shape } };
       }

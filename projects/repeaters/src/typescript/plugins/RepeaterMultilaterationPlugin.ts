@@ -1,6 +1,7 @@
-import type { IMapCircle, IMapDomOverlay, LatLon } from "../shared/RepeaterMapContext.js";
+import type { IMapCircle, IMapDomOverlay, IMapPolyline, LatLon } from "../shared/RepeaterMapContext.js";
 import type {
   ReceiverInfo,
+  RepeaterConnectionState,
   VoterSqlStateEvent
 } from "../shared/RepeaterModels.js";
 import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
@@ -14,7 +15,8 @@ import {
 import {
   computeDistanceEstimate,
   distanceMeters,
-  estimateMultilateration
+  estimateMultilateration,
+  offsetLocation
 } from "./RepeaterMultilaterationMath.js";
 import type {
   MultilaterationEstimate,
@@ -25,6 +27,12 @@ import { translateRepeater } from "../RepeaterTranslations.js";
 
 const DrawThrottleMilliseconds: number = 250;
 const EstimateCircleRadiusMeters: number = 10000;
+const EstimateCrosshairExtentFactor: number = 1.2;
+const EstimateFillOpacity: number = 0.2;
+const EstimateZIndex: number = 10000;
+const EstimateCrosshairZIndex: number = EstimateZIndex + 1;
+const EstimateLingerMilliseconds: number = 5000;
+const EstimateFadeMilliseconds: number = 600;
 
 const multilaterationStyles: string = `
 :host {
@@ -41,6 +49,7 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   private liveState: VoterSqlStateEvent | null = null;
   private historicalState: VoterSqlStateEvent | null = null;
   private historical: boolean = false;
+  private liveConnected: boolean = false;
   private drawTimer: number = 0;
   private lastDrawAt: number = 0;
   private estimateCircle: IMapCircle | null = null;
@@ -48,9 +57,13 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   private estimateOverlay: IMapDomOverlay | null = null;
   private estimateTooltip: HTMLElement | null = null;
   private estimateTooltipArrow: HTMLElement | null = null;
+  private estimateCrosshairHorizontal: IMapPolyline | null = null;
+  private estimateCrosshairVertical: IMapPolyline | null = null;
   private estimateLocation: LatLon | null = null;
   private estimateTooltipVisible: boolean = false;
   private estimateTooltipPinned: boolean = false;
+  private estimateLingerTimer: number = 0;
+  private estimateFadeFrame: number = 0;
   private mapClickUnsubscribe: (() => void) | null = null;
 
   protected render(): void {
@@ -70,8 +83,11 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
       this.hideEstimateTooltip();
     });
 
+    const cached = this.getCachedState(this.repeaterId ?? "");
+    if (cached) {
+      this.liveConnected = cached.connection?.live === "connected";
+    }
     if (this.liveState === null) {
-      const cached = this.getCachedState(this.repeaterId ?? "");
       const event = cached?.live?.events?.["Voter:sql_state"]
         ?? cached?.live?.events?.["Voter_sql_state"];
       if (event) this.liveState = event as VoterSqlStateEvent;
@@ -90,11 +106,16 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
       this.drawTimer = 0;
     }
 
+    this.cancelEstimateHide();
     this.hideEstimateTooltip();
     this.estimateCircle?.remove();
     this.estimateCircle = null;
     this.estimateOverlay?.remove();
     this.estimateOverlay = null;
+    this.estimateCrosshairHorizontal?.remove();
+    this.estimateCrosshairHorizontal = null;
+    this.estimateCrosshairVertical?.remove();
+    this.estimateCrosshairVertical = null;
     this.estimateTooltip = null;
     this.estimateTooltipArrow = null;
     this.estimateLabel = null;
@@ -102,15 +123,22 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   }
 
   protected onRepeaterSnapshot(repeaterId: string, state: any): void {
+    this.liveConnected = state?.connection?.live === "connected";
     const event: VoterSqlStateEvent | undefined = state?.live?.events?.["Voter:sql_state"]
       ?? state?.live?.events?.["Voter_sql_state"];
-    if (!event) return;
-    this.liveState = event;
+    this.liveState = event ?? null;
     if (this.isPluginAttached && !this.historical) this.scheduleDraw();
   }
 
   protected onVoterSqlState(repeaterId: string, payload: VoterSqlStateEvent): void {
     this.liveState = payload;
+    this.liveConnected = true;
+    if (this.isPluginAttached && !this.historical) this.scheduleDraw();
+  }
+
+  protected onRepeaterConnectionStateChanged(repeaterId: string, state: RepeaterConnectionState): void {
+    if (repeaterId !== this.repeaterId) return;
+    this.liveConnected = state.live === "connected";
     if (this.isPluginAttached && !this.historical) this.scheduleDraw();
   }
 
@@ -183,8 +211,8 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
         strokeOpacity: 1,
         strokeWeight: 1,
         fillColor: color,
-        fillOpacity: 0.2,
-        zIndex: 99,
+        fillOpacity: EstimateFillOpacity,
+        zIndex: EstimateZIndex,
         visible: false
       });
       this.estimateCircle.addListener("mouseover", (): void => this.showEstimateTooltip(false));
@@ -256,6 +284,57 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
     return this.estimateOverlay;
   }
 
+  private ensureEstimateCrosshair(location: LatLon): void {
+    const color: string = this.getEstimateColor();
+    const halfLength: number = EstimateCircleRadiusMeters * EstimateCrosshairExtentFactor;
+    const horizontalPath: LatLon[] = [
+      offsetLocation(location, halfLength, 90),
+      offsetLocation(location, halfLength, 270)
+    ];
+    const verticalPath: LatLon[] = [
+      offsetLocation(location, halfLength, 0),
+      offsetLocation(location, halfLength, 180)
+    ];
+
+    if (this.estimateCrosshairHorizontal === null) {
+      this.estimateCrosshairHorizontal = this.mapContext.createPolyline({
+        path: horizontalPath,
+        strokeColor: color,
+        strokeOpacity: 1,
+        strokeWeight: 1,
+        zIndex: EstimateCrosshairZIndex
+      });
+      this.estimateCrosshairVertical = this.mapContext.createPolyline({
+        path: verticalPath,
+        strokeColor: color,
+        strokeOpacity: 1,
+        strokeWeight: 1,
+        zIndex: EstimateCrosshairZIndex
+      });
+      return;
+    }
+
+    this.estimateCrosshairHorizontal.setPath(horizontalPath);
+    this.estimateCrosshairVertical?.setPath(verticalPath);
+  }
+
+  private updateEstimateCrosshair(location: LatLon, visible: boolean): void {
+    if (!visible) {
+      this.estimateCrosshairHorizontal?.setVisible(false);
+      this.estimateCrosshairVertical?.setVisible(false);
+      return;
+    }
+
+    this.ensureEstimateCrosshair(location);
+    const color: string = this.getEstimateColor();
+    for (const line of [this.estimateCrosshairHorizontal, this.estimateCrosshairVertical]) {
+      if (!line) continue;
+      line.setStrokeColor(color);
+      line.setStrokeOpacity(1);
+      line.setVisible(true);
+    }
+  }
+
   private showEstimateTooltip(pinned: boolean): void {
     if (!this.estimateLocation) return;
     this.estimateTooltipVisible = true;
@@ -306,18 +385,75 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   }
 
   private hideAll(): void {
+    this.cancelEstimateHide();
     this.estimateCircle?.setVisible(false);
+    this.estimateCrosshairHorizontal?.setVisible(false);
+    this.estimateCrosshairVertical?.setVisible(false);
     this.estimateLocation = null;
     this.hideEstimateTooltip();
+  }
+
+  private scheduleEstimateHide(): void {
+    if (!this.estimateCircle || !this.estimateLocation) {
+      this.hideAll();
+      return;
+    }
+    if (this.estimateLingerTimer || this.estimateFadeFrame) return;
+
+    this.estimateLingerTimer = window.setTimeout((): void => {
+      this.estimateLingerTimer = 0;
+      this.startEstimateFade();
+    }, EstimateLingerMilliseconds);
+  }
+
+  private startEstimateFade(): void {
+    if (!this.estimateCircle) {
+      this.hideAll();
+      return;
+    }
+
+    const startedAt: number = performance.now();
+    const step = (now: number): void => {
+      if (!this.estimateCircle) return;
+      const progress: number = Math.min(1, (now - startedAt) / EstimateFadeMilliseconds);
+      const opacity: number = 1 - progress;
+      this.estimateCircle.setRadius(EstimateCircleRadiusMeters * opacity);
+      this.estimateCircle.setOptions({
+        strokeOpacity: opacity,
+        fillOpacity: EstimateFillOpacity * opacity
+      });
+      this.estimateCrosshairHorizontal?.setStrokeOpacity(opacity);
+      this.estimateCrosshairVertical?.setStrokeOpacity(opacity);
+      if (progress < 1) {
+        this.estimateFadeFrame = requestAnimationFrame(step);
+        return;
+      }
+      this.estimateFadeFrame = 0;
+      this.hideAll();
+    };
+    this.estimateFadeFrame = requestAnimationFrame(step);
+  }
+
+  private cancelEstimateHide(): void {
+    if (this.estimateLingerTimer) {
+      window.clearTimeout(this.estimateLingerTimer);
+      this.estimateLingerTimer = 0;
+    }
+    if (this.estimateFadeFrame) {
+      cancelAnimationFrame(this.estimateFadeFrame);
+      this.estimateFadeFrame = 0;
+    }
   }
 
   private performDraw(): void {
     if (!this.isPluginAttached) return;
 
     const context: RepeaterMapPluginContext = this.pluginContext;
-    const state: VoterSqlStateEvent | null = this.historical ? this.historicalState : this.liveState;
+    const state: VoterSqlStateEvent | null = this.historical
+      ? this.historicalState
+      : (this.liveConnected ? this.liveState : null);
     if (state === null || !state.rx) {
-      this.hideAll();
+      this.scheduleEstimateHide();
       return;
     }
 
@@ -351,11 +487,12 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
     });
 
     if (!estimate.location) {
-      this.hideAll();
+      this.scheduleEstimateHide();
       return;
     }
 
     const location: LatLon = estimate.location;
+    this.cancelEstimateHide();
     this.estimateLocation = location;
     const color: string = this.getEstimateColor();
     const circle: IMapCircle = this.ensureEstimateCircle();
@@ -366,11 +503,12 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
       strokeOpacity: 1,
       strokeWeight: 1,
       fillColor: color,
-      fillOpacity: 0.2,
-      zIndex: 99,
+      fillOpacity: EstimateFillOpacity,
+      zIndex: EstimateZIndex,
       visible: true
     });
     circle.setVisible(true);
+    this.updateEstimateCrosshair(location, true);
 
     this.ensureEstimateOverlay();
     if (this.estimateLabel) {

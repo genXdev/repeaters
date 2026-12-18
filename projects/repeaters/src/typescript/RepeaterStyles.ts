@@ -69,7 +69,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-measure-border: #2196f3;
     --repeater-color-measure-text: #e0e0e0;
     --repeater-color-map-loading: #64b5f6;
-    --repeater-color-multilateration-circle: #ff5252;
+    --repeater-color-multilateration-circle: #ff0000;
     --repeater-color-map-background: #1e1e1e;
     --repeater-color-map-error-bg: rgba(33, 33, 33, 0.94);
     --repeater-color-map-error-border: #cf6679;
@@ -312,6 +312,8 @@ export const repeaterMenuStyles: string = `
 .header-title {
     display: flex;
     align-items: center;
+    min-width: 0;
+    overflow: hidden;
     color: var(--repeater-color-text);
     font-size: 1.6em;
     letter-spacing: 0.02em;
@@ -319,8 +321,24 @@ export const repeaterMenuStyles: string = `
     padding-right: 0.4em;
 }
 
+.header-title-text {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (orientation: portrait) {
+    .header-title {
+        font-size: 1em;
+        padding-right: 0.2em;
+    }
+}
+
 .language-bar {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 0.3em;
     padding-right: 0.4em;

@@ -18,6 +18,8 @@ import {
   translateRepeater
 } from "./RepeaterTranslations.js";
 import { repeaterMenuStyles } from "./RepeaterStyles.js";
+import { RepeaterHistoryStateEventName } from "./shared/HistoryReplay.js";
+import type { RepeaterHistoryStateDetail } from "./shared/HistoryReplay.js";
 import { getRepeaterTheme, setRepeaterTheme } from "./RepeaterTheme.js";
 import {
     isRepeaterAudioStreamEnabled,
@@ -64,6 +66,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
   private mapTypeValue: string = "terrain";
   private pluginEnabled: Map<string, boolean> = new Map<string, boolean>();
   private iconsLoaded: boolean = false;
+  private recordingActive: boolean = false;
   private layoutOrientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
 
   protected get CanRender(): boolean {
@@ -80,6 +83,9 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
   }
 
   public set activeRepeaterId(value: string | null) {
+    if (value !== this.activeRepeaterIdValue) {
+      this.recordingActive = false;
+    }
     this.activeRepeaterIdValue = value;
     if (value) {
       this.mapTypeValue = this.readSavedMapType(value);
@@ -100,6 +106,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     window.addEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
     window.addEventListener("resize", this.onWindowResize);
     window.addEventListener("orientationchange", this.onWindowResize);
+    window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     this.audioStreamEnabled = isRepeaterAudioStreamEnabled();
     if (this.repeatersValue.length === 0) {
       void this.getSupportedRepeaters().then((entries: RepeaterConfigEntry[]): void => {
@@ -116,7 +123,16 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     window.removeEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
     window.removeEventListener("resize", this.onWindowResize);
     window.removeEventListener("orientationchange", this.onWindowResize);
+    window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
   }
+
+  private onHistoryState = (event: Event): void => {
+    const detail: RepeaterHistoryStateDetail = (event as CustomEvent<RepeaterHistoryStateDetail>).detail;
+    if (!detail || detail.repeaterId !== this.activeRepeaterIdValue) return;
+    if (detail.active === this.recordingActive) return;
+    this.recordingActive = detail.active;
+    this.requestRender();
+  };
 
   private onWindowResize = (): void => {
     const orientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
@@ -422,7 +438,9 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
 
     const activeRepeater: RepeaterConfigEntry | undefined = this.repeatersValue.find(
       (entry: RepeaterConfigEntry): boolean => entry.id === this.activeRepeaterIdValue);
-    const titleText: string = activeRepeater ? activeRepeater.callsign.toUpperCase() + " LIVE" : "";
+    const titleText: string = activeRepeater
+      ? activeRepeater.callsign.toUpperCase() + (this.recordingActive ? " REC" : " LIVE")
+      : "";
 
     const languageButtons: HTMLElement[] = getRepeaterLanguages().map((language: string): HTMLElement =>
       h("button", {
@@ -439,7 +457,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
       { className: "header" },
       ...menuButtons,
       h("div", { className: "header-spacer" }),
-      h("span", { className: "header-title" }, titleText),
+      h("span", { className: "header-title" }, h("span", { className: "header-title-text" }, titleText)),
       h("div", { className: "language-bar" }, ...languageButtons)
     );
 
