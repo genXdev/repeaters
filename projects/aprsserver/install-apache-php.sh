@@ -150,6 +150,7 @@ cat > /etc/systemd/system/genxdev-aprs-ingest.service <<EOF
 Description=GenXdev APRS-IS ingest
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

@@ -8,11 +8,13 @@ class AprsStationTracker
     private int $trackedLifetimeMs = 64800000;
     private int $stationExpiryMs = 900000;
     private int $longQrvExpiryMs = 25200000;
+    private int $maxTrackPositions = 720;
 
     public function __construct(array $config)
     {
         $this->config = $config;
         $this->stationExpiryMs = (int) ($config['stationExpiryMilliseconds'] ?? $this->stationExpiryMs);
+        $this->maxTrackPositions = max(10, (int) ($config['maxTrackPositionsPerStation'] ?? $this->maxTrackPositions));
         $this->loadBannedList('bannedAPRSStations', 'bannedAPRSStationsFile');
         $this->loadBannedList('bannedAPRSTrackStations', 'bannedAPRSTrackStationsFile');
         $this->config['bannedAPRSStations'] = array_values(array_map(
@@ -239,18 +241,20 @@ class AprsStationTracker
                     $changed = true;
                     continue;
                 }
-
-                $filter = in_array($base, $this->config['bannedAPRSTrackStations'], true);
-                $positions = $station['pos'];
-                for ($i3 = count($positions) - 2; $i3 >= 0; $i3--) {
-                    $pos = $positions[$i3];
-                    if ($filter || $this->isNorthSeaRestrictedArea($pos['lat'], $pos['lon']) || $pos['mom'] < $duetime60) {
-                        array_splice($positions, $i3, 1);
-                        $changed = true;
-                    }
-                }
-                $station['pos'] = $positions;
             }
+
+            $filter = in_array($base, $this->config['bannedAPRSTrackStations'], true);
+            $positions = $station['pos'] ?? [];
+            for ($i3 = count($positions) - 2; $i3 >= 0; $i3--) {
+                $pos = $positions[$i3];
+                if ($filter ||
+                    $this->isNorthSeaRestrictedArea((float) ($pos['lat'] ?? 0), (float) ($pos['lon'] ?? 0)) ||
+                    ($pos['mom'] ?? 0) < $duetime60) {
+                    array_splice($positions, $i3, 1);
+                    $changed = true;
+                }
+            }
+            $station['pos'] = $positions;
 
             $beforeCount = count($station['pos']);
             $station = $this->sanitizeTrack($station);
@@ -411,6 +415,10 @@ class AprsStationTracker
                 $newPosition['repl'] = true;
             }
 
+            if (count($positions) > $this->maxTrackPositions) {
+                $positions = array_slice($positions, -$this->maxTrackPositions);
+            }
+
             return ($list[$i]['mom'] - $list[$i]['mom0']) < $this->trackedLifetimeMs;
         }
 
@@ -440,6 +448,9 @@ class AprsStationTracker
         }
         if ($start > 0) {
             $station['pos'] = array_slice($positions, $start);
+        }
+        if (count($station['pos']) > $this->maxTrackPositions) {
+            $station['pos'] = array_slice($station['pos'], -$this->maxTrackPositions);
         }
         return $station;
     }

@@ -10,6 +10,10 @@ if (!file_exists($configFile)) {
 }
 
 $config = require $configFile;
+if (!is_array($config)) {
+    fwrite(STDERR, '[' . gmdate('c') . "] Config file did not return an array: {$configFile}\n");
+    exit(1);
+}
 $storagePath = $config['storagePath'] ?? (__DIR__ . '/../var/aprs-state.json');
 $lockDirectory = dirname($storagePath . '.ingest.lock');
 if (!is_dir($lockDirectory)) {
@@ -17,14 +21,17 @@ if (!is_dir($lockDirectory)) {
 }
 $lock = @fopen($storagePath . '.ingest.lock', 'c');
 if ($lock === false || !@flock($lock, LOCK_EX | LOCK_NB)) {
-    fwrite(STDERR, "Another APRS ingest instance is already running\n");
+    fwrite(STDERR, '[' . gmdate('c') . "] Another APRS ingest instance is already running\n");
     exit(1);
 }
 
-$ingest = new AprsIngest($config);
+$ingest = null;
 
 while (true) {
     try {
+        if ($ingest === null) {
+            $ingest = new AprsIngest($config);
+        }
         $ingest->run();
     } catch (Throwable $error) {
         fwrite(STDERR, '[' . gmdate('c') . '] ingest error: ' . $error->getMessage() . "\n");

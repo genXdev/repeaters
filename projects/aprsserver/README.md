@@ -23,6 +23,20 @@ Requirements for the APRS handler on Hobbyscoop's Apache:
 - On PHP-FPM, `php_flag`/`php_value` in `.htaccess` do not apply; set `output_buffering=0`, `zlib.output_compression=0`, `request_terminate_timeout` in the pool instead.
 - QRV/QRT keyword rules and banned station lists live in `config/config.sample.php`, `config/bannedAPRSStations.json` and `config/bannedAPRSTrackStations.json` (per-repeater rules, no hardcoded PHP branches).
 
+## Stability and recovery
+
+The ingest daemon uses non-blocking socket reads and reconnects automatically when a source disconnects, stops sending data, or reaches its maximum connection age. Reconnects use exponential backoff; a dead source never blocks the other source, timers, or state flushes. One malformed packet or parser error is logged and skipped without dropping the connection.
+
+Optional config keys (defaults shown; existing configs work without them):
+
+- `connectTimeoutSeconds` (5), `reconnectBackoffSeconds` (5), `reconnectBackoffMaximumSeconds` (60)
+- `sourceIdleTimeoutSeconds` (300): reconnect when a source sends no data for this long; `0` disables.
+- `sourceMaxAgeSeconds` (21600): rotate connections after this age; `0` disables.
+- `maxTrackPositionsPerStation` (720): cap stored trail points per station.
+- `flushIntervalMilliseconds` (200): state flush debounce.
+
+`GET /api/aprs/health` reports `ingestAliveAt`, `ingestAliveAgeSeconds`, and per-source `connected`, `connectedAt`, `lastDataAt`, and `lastError`. A stale `ingestAliveAgeSeconds` or an old `lastDataAt` shows which side is stalled.
+
 ## Automated deployment (SFTP) and install
 
 Local script `.powershell\Deploy-AprsServer.ps1` uploads the project over SFTP (Posh-SSH) to the remote app directory, creates directories and a missing `config/config.php`, and protects existing banned-list files. The password is prompted or read from `APRS_DEPLOY_PASSWORD`; it is not stored in the script.

@@ -10,9 +10,14 @@ class AprsFeedStore
         $this->path = $path;
         $this->ringBufferSize = $ringBufferSize;
         $directory = dirname($path);
-        if (!is_dir($directory)) {
-            mkdir($directory, 0770, true);
+        if (!is_dir($directory) && !@mkdir($directory, 0770, true) && !is_dir($directory)) {
+            throw new RuntimeException('Unable to create APRS store directory: ' . $directory);
         }
+    }
+
+    public function getPath(): string
+    {
+        return $this->path;
     }
 
     public function read(): array
@@ -28,17 +33,20 @@ class AprsFeedStore
             $data['events'] = array_slice($data['events'], -$this->ringBufferSize);
         }
 
-        $encoded = json_encode($data, JSON_UNESCAPED_SLASHES);
+        $encoded = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         if ($encoded === false) {
             throw new RuntimeException('Unable to encode APRS store');
         }
 
         $this->withRawLock(function () use ($encoded): void {
             $tmp = $this->path . '.tmp';
-            if (file_put_contents($tmp, $encoded) === false) {
+            $written = @file_put_contents($tmp, $encoded);
+            if ($written === false || $written !== strlen($encoded)) {
+                @unlink($tmp);
                 throw new RuntimeException('Unable to write APRS store');
             }
-            if (!rename($tmp, $this->path)) {
+            if (!@rename($tmp, $this->path)) {
+                @unlink($tmp);
                 throw new RuntimeException('Unable to replace APRS store');
             }
         }, LOCK_EX, 10000);
@@ -54,10 +62,11 @@ class AprsFeedStore
     private function withRawLock(callable $callback, int $lockType, int $timeoutMilliseconds): mixed
     {
         $lockPath = $this->path . '.lock';
-        $lock = fopen($lockPath, 'c');
+        $lock = @fopen($lockPath, 'c');
         if ($lock === false) {
             throw new RuntimeException('Unable to open APRS store lock');
         }
+        @chmod($lockPath, 0660);
 
         $deadline = microtime(true) + ($timeoutMilliseconds / 1000.0);
         $locked = false;
