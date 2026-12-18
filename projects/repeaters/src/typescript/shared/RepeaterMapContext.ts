@@ -158,6 +158,7 @@ export interface IMapContext {
   setMapTypeId(mapTypeId: string): void;
   setDraggableCursor(cursor: string): void;
   getBounds(): MapBounds | null;
+  resetView(): void;
   setCenter(lat: number, lon: number): void;
   panTo(lat: number, lon: number): void;
   setZoom(zoom: number): void;

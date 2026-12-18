@@ -32,13 +32,24 @@ interface MountedPlugin {
 }
 
 interface PersistedMapView {
+  key: string;
   lat: number;
   lon: number;
   zoom: number;
+  lastUsed: number;
+}
+
+interface PersistedMapViewStore {
+  version: number;
   mapType: string;
+  views: PersistedMapView[];
 }
 
 const CountryHighlightKmlPath: string = "assets/data/nederland013.kml";
+const MapViewStoragePrefix: string = "repeaters.mapView.";
+const MapViewStoreVersion: number = 2;
+const MaxPersistedMapViews: number = 50;
+const ViewportRestoreDelayMilliseconds: number = 500;
 
 const mapViewStyles: string = `
 :host {
@@ -110,10 +121,10 @@ const mapViewStyles: string = `
     font-size: var(--repeater-font-size);
 }
 
-.map-fullscreen-button {
+.map-fullscreen-button,
+.map-center-button {
     position: absolute;
     top: 0.6em;
-    right: 5.8em;
     width: 2.4em;
     height: 2.4em;
     padding: 0.2em;
@@ -127,11 +138,25 @@ const mapViewStyles: string = `
     z-index: 4000;
 }
 
-.map-fullscreen-button:hover {
+.map-fullscreen-button {
+    right: 5.8em;
+}
+
+.map-center-button {
+    right: 8.4em;
+}
+
+.map-center-button.at-fullscreen-position {
+    right: 5.8em;
+}
+
+.map-fullscreen-button:hover,
+.map-center-button:hover {
     background-color: var(--repeater-color-button-hover-bg);
 }
 
-.map-fullscreen-button img {
+.map-fullscreen-button img,
+.map-center-button img {
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -149,6 +174,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
   private pluginLayer: HTMLElement | null = null;
   private loadingElement: HTMLElement | null = null;
   private fullscreenImage: HTMLImageElement | null = null;
+  private centerImage: HTMLImageElement | null = null;
   private audioService: RepeaterAudioService | null = null;
   private audioLive: boolean = false;
 
@@ -159,6 +185,8 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
   private readonly imageOverlays: IMapImageOverlay[] = [];
   private generation: number = 0;
   private layoutOrientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
+  private activeViewportKey: string = "";
+  private viewportRestoreTimer: number = 0;
 
   protected onConnected(): void {
     super.onConnected();
@@ -203,6 +231,13 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       role: "status",
       "aria-label": "Loading map"
     }, "⌛︎");
+    const centerImage: HTMLImageElement = h("img", { alt: "" }) as HTMLImageElement;
+    const centerButton: HTMLElement = h("button", {
+      type: "button",
+      className: "map-center-button",
+      title: "Center map",
+      onClick: (): void => this.onCenterMap()
+    }, centerImage);
     const fullscreenImage: HTMLImageElement = h("img", { alt: "" }) as HTMLImageElement;
     const fullscreenButton: HTMLElement = h("button", {
       type: "button",
@@ -212,14 +247,16 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     }, fullscreenImage);
     if (isRepeaterMobileStandalone()) {
       fullscreenButton.style.display = "none";
+      centerButton.classList.add("at-fullscreen-position");
     }
 
     this.mapElement = mapElement;
     this.pluginLayer = pluginLayer;
     this.loadingElement = loadingElement;
+    this.centerImage = centerImage;
     this.fullscreenImage = fullscreenImage;
 
-    this.Shadow.replaceChildren(mapElement, pluginLayer, loadingElement, fullscreenButton);
+    this.Shadow.replaceChildren(mapElement, pluginLayer, loadingElement, centerButton, fullscreenButton);
   }
 
   private showLoading(): void {
@@ -258,6 +295,9 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
       if (generation !== this.generation || !this.isConnected || !this.mapElement) return;
 
+      if (this.centerImage) {
+        this.centerImage.src = resolvedProfile.images.resolveRootImage("center.png", false);
+      }
       if (this.fullscreenImage) {
         this.fullscreenImage.src = resolvedProfile.images.resolveRootImage("fullscreen.png", false);
       }
@@ -300,6 +340,12 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
   private teardownMap(): void {
     this.generation++;
+
+    if (this.viewportRestoreTimer) {
+      window.clearTimeout(this.viewportRestoreTimer);
+      this.viewportRestoreTimer = 0;
+    }
+    this.activeViewportKey = "";
 
     for (const mounted of this.mountedPlugins.values()) {
       mounted.element.detachPlugin();
@@ -505,6 +551,21 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       this.updateOrientationPlugins();
     }
     this.updateTimelineHeight();
+    this.scheduleViewportMapRestore();
+  };
+
+  private onCenterMap = (): void => {
+    const repeaterId: string | null = this.repeaterId;
+    const context: IMapContext | null = this.mapContextValue;
+    if (!repeaterId || !context) return;
+
+    if (this.viewportRestoreTimer) {
+      window.clearTimeout(this.viewportRestoreTimer);
+      this.viewportRestoreTimer = 0;
+    }
+    this.activeViewportKey = this.getViewportKey();
+    context.resetView();
+    this.persistMapView(context.getMapTypeId());
   };
 
   private onFullscreenToggle = (): void => {
@@ -516,46 +577,188 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     }
   };
 
-  private restoreMapView(repeaterId: string, context: IMapContext): void {
+  private getViewportKey(): string {
+    return Math.round(window.innerWidth) + "x" + Math.round(window.innerHeight);
+  }
+
+  private readMapViewStore(repeaterId: string): PersistedMapViewStore {
+    const empty: PersistedMapViewStore = {
+      version: MapViewStoreVersion,
+      mapType: "terrain",
+      views: []
+    };
+
     try {
-      const raw: string | null = window.localStorage.getItem("repeaters.mapView." + repeaterId);
-      if (!raw) return;
+      const raw: string | null = window.localStorage.getItem(MapViewStoragePrefix + repeaterId);
+      if (!raw) return empty;
 
-      const saved = JSON.parse(raw) as PersistedMapView;
+      const parsed: any = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return empty;
 
-      if (Number.isFinite(saved.lat) && Number.isFinite(saved.lon)) {
-        context.setCenter(saved.lat, saved.lon);
+      if (Array.isArray(parsed.views)) {
+        const views: PersistedMapView[] = [];
+        for (const item of parsed.views) {
+          if (!item || typeof item !== "object") continue;
+          if (typeof item.key !== "string" || item.key.length === 0) continue;
+          if (typeof item.lat !== "number" || !Number.isFinite(item.lat)) continue;
+          if (typeof item.lon !== "number" || !Number.isFinite(item.lon)) continue;
+          if (typeof item.zoom !== "number" || !Number.isFinite(item.zoom)) continue;
+          views.push({
+            key: item.key,
+            lat: item.lat,
+            lon: item.lon,
+            zoom: item.zoom,
+            lastUsed: typeof item.lastUsed === "number" && Number.isFinite(item.lastUsed)
+              ? item.lastUsed
+              : 0
+          });
+        }
+
+        return {
+          version: MapViewStoreVersion,
+          mapType: typeof parsed.mapType === "string" ? parsed.mapType : "terrain",
+          views: views
+        };
       }
 
-      if (Number.isFinite(saved.zoom)) {
-        context.setZoom(saved.zoom);
+      if (typeof parsed.lat === "number" && Number.isFinite(parsed.lat) &&
+          typeof parsed.lon === "number" && Number.isFinite(parsed.lon) &&
+          typeof parsed.zoom === "number" && Number.isFinite(parsed.zoom)) {
+        return {
+          version: MapViewStoreVersion,
+          mapType: typeof parsed.mapType === "string" ? parsed.mapType : "terrain",
+          views: [{
+            key: this.getViewportKey(),
+            lat: parsed.lat,
+            lon: parsed.lon,
+            zoom: parsed.zoom,
+            lastUsed: Date.now()
+          }]
+        };
+      }
+    } catch (error) {
+      // ignore invalid stored settings
+    }
+
+    return empty;
+  }
+
+  private writeMapViewStore(repeaterId: string, store: PersistedMapViewStore): void {
+    try {
+      window.localStorage.setItem(MapViewStoragePrefix + repeaterId, JSON.stringify(store));
+    } catch (error) {
+      // storage may be unavailable
+    }
+  }
+
+  private upsertMapViewEntry(store: PersistedMapViewStore, key: string, context: IMapContext): void {
+    const center = context.getCenter();
+    const now: number = Date.now();
+    const existing: PersistedMapView | undefined = store.views.find(
+      (view: PersistedMapView): boolean => view.key === key);
+
+    if (existing) {
+      existing.lat = center.lat;
+      existing.lon = center.lon;
+      existing.zoom = context.getZoom();
+      existing.lastUsed = now;
+      return;
+    }
+
+    store.views.push({
+      key: key,
+      lat: center.lat,
+      lon: center.lon,
+      zoom: context.getZoom(),
+      lastUsed: now
+    });
+  }
+
+  private pruneMapViewStore(store: PersistedMapViewStore): void {
+    store.views.sort((a: PersistedMapView, b: PersistedMapView): number => b.lastUsed - a.lastUsed);
+    if (store.views.length > MaxPersistedMapViews) {
+      store.views.splice(MaxPersistedMapViews);
+    }
+  }
+
+  private restoreMapView(repeaterId: string, context: IMapContext): void {
+    const key: string = this.getViewportKey();
+    this.activeViewportKey = key;
+
+    try {
+      const store: PersistedMapViewStore = this.readMapViewStore(repeaterId);
+
+      if (store.mapType) {
+        context.setMapTypeId(store.mapType);
       }
 
-      if (saved.mapType) {
-        context.setMapTypeId(saved.mapType);
-      }
+      const saved: PersistedMapView | undefined = store.views.find(
+        (view: PersistedMapView): boolean => view.key === key);
+      if (!saved) return;
+
+      context.setCenter(saved.lat, saved.lon);
+      context.setZoom(saved.zoom);
+      saved.lastUsed = Date.now();
+      this.pruneMapViewStore(store);
+      this.writeMapViewStore(repeaterId, store);
     } catch (error) {
       // ignore invalid stored settings
     }
   }
 
+  private scheduleViewportMapRestore(): void {
+    if (this.viewportRestoreTimer) {
+      window.clearTimeout(this.viewportRestoreTimer);
+      this.viewportRestoreTimer = 0;
+    }
+
+    this.viewportRestoreTimer = window.setTimeout((): void => {
+      this.viewportRestoreTimer = 0;
+      this.applyViewportMapView();
+    }, ViewportRestoreDelayMilliseconds);
+  }
+
+  private applyViewportMapView(): void {
+    const repeaterId: string | null = this.repeaterId;
+    const context: IMapContext | null = this.mapContextValue;
+    if (!repeaterId || !context) return;
+
+    const key: string = this.getViewportKey();
+    if (key === this.activeViewportKey) return;
+    this.activeViewportKey = key;
+
+    try {
+      const store: PersistedMapViewStore = this.readMapViewStore(repeaterId);
+      const saved: PersistedMapView | undefined = store.views.find(
+        (view: PersistedMapView): boolean => view.key === key);
+
+      if (saved) {
+        context.setCenter(saved.lat, saved.lon);
+        context.setZoom(saved.zoom);
+        saved.lastUsed = Date.now();
+        this.pruneMapViewStore(store);
+        this.writeMapViewStore(repeaterId, store);
+        return;
+      }
+    } catch (error) {
+      // ignore invalid stored settings
+    }
+
+    context.resetView();
+  }
+
   private persistMapViewOnIdle(repeaterId: string, context: IMapContext): void {
     context.onMapEvent("idle", (): void => {
-      if (this.repeaterId !== repeaterId) return;
+      if (this.repeaterId !== repeaterId || this.mapContextValue !== context) return;
 
-      const center = context.getCenter();
-      const payload: PersistedMapView = {
-        lat: center.lat,
-        lon: center.lon,
-        zoom: context.getZoom(),
-        mapType: context.getMapTypeId()
-      };
+      const key: string = this.getViewportKey();
+      if (key !== this.activeViewportKey) return;
 
-      try {
-        window.localStorage.setItem("repeaters.mapView." + repeaterId, JSON.stringify(payload));
-      } catch (error) {
-        // storage may be unavailable
-      }
+      const store: PersistedMapViewStore = this.readMapViewStore(repeaterId);
+      store.mapType = context.getMapTypeId();
+      this.upsertMapViewEntry(store, key, context);
+      this.pruneMapViewStore(store);
+      this.writeMapViewStore(repeaterId, store);
 
       window.dispatchEvent(new CustomEvent("repeater-map-type-changed", { detail: { mapType: context.getMapTypeId() } }));
     });
@@ -566,18 +769,14 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     const context: IMapContext | null = this.mapContextValue;
     if (!repeaterId || !context) return;
 
-    const center = context.getCenter();
-
-    try {
-      window.localStorage.setItem("repeaters.mapView." + repeaterId, JSON.stringify({
-        lat: center.lat,
-        lon: center.lon,
-        zoom: context.getZoom(),
-        mapType: mapType
-      } as PersistedMapView));
-    } catch (error) {
-      // storage may be unavailable
+    const store: PersistedMapViewStore = this.readMapViewStore(repeaterId);
+    store.mapType = mapType;
+    const key: string = this.getViewportKey();
+    if (key === this.activeViewportKey) {
+      this.upsertMapViewEntry(store, key, context);
     }
+    this.pruneMapViewStore(store);
+    this.writeMapViewStore(repeaterId, store);
   }
 
   private showError(message: string): void {

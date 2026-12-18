@@ -51,6 +51,15 @@ function fromBounds(bounds: any): Bounds | null {
   };
 }
 
+const defaultMapCenter: LatLon = { lat: 51.919074382, lon: 4.7880115 };
+
+function getDefaultMapZoom(): number {
+  const screenSize: number = window.innerWidth > window.innerHeight
+    ? window.innerHeight / 1050
+    : window.innerWidth / 1050;
+  return Math.round(6 + (2 * screenSize));
+}
+
 export class GoogleMapContext implements IMapContext {
 
   private readonly map: any;
@@ -66,14 +75,11 @@ export class GoogleMapContext implements IMapContext {
     highlightCountry: boolean = true
   ) {
     this.highlightCountry = highlightCountry;
-    const screenSize: number = window.innerWidth > window.innerHeight
-      ? window.innerHeight / 1050
-      : window.innerWidth / 1050;
     const initialMapType: string = "terrain";
 
     this.map = new google.maps.Map(container, {
-      center: { lat: 51.919074382, lng: 4.7880115 },
-      zoom: Math.round(6 + (2 * screenSize)),
+      center: { lat: defaultMapCenter.lat, lng: defaultMapCenter.lon },
+      zoom: getDefaultMapZoom(),
       mapTypeId: initialMapType,
       panControl: false,
       zoomControl: true,
@@ -289,6 +295,11 @@ export class GoogleMapContext implements IMapContext {
 
   public getBounds(): Bounds | null {
     return fromBounds(this.map.getBounds());
+  }
+
+  public resetView(): void {
+    this.setCenter(defaultMapCenter.lat, defaultMapCenter.lon);
+    this.setZoom(getDefaultMapZoom());
   }
 
   public setCenter(lat: number, lon: number): void {
