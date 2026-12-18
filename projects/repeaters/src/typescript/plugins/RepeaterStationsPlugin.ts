@@ -406,8 +406,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
 
     const overlay: IMapDomOverlay = this.mapContext.createDomOverlay(element, {
       lat: latest.lat,
-      lon: latest.lon,
-      belowVectors: true
+      lon: latest.lon
     });
 
     const line: IMapPolyline = this.mapContext.createPolyline({
