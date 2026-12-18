@@ -57,8 +57,8 @@ export class RepeaterApp extends RepeaterSignalComponentBase {
   };
 
   protected render(): void {
-    const menuElement: RepeaterMenu = h("repeater-menu", null) as RepeaterMenu;
-    const mapViewElement: RepeaterMapView = h("repeater-map-view", null) as RepeaterMapView;
+    const menuElement: RepeaterMenu = new RepeaterMenu();
+    const mapViewElement: RepeaterMapView = new RepeaterMapView();
     const errorElement: HTMLElement = h("div", { className: "error" });
     const viewElement: HTMLElement = h("div", { className: "view" }, mapViewElement);
 
