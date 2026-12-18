@@ -23,7 +23,97 @@ interface ParrotPlaybackItem {
   startWallMs: number;
 }
 
+export interface PersistedParrotQsoWindow {
+  startMs: number;
+  endMs: number;
+}
+
+export interface PersistedParrotPlaybackItem {
+  recordingId: string;
+  startWallMs: number;
+}
+
+export interface PersistedParrotSessionState {
+  enabled: boolean;
+  state: ParrotState;
+  pendingWindows: PersistedParrotQsoWindow[];
+  activeWindow: PersistedParrotQsoWindow | null;
+  knownRecordingIds: string[];
+  queue: PersistedParrotPlaybackItem[];
+  currentPlayback: PersistedParrotPlaybackItem | null;
+  resolveStartedAt: number;
+}
+
 type ParrotState = "idle" | "resolving" | "playing" | "finalizing";
+
+function parsePersistedWindow(value: any): PersistedParrotQsoWindow | null {
+  if (!value || typeof value !== "object") return null;
+  if (typeof value.startMs !== "number" || !Number.isFinite(value.startMs)) return null;
+  if (typeof value.endMs !== "number" || !Number.isFinite(value.endMs)) return null;
+  return { startMs: value.startMs, endMs: value.endMs };
+}
+
+function parsePersistedPlaybackItem(value: any): PersistedParrotPlaybackItem | null {
+  if (!value || typeof value !== "object") return null;
+  if (typeof value.recordingId !== "string" || value.recordingId.length === 0) return null;
+  if (typeof value.startWallMs !== "number" || !Number.isFinite(value.startWallMs)) return null;
+  return { recordingId: value.recordingId, startWallMs: value.startWallMs };
+}
+
+export function parsePersistedParrotSessionState(value: any): PersistedParrotSessionState | null {
+  if (!value || typeof value !== "object" || typeof value.enabled !== "boolean") return null;
+  if (value.state !== "idle" && value.state !== "resolving" &&
+      value.state !== "playing" && value.state !== "finalizing") {
+    return null;
+  }
+  if (!Array.isArray(value.pendingWindows) || !Array.isArray(value.knownRecordingIds) ||
+      !Array.isArray(value.queue)) {
+    return null;
+  }
+
+  const pendingWindows: PersistedParrotQsoWindow[] = [];
+  for (const item of value.pendingWindows) {
+    const window: PersistedParrotQsoWindow | null = parsePersistedWindow(item);
+    if (window === null) return null;
+    pendingWindows.push(window);
+  }
+
+  const knownRecordingIds: string[] = [];
+  for (const id of value.knownRecordingIds) {
+    if (typeof id !== "string") return null;
+    knownRecordingIds.push(id);
+  }
+
+  const queue: PersistedParrotPlaybackItem[] = [];
+  for (const item of value.queue) {
+    const parsed: PersistedParrotPlaybackItem | null = parsePersistedPlaybackItem(item);
+    if (parsed === null) return null;
+    queue.push(parsed);
+  }
+
+  const activeWindow: PersistedParrotQsoWindow | null = value.activeWindow === null
+    ? null
+    : parsePersistedWindow(value.activeWindow);
+  if (value.activeWindow !== null && activeWindow === null) return null;
+
+  const currentPlayback: PersistedParrotPlaybackItem | null = value.currentPlayback === null
+    ? null
+    : parsePersistedPlaybackItem(value.currentPlayback);
+  if (value.currentPlayback !== null && currentPlayback === null) return null;
+
+  return {
+    enabled: value.enabled,
+    state: value.state,
+    pendingWindows: pendingWindows,
+    activeWindow: activeWindow,
+    knownRecordingIds: knownRecordingIds,
+    queue: queue,
+    currentPlayback: currentPlayback,
+    resolveStartedAt: typeof value.resolveStartedAt === "number" && Number.isFinite(value.resolveStartedAt)
+      ? value.resolveStartedAt
+      : 0
+  };
+}
 
 function recordingStartMs(recording: Recording): number {
   return Date.parse(recording.start);
@@ -48,6 +138,7 @@ export class RepeaterParrotPlayer {
   private pendingWindows: ParrotQsoWindow[] = [];
   private activeWindow: ParrotQsoWindow | null = null;
   private queue: ParrotPlaybackItem[] = [];
+  private currentPlayback: ParrotPlaybackItem | null = null;
   private knownRecordingIds: Set<string> = new Set<string>();
   private pollTimer: number = 0;
   private resolveStartedAt: number = 0;
@@ -68,6 +159,7 @@ export class RepeaterParrotPlayer {
     this.activeWindow = null;
     this.resolveStartedAt = 0;
     this.queue = [];
+    this.currentPlayback = null;
     this.knownRecordingIds = new Set<string>();
     this.clearPollTimer();
 
@@ -88,6 +180,7 @@ export class RepeaterParrotPlayer {
     this.activeWindow = null;
     this.resolveStartedAt = 0;
     this.queue = [];
+    this.currentPlayback = null;
     this.knownRecordingIds = new Set<string>();
     this.clearPollTimer();
     this.clearTailTimer();
@@ -104,9 +197,127 @@ export class RepeaterParrotPlayer {
     this.activeWindow = null;
     this.resolveStartedAt = 0;
     this.queue = [];
+    this.currentPlayback = null;
     this.knownRecordingIds = new Set<string>();
     this.clearPollTimer();
     this.clearTailTimer();
+  }
+
+  public captureSessionState(): PersistedParrotSessionState {
+    const serializeItem = (item: ParrotPlaybackItem): PersistedParrotPlaybackItem => ({
+      recordingId: item.recording.id,
+      startWallMs: item.startWallMs
+    });
+
+    return {
+      enabled: this.enabled,
+      state: this.state,
+      pendingWindows: this.pendingWindows.map((window: ParrotQsoWindow): PersistedParrotQsoWindow => ({
+        startMs: window.startMs,
+        endMs: window.endMs
+      })),
+      activeWindow: this.activeWindow === null ? null : {
+        startMs: this.activeWindow.startMs,
+        endMs: this.activeWindow.endMs
+      },
+      knownRecordingIds: Array.from(this.knownRecordingIds),
+      queue: this.queue.map(serializeItem),
+      currentPlayback: this.currentPlayback === null ? null : serializeItem(this.currentPlayback),
+      resolveStartedAt: this.resolveStartedAt
+    };
+  }
+
+  public restoreSessionState(
+    snapshot: PersistedParrotSessionState,
+    recordings: Recording[],
+    playbackWallMs: number | null
+  ): void {
+    this.clearPollTimer();
+    this.clearTailTimer();
+    this.enabled = snapshot.enabled;
+    this.state = "idle";
+    this.transmitOn = false;
+    this.receiverOpen = false;
+    this.activityActive = false;
+    this.activityStartedAt = 0;
+    this.activityReceivedInput = false;
+    this.inputEndedAt = 0;
+    this.pendingWindows = [];
+    this.activeWindow = null;
+    this.resolveStartedAt = 0;
+    this.queue = [];
+    this.currentPlayback = null;
+    this.knownRecordingIds = new Set<string>();
+
+    if (!snapshot.enabled) return;
+
+    this.pendingWindows = snapshot.pendingWindows.map((window: PersistedParrotQsoWindow): ParrotQsoWindow => ({
+      startMs: window.startMs,
+      endMs: window.endMs
+    }));
+    this.knownRecordingIds = new Set<string>(snapshot.knownRecordingIds);
+    this.resolveStartedAt = snapshot.resolveStartedAt;
+    this.activeWindow = snapshot.activeWindow === null ? null : {
+      startMs: snapshot.activeWindow.startMs,
+      endMs: snapshot.activeWindow.endMs
+    };
+
+    if (this.activeWindow !== null && snapshot.state === "resolving") {
+      this.state = "resolving";
+      void this.resolveWindow(this.activeWindow);
+      return;
+    }
+
+    if (this.activeWindow !== null && snapshot.state === "finalizing") {
+      this.state = "finalizing";
+      void this.finishAfterFinalQuery(this.activeWindow);
+      return;
+    }
+
+    if (this.activeWindow !== null && snapshot.state === "playing") {
+      const recordingsById: Map<string, Recording> = new Map<string, Recording>(
+        recordings.map((recording: Recording): [string, Recording] => [recording.id, recording]));
+      const currentRecording: Recording | undefined = snapshot.currentPlayback === null
+        ? undefined
+        : recordingsById.get(snapshot.currentPlayback.recordingId);
+
+      if (snapshot.currentPlayback !== null && currentRecording !== undefined) {
+        this.state = "playing";
+        this.currentPlayback = {
+          recording: currentRecording,
+          startWallMs: snapshot.currentPlayback.startWallMs
+        };
+        this.queue = [];
+        for (const item of snapshot.queue) {
+          const recording: Recording | undefined = recordingsById.get(item.recordingId);
+          if (recording !== undefined) {
+            this.queue.push({ recording: recording, startWallMs: item.startWallMs });
+          }
+        }
+        const activeWindow: ParrotQsoWindow = this.activeWindow;
+        this.schedulePoll((): void => {
+          void this.refreshPlayingWindow(activeWindow);
+        });
+        const wallMs: number = playbackWallMs !== null && Number.isFinite(playbackWallMs)
+          ? playbackWallMs
+          : this.currentPlayback.startWallMs;
+        this.host.startPlayback(this.currentPlayback.recording, wallMs);
+        return;
+      }
+
+      this.knownRecordingIds = new Set<string>();
+      this.resolveStartedAt = Date.now();
+      this.state = "resolving";
+      void this.resolveWindow(this.activeWindow);
+      return;
+    }
+
+    this.activeWindow = null;
+    this.resolveStartedAt = 0;
+    this.queue = [];
+    this.currentPlayback = null;
+    this.state = "idle";
+    this.processNextWindow();
   }
 
   public synchronizeLiveState(transmitting: boolean, receiverOpen: boolean, eventTimeMs: number | null): void {
@@ -149,6 +360,7 @@ export class RepeaterParrotPlayer {
   public notifyPlaybackEnded(): boolean {
     if (!this.enabled || this.state !== "playing" || this.activeWindow === null) return false;
 
+    this.currentPlayback = null;
     if (this.queue.length > 0) {
       this.playNext();
       return true;
@@ -342,6 +554,7 @@ export class RepeaterParrotPlayer {
       return;
     }
 
+    this.currentPlayback = next;
     this.host.startPlayback(next.recording, next.startWallMs);
   }
 
@@ -353,6 +566,7 @@ export class RepeaterParrotPlayer {
     this.activeWindow = null;
     this.resolveStartedAt = 0;
     this.queue = [];
+    this.currentPlayback = null;
     this.knownRecordingIds = new Set<string>();
 
     if (wasActive) {

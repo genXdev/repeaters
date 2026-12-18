@@ -14,17 +14,15 @@ import { reconstructTelemetryState, RepeaterHistoryStateEventName } from "../sha
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { buildRepeaterEndpointUrl } from "../shared/RepeaterUrlBuilder.js";
 import { RepeaterAudioService } from "../RepeaterAudioService.js";
-import { RepeaterParrotPlayer } from "./RepeaterParrotPlayer.js";
+import { RepeaterParrotPlayer, parsePersistedParrotSessionState } from "./RepeaterParrotPlayer.js";
+import type { PersistedParrotSessionState } from "./RepeaterParrotPlayer.js";
 import { IScrollView, NativeScrollView } from "../IScrollView.js";
 import type { RepeaterScrollView } from "../IScrollView.js";
 import { isRepeaterMobilePlatform } from "../RepeaterPlatform.js";
 import { loadRepeaterImageManifest, RepeaterImageResolver } from "../shared/RepeaterImageManifest.js";
 import { translateRepeater } from "../RepeaterTranslations.js";
 import { getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.js";
-import {
-  isRepeaterAudioStreamEnabled,
-  setRepeaterAudioStreamEnabled
-} from "../RepeaterAudioStream.js";
+import { setRepeaterAudioStreamSuppressedByParrot } from "../RepeaterAudioStream.js";
 
 const DefaultWindowHours: number = 8;
 const WindowMilliseconds: number = DefaultWindowHours * 60 * 60 * 1000;
@@ -282,6 +280,18 @@ type WaveformSource = "receiver" | "echolink";
 
 type TimelinePlayState = "stopped" | "playing" | "paused";
 
+interface PersistedTimelineSessionState {
+  playState: TimelinePlayState;
+  cursorTime: number | null;
+  currentRecordingId: string | null;
+  autoFollow: boolean;
+  viewStartTime: number | null;
+  audioTimeSeconds: number | null;
+  parrot: PersistedParrotSessionState | null;
+}
+
+const TimelineSessionStoragePrefix: string = "repeaters.timeline.v1.";
+
 const dayKeys: ReadonlyArray<string> = [
   "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saterday"
 ];
@@ -357,7 +367,6 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   private parrotFlashRed: boolean = false;
   private parrotFlashTimer: number = 0;
   private parrotPlayer: RepeaterParrotPlayer | null = null;
-  private parrotResumeAudioStream: boolean = false;
   private voterReceiversOpen: boolean = false;
   private echoLinkReceiving: boolean = false;
   private scrollView: RepeaterScrollView | null = null;
@@ -532,6 +541,8 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     window.addEventListener("repeater-language-changed", this.onLanguageChanged);
     window.addEventListener("repeater-timeline-control", this.onControlEvent);
     window.addEventListener(RepeaterThemeEventName, this.onThemeChanged);
+    window.addEventListener("pagehide", this.onPageHide);
+    window.addEventListener("beforeunload", this.onPageHide);
 
     loadRepeaterImageManifest(new URL(".", document.baseURI).href).then((manifest): void => {
       const resolver = new RepeaterImageResolver(new URL(".", document.baseURI).href, manifest);
@@ -548,20 +559,30 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       this.draw();
     }).catch((): void => undefined);
 
+    const persistedState: PersistedTimelineSessionState | null = this.readTimelineSessionState();
+    if (persistedState?.parrot?.enabled === true) {
+      setRepeaterAudioStreamSuppressedByParrot(true);
+    }
     this.windowEnd = Date.now();
     this.windowStart = this.windowEnd - WindowMilliseconds;
-    this.cursorTime = this.windowEnd;
-    this.autoFollow = true;
+    this.cursorTime = persistedState?.cursorTime !== null && persistedState?.cursorTime !== undefined &&
+        Number.isFinite(persistedState.cursorTime)
+      ? Math.max(this.windowStart, Math.min(this.windowEnd, persistedState.cursorTime))
+      : this.windowEnd;
+    this.autoFollow = persistedState === null ? true : persistedState.autoFollow;
     this.reattachScrollView();
     this.updateCursorElement();
     this.updateButtonStates();
     this.refreshTimer = window.setInterval((): void => {
       void this.refreshTimeline();
     }, TimelineRefreshMilliseconds);
-    void this.goToMostRecent();
+    void this.restoreTimelineSession(persistedState);
   }
 
   protected onPluginDetached(): void {
+    this.persistTimelineState();
+    window.removeEventListener("pagehide", this.onPageHide);
+    window.removeEventListener("beforeunload", this.onPageHide);
     window.removeEventListener("pointerup", this.onPointerUp);
     window.removeEventListener("pointercancel", this.onPointerCancel);
 
@@ -601,7 +622,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
 
     this.stopParrotTimers();
     this.parrotActivated = false;
-    this.restoreAudioStreamAfterParrot();
+    setRepeaterAudioStreamSuppressedByParrot(false);
     this.voterReceiversOpen = false;
     this.echoLinkReceiving = false;
     this.parrotPlayer?.dispose();
@@ -663,9 +684,14 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
         }
       }
       this.updateArrowVisibility();
+      this.persistTimelineState();
     });
     this.draw();
   }
+
+  private onPageHide = (): void => {
+    this.persistTimelineState();
+  };
 
   private onThemeChanged = (): void => {
     this.clearHover();
@@ -718,42 +744,12 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     if (!this.parrotActivated) {
       if (!this.parrotPlayer) return;
 
-      const cached = this.getCachedState(this.repeaterId ?? "");
-      const liveEvents: any = cached?.live?.events;
-      const logicTransmit: any = liveEvents?.["Logic:transmit"];
-      const echoLink: any = liveEvents?.["EchoLink:is_receiving"];
-      const voterSql: any = liveEvents?.["Voter:sql_state"];
-      const transmitOn: boolean = logicTransmit?.tx === "1";
-      this.voterReceiversOpen = Boolean(voterSql?.rx) &&
-        Object.values(voterSql.rx).some((receiver: any): boolean =>
-          receiver?.sql === "open" || receiver?.sql === "active");
-      this.echoLinkReceiving = echoLink?.rx === "1";
-
-      const activeTimes: number[] = [];
-      if (transmitOn) {
-        const transmitTime: number | null = liveEventTimeMs(logicTransmit);
-        if (transmitTime !== null) activeTimes.push(transmitTime);
-      }
-      if (this.voterReceiversOpen) {
-        const receiveTime: number | null = liveEventTimeMs(voterSql);
-        if (receiveTime !== null) activeTimes.push(receiveTime);
-      }
-      if (this.echoLinkReceiving) {
-        const echoTime: number | null = liveEventTimeMs(echoLink);
-        if (echoTime !== null) activeTimes.push(echoTime);
-      }
-      const activityStart: number | null = activeTimes.length > 0 ? Math.min(...activeTimes) : null;
-
-      this.parrotPlayer.synchronizeLiveState(
-        transmitOn,
-        this.voterReceiversOpen || this.echoLinkReceiving,
-        activityStart);
+      this.synchronizeParrotWithLiveState();
       this.parrotPlayer.enable();
 
       this.parrotActivated = true;
       this.parrotFlashRed = false;
-      this.parrotResumeAudioStream = isRepeaterAudioStreamEnabled();
-      if (this.parrotResumeAudioStream) setRepeaterAudioStreamEnabled(false);
+      setRepeaterAudioStreamSuppressedByParrot(true);
 
       this.audioService?.stop();
       this.currentRecording = null;
@@ -767,15 +763,56 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       this.centerCursor(0);
       this.scheduleHistoryState();
 
-      this.parrotFlashTimer = window.setInterval((): void => {
-        this.parrotFlashRed = !this.parrotFlashRed;
-        this.updateParrotButton();
-      }, 1000);
+      this.startParrotFlashTimer();
       this.updateParrotButton();
       return;
     }
 
     this.deactivateParrot();
+  }
+
+  private synchronizeParrotWithLiveState(): void {
+    if (!this.parrotPlayer) return;
+
+    const cached = this.getCachedState(this.repeaterId ?? "");
+    const liveEvents: any = cached?.live?.events;
+    const logicTransmit: any = liveEvents?.["Logic:transmit"];
+    const echoLink: any = liveEvents?.["EchoLink:is_receiving"];
+    const voterSql: any = liveEvents?.["Voter:sql_state"];
+    const transmitOn: boolean = logicTransmit?.tx === "1";
+    this.voterReceiversOpen = Boolean(voterSql?.rx) &&
+      Object.values(voterSql.rx).some((receiver: any): boolean =>
+        receiver?.sql === "open" || receiver?.sql === "active");
+    this.echoLinkReceiving = echoLink?.rx === "1";
+
+    const activeTimes: number[] = [];
+    if (transmitOn) {
+      const transmitTime: number | null = liveEventTimeMs(logicTransmit);
+      if (transmitTime !== null) activeTimes.push(transmitTime);
+    }
+    if (this.voterReceiversOpen) {
+      const receiveTime: number | null = liveEventTimeMs(voterSql);
+      if (receiveTime !== null) activeTimes.push(receiveTime);
+    }
+    if (this.echoLinkReceiving) {
+      const echoTime: number | null = liveEventTimeMs(echoLink);
+      if (echoTime !== null) activeTimes.push(echoTime);
+    }
+    const activityStart: number | null = activeTimes.length > 0 ? Math.min(...activeTimes) : null;
+
+    this.parrotPlayer.synchronizeLiveState(
+      transmitOn,
+      this.voterReceiversOpen || this.echoLinkReceiving,
+      activityStart);
+  }
+
+  private startParrotFlashTimer(): void {
+    if (this.parrotFlashTimer) return;
+
+    this.parrotFlashTimer = window.setInterval((): void => {
+      this.parrotFlashRed = !this.parrotFlashRed;
+      this.updateParrotButton();
+    }, 1000);
   }
 
   private deactivateParrot(): void {
@@ -784,15 +821,9 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.parrotActivated = false;
     this.stopParrotTimers();
     this.parrotPlayer?.disable();
-    this.restoreAudioStreamAfterParrot();
+    setRepeaterAudioStreamSuppressedByParrot(false);
     this.updateParrotButton();
-  }
-
-  private restoreAudioStreamAfterParrot(): void {
-    if (!this.parrotResumeAudioStream) return;
-
-    this.parrotResumeAudioStream = false;
-    setRepeaterAudioStreamEnabled(true);
+    this.persistTimelineState();
   }
 
   private refreshWindowForPlayback(recording: Recording): void {
@@ -894,6 +925,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   };
 
   private scheduleHistoryState(): void {
+    this.persistTimelineState();
     if (this.replayTimer) return;
     this.replayTimer = window.setTimeout((): void => {
       this.replayTimer = 0;
@@ -1020,8 +1052,214 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     }
   }
 
-  private async goToMostRecent(): Promise<void> {
+  private get timelineSessionStorageKey(): string | null {
+    const repeaterId: string | null = this.repeaterId;
+    return repeaterId === null ? null : TimelineSessionStoragePrefix + repeaterId;
+  }
+
+  private readTimelineSessionState(): PersistedTimelineSessionState | null {
+    const key: string | null = this.timelineSessionStorageKey;
+    if (key === null) return null;
+
+    try {
+      const raw: string | null = window.sessionStorage.getItem(key);
+      if (!raw) return null;
+      const parsed: any = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return null;
+      if (parsed.playState !== "stopped" && parsed.playState !== "playing" && parsed.playState !== "paused") {
+        return null;
+      }
+
+      return {
+        playState: parsed.playState,
+        cursorTime: typeof parsed.cursorTime === "number" && Number.isFinite(parsed.cursorTime)
+          ? parsed.cursorTime
+          : null,
+        currentRecordingId: typeof parsed.currentRecordingId === "string" ? parsed.currentRecordingId : null,
+        autoFollow: typeof parsed.autoFollow === "boolean" ? parsed.autoFollow : true,
+        viewStartTime: typeof parsed.viewStartTime === "number" && Number.isFinite(parsed.viewStartTime)
+          ? parsed.viewStartTime
+          : null,
+        audioTimeSeconds: typeof parsed.audioTimeSeconds === "number" && Number.isFinite(parsed.audioTimeSeconds)
+          ? parsed.audioTimeSeconds
+          : null,
+        parrot: parsePersistedParrotSessionState(parsed.parrot)
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  private persistTimelineState(): void {
+    const key: string | null = this.timelineSessionStorageKey;
+    if (key === null) return;
+
+    const audio: HTMLAudioElement | null = this.audioService?.getAudioElement() ?? null;
+    const audioTimeSeconds: number | null = audio !== null &&
+      this.currentRecording !== null &&
+      this.pendingSeekWall === null &&
+      (this.playState === "playing" || this.playState === "paused") &&
+      audio.readyState > 0 &&
+      Number.isFinite(audio.currentTime)
+      ? audio.currentTime
+      : null;
+
+    const state: PersistedTimelineSessionState = {
+      playState: this.playState,
+      cursorTime: this.cursorTime,
+      currentRecordingId: this.currentRecording?.id ?? null,
+      autoFollow: this.autoFollow,
+      viewStartTime: this.scrollView ? this.xToTime(this.scrollView.offsetX) : null,
+      audioTimeSeconds: audioTimeSeconds,
+      parrot: this.parrotActivated && this.parrotPlayer !== null
+        ? this.parrotPlayer.captureSessionState()
+        : null
+    };
+
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify(state));
+    } catch (error) {
+      // storage may be unavailable
+    }
+  }
+
+  private async restoreTimelineSession(saved: PersistedTimelineSessionState | null): Promise<void> {
     await this.loadRecordings();
+    if (!this.isPluginAttached || this.repeaterId === null) return;
+
+    if (saved === null) {
+      this.restoreViewPosition(null);
+      return;
+    }
+
+    const savedCursor: number | null = saved.cursorTime !== null && Number.isFinite(saved.cursorTime)
+      ? saved.cursorTime
+      : null;
+
+    if (saved.parrot !== null && saved.parrot.enabled && this.parrotPlayer !== null) {
+      this.parrotActivated = true;
+      this.parrotFlashRed = false;
+      setRepeaterAudioStreamSuppressedByParrot(true);
+
+      let playbackWallMs: number | null = savedCursor;
+      if (saved.audioTimeSeconds !== null && saved.currentRecordingId !== null) {
+        const activeRecording: Recording | null = this.recordings.find((candidate: Recording): boolean =>
+          candidate.id === saved.currentRecordingId) ?? null;
+        if (activeRecording !== null) {
+          const wallFromAudio: number | null = this.audioToWall(activeRecording, saved.audioTimeSeconds);
+          if (wallFromAudio !== null && Number.isFinite(wallFromAudio)) {
+            playbackWallMs = wallFromAudio;
+          }
+        }
+      }
+
+      this.parrotPlayer.restoreSessionState(saved.parrot, this.recordings, playbackWallMs);
+      this.synchronizeParrotWithLiveState();
+      this.startParrotFlashTimer();
+      this.updateParrotButton();
+
+      if (this.playState !== "playing") {
+        this.audioService?.stop();
+        this.currentRecording = null;
+        this.playState = "stopped";
+        this.pendingSeekWall = null;
+        this.pendingSeekOffset = null;
+        if (savedCursor !== null) this.setCursorTime(savedCursor);
+        this.updateButtonStates();
+        this.draw();
+      }
+
+      this.restoreViewPosition(saved);
+      this.scheduleHistoryState();
+      return;
+    }
+
+    const recording: Recording | null = saved.currentRecordingId !== null
+      ? this.recordings.find((candidate: Recording): boolean =>
+        candidate.id === saved.currentRecordingId) ?? null
+      : null;
+
+    if (recording !== null && savedCursor !== null &&
+        (saved.playState === "playing" || saved.playState === "paused")) {
+      let restoredWall: number = savedCursor;
+      if (saved.audioTimeSeconds !== null && Number.isFinite(saved.audioTimeSeconds)) {
+        const wallFromAudio: number | null = this.audioToWall(recording, saved.audioTimeSeconds);
+        if (wallFromAudio !== null && Number.isFinite(wallFromAudio)) {
+          restoredWall = wallFromAudio;
+        }
+      }
+
+      if (saved.playState === "playing") {
+        this.startPlayback(recording, restoredWall, false);
+        this.restoreViewPosition(saved);
+        return;
+      }
+
+      await this.restorePausedPlayback(recording, restoredWall);
+      if (!this.isPluginAttached || this.repeaterId === null) return;
+      this.restoreViewPosition(saved);
+      return;
+    }
+
+    this.audioService?.stop();
+    this.currentRecording = null;
+    this.playState = "stopped";
+    this.pendingSeekWall = null;
+    this.pendingSeekOffset = null;
+    if (savedCursor !== null) {
+      this.setCursorTime(savedCursor);
+    }
+    this.updateButtonStates();
+    this.draw();
+    this.restoreViewPosition(saved);
+    this.scheduleHistoryState();
+  }
+
+  private async restorePausedPlayback(recording: Recording, wallTimeMs: number): Promise<void> {
+    if (!this.audioService) return;
+
+    const position: WallAudioPosition = this.wallToAudio(recording, wallTimeMs);
+    this.currentRecording = recording;
+    this.playState = "paused";
+    this.pendingSeekWall = null;
+    this.pendingSeekOffset = null;
+    this.playbackStartedAt = Date.now();
+    this.setCursorTime(position.wallMs);
+    this.updateButtonStates();
+    this.draw();
+
+    const url: string = this.getAudioUrl(recording);
+    try {
+      await this.audioService.loadRecording(url, position.offsetSeconds);
+    } catch (error) {
+      if (this.currentRecording?.id !== recording.id) return;
+      this.audioService.stop();
+      this.currentRecording = null;
+      this.playState = "stopped";
+      this.updateButtonStates();
+      this.draw();
+      this.scheduleHistoryState();
+      return;
+    }
+
+    if (!this.isPluginAttached || this.currentRecording?.id !== recording.id || this.playState !== "paused") return;
+    this.scheduleHistoryState();
+  }
+
+  private restoreViewPosition(saved: PersistedTimelineSessionState | null): void {
+    if (saved === null || saved.autoFollow) {
+      this.autoFollow = true;
+      this.centerCursor(0);
+      return;
+    }
+
+    this.autoFollow = false;
+    if (saved.viewStartTime !== null && Number.isFinite(saved.viewStartTime)) {
+      const maximumOffset: number = Math.max(0, this.canvasWidth - this.getTimelineViewWidth());
+      const target: number = Math.max(0, Math.min(maximumOffset, this.timeToX(saved.viewStartTime)));
+      this.scrollView?.scrollTo(target, 0, 0);
+      this.updateArrowVisibility();
+    }
   }
 
   private async loadRecordings(): Promise<void> {
@@ -1318,6 +1556,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.autoFollow = false;
     this.scrollView.scrollTo(target, 0, 0);
     this.updateArrowVisibility();
+    this.persistTimelineState();
   }
 
   private updateArrowVisibility(): void {

@@ -50,7 +50,7 @@ export class RepeaterAudioService {
   private mediaWaitResolve: (() => void) | null = null;
   private playRequestId: number = 0;
 
-  public async playRecording(url: string, offsetSeconds: number = 0): Promise<void> {
+  public async loadRecording(url: string, offsetSeconds: number = 0): Promise<void> {
     this.stop();
     prepareRepeaterAudioLevelMeter();
     const requestId: number = this.playRequestId;
@@ -84,7 +84,10 @@ export class RepeaterAudioService {
         }
       }
     }
+  }
 
+  public async playRecording(url: string, offsetSeconds: number = 0): Promise<void> {
+    await this.loadRecording(url, offsetSeconds);
     await this.audio.play();
   }
 

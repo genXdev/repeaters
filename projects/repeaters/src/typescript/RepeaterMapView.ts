@@ -21,7 +21,10 @@ import type {
 import { getApplicationRoot, RepeaterProfileService } from "./shared/RepeaterProfileService.js";
 import type { ResolvedRepeaterProfile } from "./shared/RepeaterProfileService.js";
 import { loadRepeaterImageManifest } from "./shared/RepeaterImageManifest.js";
-import { RepeaterAudioStreamToggleEventName } from "./RepeaterAudioStream.js";
+import {
+  isRepeaterAudioStreamEnabled,
+  RepeaterAudioStreamToggleEventName
+} from "./RepeaterAudioStream.js";
 
 interface MountedPlugin {
   definition: RepeaterMapPluginDefinition;
@@ -283,6 +286,9 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       this.restoreMapView(repeaterId, context);
       this.addOverlays(context, resolvedProfile);
       this.mountEnabledPlugins(entry);
+      if (isRepeaterAudioStreamEnabled()) {
+        this.startLiveAudio();
+      }
       this.persistMapViewOnIdle(repeaterId, context);
       this.hideLoading();
     } catch (error) {
@@ -471,11 +477,17 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       return;
     }
 
+    this.startLiveAudio();
+  };
+
+  private startLiveAudio(): void {
+    if (!this.audioService) return;
+
     this.audioLive = true;
     void this.audioService.startLive((_: string): void => undefined).catch((): void => {
       this.audioLive = false;
     });
-  };
+  }
 
   private onHighlightCountryToggle = (event: Event): void => {
     const enabled: boolean = Boolean((event as CustomEvent).detail?.enabled);
