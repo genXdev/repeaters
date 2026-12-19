@@ -10,18 +10,18 @@ deploy.settings.psd1
 projects/*/.powershell/deploy.settings.psd1
 projects/*/.powershell/local/
 projects/aprsserver/config/config.php
-# Enable after the tracked generated files are removed in the first commit
-# projects/repeaters/.PWA-configuration.json
-# projects/repeaters/repeaters.json
-# projects/repeaters/.htaccess
-# projects/repeaters/web.config
-# projects/repeaters/pwa.webmanifest
-# projects/repeaters/oembed/index.json
-# projects/repeaters/.well-known/web-app-origin-association/index.json
-# projects/repeaters/src/typescript/ApplicationConfiguration.ts
-# projects/repeaters/src/typescript/WorkerLocations.ts
-# .claude
-# .claude/*
+
+projects/repeaters/.PWA-configuration.json
+projects/repeaters/repeaters.json
+projects/repeaters/.htaccess
+projects/repeaters/web.config
+projects/repeaters/pwa.webmanifest
+projects/repeaters/oembed/index.json
+projects/repeaters/.well-known/web-app-origin-association/index.json
+projects/repeaters/src/typescript/ApplicationConfiguration.ts
+projects/repeaters/src/typescript/WorkerLocations.ts
+.claude
+.claude/*
 
 # Repeaters project rules
 projects/repeaters/**/*.suo
