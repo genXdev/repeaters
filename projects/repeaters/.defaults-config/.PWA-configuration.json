@@ -77,11 +77,11 @@
           "Htaccess": true
         },
         "AppMetaData": {
-          "IncludeInCatalog": false,
+          "IncludeInCatalog": true,
           "CatalogIndex": 6,
           "Robots": {
-            "Index": true,
-            "Follow": true
+            "Index": false,
+            "Follow": false
           },
           "SiteUrlOptimized": "https://pi2nos.hamradio.nl/",
           "SiteUrlUnoptimized": "https://source-pi2nos.hamradio.nl/",
@@ -316,7 +316,8 @@
       "PluginConfiguration": {
         "FileIncludes": [],
         "FileExcludes": [
-          "README.md"
+          "README.md",
+          ".defaults-config\\*"
         ],
         "ExtraFileExcludesOptimized": []
       }
@@ -339,13 +340,18 @@
     "index.html",
     "index.json"
   ],
+  "HttpServerFileList": [
+    "web.config",
+    ".htaccess"
+  ],
   "ErrorOutput": "Pretty",
   "SuccessOutput": "Pretty",
   "FileIncludes": [],
   "FileExcludes": [
     "*.pdn",
     "repeaters.config.schema.json",
-    "AGENTS.md"
+    "AGENTS.md",
+    ".defaults-config\\*"
   ],
   "ExtraFileExcludesOptimized": []
 }

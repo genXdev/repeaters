@@ -20,6 +20,7 @@ export class RepeaterLiveConnection {
   private staleTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly previousEvents: Map<string, string> = new Map<string, string>();
   private state: RepeaterConnectionState = { live: "connecting" };
+  private running: boolean = false;
 
   constructor(eventsUrl: string, private readonly callbacks: RepeaterLiveConnectionCallbacks) {
     this.stream = new SseStream(eventsUrl, {
@@ -29,16 +30,21 @@ export class RepeaterLiveConnection {
   }
 
   public start(): void {
+    if (this.running) return;
+    this.running = true;
     this.updateState({ live: "connecting" });
     this.stream.start();
   }
 
   public stop(): void {
+    if (!this.running) return;
+    this.running = false;
     this.stream.stop();
     if (this.staleTimer !== null) {
       clearTimeout(this.staleTimer);
       this.staleTimer = null;
     }
+    this.updateState({ live: "disconnected", lastUpdated: this.state.lastUpdated });
   }
 
   public getState(): RepeaterConnectionState {

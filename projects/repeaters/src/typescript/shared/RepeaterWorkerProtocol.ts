@@ -24,6 +24,7 @@ export type WorkerRequest =
       method: WorkerRequestMethod;
       params?: unknown;
     }
+  | { kind: "heartbeat" }
   | { kind: "disconnect" };
 
 export type WorkerResponse =
@@ -48,3 +49,5 @@ export type WorkerResponse =
   | { kind: "error"; repeaterId: string; error: string };
 
 export const AllTopics: string = "*";
+export const HeartbeatIntervalMilliseconds: number = 15000;
+export const SessionExpiryMilliseconds: number = 120000;

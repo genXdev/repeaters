@@ -11,5 +11,5 @@ if not exist "%TOOLCHAIN_CMD%" (
     exit /b 1
 )
 
-call "%TOOLCHAIN_CMD%" build.ps1 -Optimized %*
+call "%TOOLCHAIN_CMD%" build.ps1 %*
 exit /b %ERRORLEVEL%

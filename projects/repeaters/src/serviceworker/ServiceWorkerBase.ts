@@ -203,7 +203,7 @@ export abstract class ServiceWorkerBase {
 
     if (segments.includes("api") || segments.includes("history")) return false;
     const lastSegment = segments.length > 0 ? segments[segments.length - 1] : "";
-    if (lastSegment === "repeater-info.json" || lastSegment === "repeaters.json") return false;
+    if (lastSegment === "repeater-info.json") return false;
 
     return true;
   }

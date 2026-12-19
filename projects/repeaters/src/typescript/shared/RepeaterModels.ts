@@ -20,7 +20,7 @@ export interface RepeaterConfigEntry {
   name: string;
   names?: Record<string, string>;
   googleMapsApiKey?: string;
-  basePath: string;
+  apiBase: string;
   endpoints: RepeaterEndpoints;
   profileOverrides?: Record<string, unknown>;
   pluginDefaults?: Record<string, unknown>;
@@ -31,14 +31,8 @@ export interface RepeaterRegistryFile {
   repeaters: RepeaterConfigEntry[];
 }
 
-export interface ApiInstance {
-  name: string;
-  url: string;
-}
-
 export interface ApiConfig {
   historyNow: string | null;
-  instances: ApiInstance[];
   retentionSeconds: number;
   staticHistory: boolean;
   timezone: string;
@@ -97,9 +91,6 @@ export interface RepeaterInfoResponse {
 
 export interface ProfileUri {
   homepage: string;
-  signalEventStream: string;
-  signalWebsocketStream: string;
-  audiostream: string;
   map: {
     locationImageBaseUrl: string;
     coverageImageBaseUrl: string;

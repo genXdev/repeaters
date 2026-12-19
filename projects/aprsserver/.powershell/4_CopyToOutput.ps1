@@ -36,18 +36,18 @@ foreach ($directoryName in @("src", "bin", "public", "apache", "systemd", "confi
     }
 
     $destinationDirectory = Join-Path $outDir $directoryName;
-    robocopy $sourceDirectory $destinationDirectory /E /XF "config.php" "*.log" @robocopyCommonArgs | Out-Null;
+    $robocopyResult = & robocopy $sourceDirectory $destinationDirectory /E /XF "config.php" "*.log" @robocopyCommonArgs 2>&1;
     if ($LASTEXITCODE -ge 8) {
-        throw "robocopy failed with exit code $LASTEXITCODE for $directoryName";
+        throw ("robocopy failed with exit code {0} for {1}: {2}" -f $LASTEXITCODE, $directoryName, ($robocopyResult -join ' '));
     }
 }
 
-$rootFiles = @("README.md", "install-apache-php.sh") |
-    Where-Object { Test-Path -LiteralPath (Join-Path $ProjectRootFolder $_) -PathType Leaf };
+$rootFiles = @(@("README.md", "install-apache-php.sh") |
+    Where-Object { Test-Path -LiteralPath (Join-Path $ProjectRootFolder $_) -PathType Leaf });
 
 if ($rootFiles) {
-    robocopy $ProjectRootFolder $outDir @rootFiles @robocopyCommonArgs | Out-Null;
+    $robocopyResult = & robocopy $ProjectRootFolder $outDir @rootFiles @robocopyCommonArgs 2>&1;
     if ($LASTEXITCODE -ge 8) {
-        throw "robocopy failed with exit code $LASTEXITCODE for root files";
+        throw ("robocopy failed with exit code {0} for root files: {1}" -f $LASTEXITCODE, ($robocopyResult -join ' '));
     }
 }

@@ -97,7 +97,7 @@ export class RepeaterHistoryService {
   public getRecordingUrl(recordingId: string, audioUrl?: string): string {
     if (audioUrl && audioUrl.length > 0) {
       const normalized: string = audioUrl.startsWith("/") ? audioUrl.substring(1) : audioUrl;
-      return new URL(this.repeater.basePath + normalized, this.applicationRoot).href;
+      return new URL(this.repeater.apiBase + normalized, this.applicationRoot).href;
     }
 
     return buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "recordings", { id: recordingId });
@@ -236,10 +236,8 @@ export class RepeaterHistoryService {
         return cached.data;
       }
 
-      const bucketUrl: string = new URL(
-        this.repeater.basePath + "history/" + bucketValue + "/" + fileName,
-        this.applicationRoot
-      ).href;
+      const historyRootUrl: string = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "historyRoot");
+      const bucketUrl: string = new URL(bucketValue + "/" + fileName, historyRootUrl).href;
 
       const controller = new AbortController();
       const timeoutHandle: ReturnType<typeof setTimeout> = setTimeout((): void => controller.abort(), ApiTimeoutMilliseconds);

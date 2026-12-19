@@ -43,15 +43,15 @@ function parseRepeaterEntry(value: unknown, index: number): RepeaterConfigEntry 
   const id = requireString(entry.id, "repeaters[" + index + "].id").toLowerCase();
   const callsign = requireString(entry.callsign, "repeaters[" + index + "].callsign");
   const name = requireString(entry.name, "repeaters[" + index + "].name");
-  const rawBasePath = entry.basePath === undefined ? "" : entry.basePath;
+  const rawApiBase = entry.apiBase === undefined ? "" : entry.apiBase;
 
-  if (typeof rawBasePath !== "string") {
-    throw new Error("Invalid repeaters.json: repeaters[" + index + "].basePath must be a string");
+  if (typeof rawApiBase !== "string") {
+    throw new Error("Invalid repeaters.json: repeaters[" + index + "].apiBase must be a string");
   }
 
-  const basePath = rawBasePath.length === 0 || rawBasePath.endsWith("/")
-    ? rawBasePath
-    : rawBasePath + "/";
+  const apiBase = rawApiBase.length === 0 || rawApiBase.endsWith("/")
+    ? rawApiBase
+    : rawApiBase + "/";
 
   const endpointsRecord = requireRecord(entry.endpoints, "repeaters[" + index + "].endpoints");
   const endpoints = {} as RepeaterEndpoints;
@@ -72,7 +72,7 @@ function parseRepeaterEntry(value: unknown, index: number): RepeaterConfigEntry 
     id: id,
     callsign: callsign,
     name: name,
-    basePath: basePath,
+    apiBase: apiBase,
     endpoints: endpoints
   };
 

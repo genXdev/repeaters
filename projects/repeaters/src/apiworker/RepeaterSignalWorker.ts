@@ -17,11 +17,15 @@ import { RepeaterHistoryService } from "./RepeaterHistoryService.js";
 import { RepeaterLiveConnection } from "./RepeaterLiveConnection.js";
 import { RepeaterWorkerSession } from "./RepeaterWorkerSession.js";
 
+const AprsSnapshotTimeoutMilliseconds: number = 5000;
+const SessionSweepIntervalMilliseconds: number = 15000;
+
 interface RepeaterRuntime {
   entry: RepeaterConfigEntry;
   apiClient: RepeaterApiClient;
   historyService: RepeaterHistoryService;
   liveConnection: RepeaterLiveConnection;
+  aprsConnection: AprsFeedConnection | null;
   state: RepeaterCachedState;
 }
 
@@ -39,6 +43,7 @@ export class RepeaterSignalWorker {
 
   private readonly sessions: Set<RepeaterWorkerSession> = new Set<RepeaterWorkerSession>();
   private readonly repeaters: Map<string, RepeaterRuntime> = new Map<string, RepeaterRuntime>();
+  private applicationRoot: string = "";
   private registry: RepeaterRegistryFile | null = null;
   private initializePromise: Promise<void> | null = null;
 
@@ -125,7 +130,80 @@ export class RepeaterSignalWorker {
     }
   }
 
+  public handleRepeaterSubscribed(repeaterId: string): void {
+    const runtime: RepeaterRuntime | undefined = this.repeaters.get(repeaterId);
+    if (!runtime) return;
+
+    this.ensureRepeaterConnections(runtime);
+  }
+
+  public handleRepeaterUnsubscribed(repeaterId: string): void {
+    this.refreshRepeaterConnections(repeaterId);
+  }
+
+  public touchSession(session: RepeaterWorkerSession): void {
+    this.sessions.add(session);
+  }
+
+  private ensureRepeaterConnections(runtime: RepeaterRuntime): void {
+    runtime.liveConnection.start();
+    this.ensureAprsConnection(runtime);
+  }
+
+  private refreshRepeaterConnections(repeaterId: string): void {
+    const runtime: RepeaterRuntime | undefined = this.repeaters.get(repeaterId);
+    if (!runtime) return;
+
+    for (const session of this.sessions) {
+      if (session.hasRepeaterSubscription(repeaterId)) {
+        this.ensureRepeaterConnections(runtime);
+        return;
+      }
+    }
+
+    runtime.liveConnection.stop();
+    if (runtime.aprsConnection !== null) {
+      runtime.aprsConnection.stop();
+      runtime.aprsConnection = null;
+    }
+  }
+
+  private pruneExpiredSessions(): void {
+    const nowMilliseconds: number = Date.now();
+    for (const session of Array.from(this.sessions)) {
+      if (!session.isExpired(nowMilliseconds)) continue;
+      this.sessions.delete(session);
+      for (const repeaterId of session.clearSubscriptions()) {
+        this.refreshRepeaterConnections(repeaterId);
+      }
+    }
+  }
+
+  private ensureAprsConnection(runtime: RepeaterRuntime): void {
+    if (runtime.aprsConnection !== null || !runtime.entry.endpoints.aprsEvents) return;
+
+    const entry: RepeaterConfigEntry = runtime.entry;
+    const state: RepeaterCachedState = runtime.state;
+    const aprsUrl: string = buildRepeaterEndpointUrl(this.applicationRoot, entry, "aprsEvents");
+    const aprsConnection: AprsFeedConnection = new AprsFeedConnection(aprsUrl, {
+      onEvent: (topic: string, payload: any, timestamp: number): void => {
+        this.applyAprsEventToState(state, topic, payload);
+        this.broadcastEvent(entry.id, topic, payload, timestamp);
+      }
+    });
+
+    runtime.aprsConnection = aprsConnection;
+    aprsConnection.start();
+
+    if (entry.endpoints.aprsStations) {
+      const snapshotUrl: string = buildRepeaterEndpointUrl(this.applicationRoot, entry, "aprsStations");
+      void this.loadAprsSnapshot(state, snapshotUrl);
+    }
+  }
+
   private async initializeCore(applicationRoot: string): Promise<void> {
+    this.applicationRoot = applicationRoot;
+
     const source = new RepeaterConfigSource();
     const registry: RepeaterRegistryFile = await source.load(applicationRoot);
 
@@ -161,28 +239,14 @@ export class RepeaterSignalWorker {
         apiClient: apiClient,
         historyService: historyService,
         liveConnection: liveConnection,
+        aprsConnection: null,
         state: state
       });
-
-      liveConnection.start();
-
-      if (entry.endpoints.aprsEvents) {
-        const aprsUrl: string = buildRepeaterEndpointUrl(applicationRoot, entry, "aprsEvents");
-        const aprsConnection: AprsFeedConnection = new AprsFeedConnection(aprsUrl, {
-          onEvent: (topic: string, payload: any, timestamp: number): void => {
-            this.applyAprsEventToState(state, topic, payload);
-            this.broadcastEvent(entry.id, topic, payload, timestamp);
-          }
-        });
-
-        aprsConnection.start();
-
-        if (entry.endpoints.aprsStations) {
-          const snapshotUrl: string = buildRepeaterEndpointUrl(applicationRoot, entry, "aprsStations");
-          void this.loadAprsSnapshot(state, snapshotUrl);
-        }
-      }
     }
+
+    setInterval((): void => {
+      this.pruneExpiredSessions();
+    }, SessionSweepIntervalMilliseconds);
   }
 
   private applyLiveEventToState(state: RepeaterCachedState, topic: string, payload: any, timestamp: number): void {
@@ -196,8 +260,16 @@ export class RepeaterSignalWorker {
   }
 
   private async loadAprsSnapshot(state: RepeaterCachedState, url: string): Promise<void> {
+    const abortController: AbortController = new AbortController();
+    const timeoutHandle: ReturnType<typeof setTimeout> = setTimeout((): void => {
+      abortController.abort();
+    }, AprsSnapshotTimeoutMilliseconds);
+
     try {
-      const response: Response = await fetch(url, { cache: "no-store" });
+      const response: Response = await fetch(url, {
+        cache: "no-store",
+        signal: abortController.signal
+      });
       if (!response.ok) return;
 
       const payload: any = await response.json();
@@ -207,6 +279,8 @@ export class RepeaterSignalWorker {
       this.broadcastEvent(state.repeaterId, payload.event, payload, Date.now());
     } catch (error) {
       // the SSE feed remains the primary source
+    } finally {
+      clearTimeout(timeoutHandle);
     }
   }
 

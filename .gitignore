@@ -2,3 +2,48 @@ build
 build/*
 *.js
 *.map
+.private/
+.private/deployment/profiles/
+.private/deployment/secrets/
+.private/deployment/drafts/
+deploy.settings.psd1
+projects/*/.powershell/deploy.settings.psd1
+projects/*/.powershell/local/
+projects/aprsserver/config/config.php
+# Enable after the tracked generated files are removed in the first commit
+# projects/repeaters/.PWA-configuration.json
+# projects/repeaters/repeaters.json
+# projects/repeaters/.htaccess
+# projects/repeaters/web.config
+# projects/repeaters/pwa.webmanifest
+# projects/repeaters/oembed/index.json
+# projects/repeaters/.well-known/web-app-origin-association/index.json
+# projects/repeaters/src/typescript/ApplicationConfiguration.ts
+# projects/repeaters/src/typescript/WorkerLocations.ts
+# .claude
+# .claude/*
+
+# Repeaters project rules
+projects/repeaters/**/*.suo
+projects/repeaters/**/*.user
+projects/repeaters/**/*.orig
+projects/repeaters/**/*.lock.json
+projects/repeaters/**/*-lock.json
+projects/repeaters/**/.vs/
+projects/repeaters/**/.svn/
+projects/repeaters/**/.project.state.json
+!projects/repeaters/assets/scripts/**/*.js
+!projects/repeaters/assets/scripts/**/*.map
+projects/repeaters/assets/scripts/*.watchmode
+projects/repeaters/assets/scripts/*.wasm
+projects/repeaters/assets/data/meta.json
+projects/repeaters/assets/data/projects.json
+projects/repeaters/assets/images/icons/*.png
+!projects/repeaters/assets/images/icons/1200x630.jpeg
+!projects/repeaters/assets/images/icons/.square.png
+!projects/repeaters/assets/images/icons/.portrait.png
+!projects/repeaters/assets/images/icons/.landscape.png
+projects/repeaters/assets/images/screenshots/*.png
+!projects/repeaters/assets/images/screenshots/.square.png
+!projects/repeaters/assets/images/screenshots/.portrait.png
+!projects/repeaters/assets/images/screenshots/.landscape.png

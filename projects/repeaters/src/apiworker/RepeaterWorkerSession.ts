@@ -6,7 +6,7 @@ import type {
   WorkerRequest,
   WorkerResponse
 } from "../typescript/shared/RepeaterWorkerProtocol.js";
-import { AllTopics } from "../typescript/shared/RepeaterWorkerProtocol.js";
+import { AllTopics, SessionExpiryMilliseconds } from "../typescript/shared/RepeaterWorkerProtocol.js";
 import type { RepeaterSignalWorker } from "./RepeaterSignalWorker.js";
 
 interface SubscriptionRecord {
@@ -17,6 +17,7 @@ interface SubscriptionRecord {
 export class RepeaterWorkerSession {
 
   private readonly subscriptions: Map<number, SubscriptionRecord> = new Map<number, SubscriptionRecord>();
+  private lastActivityAt: number = Date.now();
 
   constructor(
     private readonly worker: RepeaterSignalWorker,
@@ -25,7 +26,22 @@ export class RepeaterWorkerSession {
   }
 
   public handleMessage(message: WorkerRequest): void {
+    this.lastActivityAt = Date.now();
+    this.worker.touchSession(this);
     void this.processMessage(message);
+  }
+
+  public isExpired(nowMilliseconds: number): boolean {
+    return nowMilliseconds - this.lastActivityAt > SessionExpiryMilliseconds;
+  }
+
+  public clearSubscriptions(): string[] {
+    const repeaterIds: Set<string> = new Set<string>();
+    for (const subscription of this.subscriptions.values()) {
+      repeaterIds.add(subscription.repeaterId);
+    }
+    this.subscriptions.clear();
+    return Array.from(repeaterIds);
   }
 
   public acceptsEvent(repeaterId: string, topic: string): boolean {
@@ -74,14 +90,19 @@ export class RepeaterWorkerSession {
             return;
           }
 
+          this.worker.handleRepeaterSubscribed(message.repeaterId);
           this.send({ kind: "snapshot", repeaterId: message.repeaterId, state: state });
           this.send({ kind: "connection-state", repeaterId: message.repeaterId, state: state.connection });
           return;
         }
 
-        case "unsubscribe":
+        case "unsubscribe": {
+          const subscription = this.subscriptions.get(message.id);
+          if (!subscription) return;
           this.subscriptions.delete(message.id);
+          this.worker.handleRepeaterUnsubscribed(subscription.repeaterId);
           return;
+        }
 
         case "request": {
           await this.worker.whenReady();
@@ -90,9 +111,15 @@ export class RepeaterWorkerSession {
           return;
         }
 
-        case "disconnect":
-          this.subscriptions.clear();
+        case "heartbeat":
           return;
+
+        case "disconnect": {
+          for (const repeaterId of this.clearSubscriptions()) {
+            this.worker.handleRepeaterUnsubscribed(repeaterId);
+          }
+          return;
+        }
       }
     } catch (error) {
       const errorMessage: string = error instanceof Error ? error.message : String(error);

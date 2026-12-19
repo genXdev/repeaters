@@ -22,9 +22,13 @@ export function buildRepeaterEndpointUrl(
     }
   }
 
-  return new URL(repeater.basePath + resolvedPath, applicationRoot).href;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(resolvedPath)) {
+    return new URL(resolvedPath).href;
+  }
+
+  return new URL(repeater.apiBase + resolvedPath, applicationRoot).href;
 }
 
 export function buildRepeaterBaseUrl(applicationRoot: string, repeater: RepeaterConfigEntry): string {
-  return new URL(repeater.basePath, applicationRoot).href;
+  return new URL(repeater.apiBase, applicationRoot).href;
 }

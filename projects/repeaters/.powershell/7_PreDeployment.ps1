@@ -58,4 +58,4 @@ if (-not (Test-Path -LiteralPath $imagesRoot)) {
 
 $json = $manifest | ConvertTo-Json -Depth 5 -Compress
 [System.IO.File]::WriteAllText($manifestPath, $json, [System.Text.UTF8Encoding]::new($false))
-Write-Output ("Generated image manifest: " + $manifestPath)
+Write-Verbose ("Generated image manifest: " + $manifestPath)

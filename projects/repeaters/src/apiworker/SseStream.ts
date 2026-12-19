@@ -3,13 +3,14 @@ export interface SseStreamCallbacks {
   onConnectionChanged?(connected: boolean): void;
 }
 
-const ReconnectDelayMilliseconds: number = 3000;
+const RetryDelayMilliseconds: number = 3000;
+const MaximumRetryDelayMilliseconds: number = 30000;
 
 export class SseStream {
 
-  private abortController: AbortController | null = null;
-  private stopped: boolean = true;
-  private lastEventId: string | null = null;
+  private eventSource: EventSource | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryDelayMilliseconds: number = RetryDelayMilliseconds;
 
   constructor(
     private readonly url: string,
@@ -18,82 +19,63 @@ export class SseStream {
   }
 
   public start(): void {
-    if (!this.stopped) return;
-    this.stopped = false;
-    void this.connectLoop();
+    if (this.eventSource !== null || this.retryTimer !== null) return;
+    this.connect();
   }
 
   public stop(): void {
-    this.stopped = true;
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
     }
+
+    const eventSource: EventSource | null = this.eventSource;
+    if (eventSource === null) return;
+
+    this.eventSource = null;
+    eventSource.onopen = null;
+    eventSource.onmessage = null;
+    eventSource.onerror = null;
+    eventSource.close();
   }
 
-  private async connectLoop(): Promise<void> {
-    while (!this.stopped) {
-      const abortController = new AbortController();
-      this.abortController = abortController;
+  private connect(): void {
+    const eventSource: EventSource = new EventSource(this.url);
+    this.eventSource = eventSource;
 
-      try {
-        const headers: Record<string, string> = { Accept: "text/event-stream" };
-        if (this.lastEventId !== null) {
-          headers["Last-Event-ID"] = this.lastEventId;
-        }
+    eventSource.onopen = (): void => {
+      if (this.eventSource !== eventSource) return;
+      this.retryDelayMilliseconds = RetryDelayMilliseconds;
+      this.callbacks.onConnectionChanged?.(true);
+    };
 
-        const response: Response = await fetch(this.url, {
-          headers: headers,
-          cache: "no-store",
-          signal: abortController.signal
-        });
+    eventSource.onmessage = (event: MessageEvent): void => {
+      if (this.eventSource !== eventSource) return;
+      this.callbacks.onMessage(event.data as string);
+    };
 
-        if (!response.ok || !response.body) {
-          throw new Error("SSE request failed (" + response.status + ")");
-        }
-
-        this.callbacks.onConnectionChanged?.(true);
-        const reader: ReadableStreamDefaultReader<Uint8Array> = response.body.getReader();
-        const decoder: TextDecoder = new TextDecoder();
-        let buffer: string = "";
-
-        while (!this.stopped) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          buffer += decoder.decode(chunk.value, { stream: true });
-          buffer = buffer.replace(/\r\n/g, "\n");
-
-          let separatorIndex: number = buffer.indexOf("\n\n");
-          while (separatorIndex >= 0) {
-            const block: string = buffer.substring(0, separatorIndex);
-            buffer = buffer.substring(separatorIndex + 2);
-            separatorIndex = buffer.indexOf("\n\n");
-
-            const dataLines: string[] = [];
-            for (const line of block.split("\n")) {
-              if (line.startsWith("id:")) {
-                const id: string = line.substring(3).trim();
-                if (id.length > 0) this.lastEventId = id;
-              } else if (line.startsWith("data:")) {
-                dataLines.push(line.substring(5).trimStart());
-              }
-            }
-
-            if (dataLines.length > 0) {
-              this.callbacks.onMessage(dataLines.join("\n"));
-            }
-          }
-        }
-      } catch (error) {
-        if (this.stopped) return;
-      }
-
+    eventSource.onerror = (): void => {
+      if (this.eventSource !== eventSource) return;
       this.callbacks.onConnectionChanged?.(false);
-      if (this.stopped) return;
 
-      await new Promise<void>((resolve): void => {
-        setTimeout(resolve, ReconnectDelayMilliseconds);
-      });
-    }
+      // EventSource retries network errors itself, but stops after HTTP error responses.
+      if (eventSource.readyState === EventSource.CLOSED) {
+        this.eventSource = null;
+        eventSource.onopen = null;
+        eventSource.onmessage = null;
+        eventSource.onerror = null;
+        eventSource.close();
+        this.scheduleRetry();
+      }
+    };
+  }
+
+  private scheduleRetry(): void {
+    const delayMilliseconds: number = this.retryDelayMilliseconds;
+    this.retryDelayMilliseconds = Math.min(this.retryDelayMilliseconds * 2, MaximumRetryDelayMilliseconds);
+    this.retryTimer = setTimeout((): void => {
+      this.retryTimer = null;
+      this.connect();
+    }, delayMilliseconds);
   }
 }

@@ -1697,7 +1697,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       const normalized: string = recording.audioUrl.startsWith("/")
         ? recording.audioUrl.substring(1)
         : recording.audioUrl;
-      return new URL(this.repeaterEntry.basePath + normalized, applicationRoot).href;
+      return new URL(this.repeaterEntry.apiBase + normalized, applicationRoot).href;
     }
 
     return buildRepeaterEndpointUrl(applicationRoot, this.repeaterEntry, "recordings", { id: recording.id });

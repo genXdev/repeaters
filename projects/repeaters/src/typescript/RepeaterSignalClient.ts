@@ -10,7 +10,7 @@ import type {
   WorkerRequestMethod,
   WorkerResponse
 } from "./shared/RepeaterWorkerProtocol.js";
-import { AllTopics } from "./shared/RepeaterWorkerProtocol.js";
+import { AllTopics, HeartbeatIntervalMilliseconds } from "./shared/RepeaterWorkerProtocol.js";
 
 export type RepeaterSignalMessageHandler = (message: WorkerResponse) => void;
 
@@ -99,6 +99,12 @@ export class RepeaterSignalClient {
       applicationRoot: resolveApplicationRoot(),
       clientVersion: "1"
     });
+
+    window.setInterval((): void => {
+      this.transport.postMessage({ kind: "heartbeat" });
+    }, HeartbeatIntervalMilliseconds);
+    window.addEventListener("pagehide", this.onPageHide);
+    window.addEventListener("pageshow", this.onPageShow);
   }
 
   public async getSupportedRepeaters(): Promise<RepeaterConfigEntry[]> {
@@ -189,6 +195,25 @@ export class RepeaterSignalClient {
     }
 
     this.pendingRequests.clear();
+  };
+
+  private onPageHide = (event: PageTransitionEvent): void => {
+    if (event.persisted) return;
+    this.transport.postMessage({ kind: "disconnect" });
+  };
+
+  private onPageShow = (event: PageTransitionEvent): void => {
+    if (!event.persisted) return;
+
+    this.transport.postMessage({ kind: "heartbeat" });
+    for (const [id, subscription] of this.subscriptions) {
+      this.transport.postMessage({
+        kind: "subscribe",
+        id: id,
+        repeaterId: subscription.repeaterId,
+        topics: subscription.topics
+      });
+    }
   };
 
   private onMessage = (message: WorkerResponse): void => {

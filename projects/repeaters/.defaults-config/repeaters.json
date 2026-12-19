@@ -6,7 +6,7 @@
       "callsign": "PI2NOS",
       "name": "PI2NOS",
       "googleMapsApiKey": "Enter-Your-GoogleMaps-API-Key-Here",
-      "basePath": "",
+      "apiBase": "",
       "endpoints": {
         "config": "api/config",
         "info": "api/info",
@@ -81,7 +81,7 @@
       "callsign": "PI3UTR",
       "name": "PI3UTR",
       "googleMapsApiKey": "Enter-Your-GoogleMaps-API-Key-Here",
-      "basePath": "pi3utr/",
+      "apiBase": "pi3utr/",
       "endpoints": {
         "config": "api/config",
         "info": "api/info",
