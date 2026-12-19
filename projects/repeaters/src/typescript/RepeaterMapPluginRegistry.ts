@@ -56,7 +56,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     title: "Receiver bars",
     icon: "bars.png",
     tagName: "repeater-bars-plugin",
-    defaultEnabled: false,
+    defaultEnabled: true,
     create: (): RepeaterMapPluginComponentBase => new RepeaterBarsPlugin()
   },
   {
@@ -64,7 +64,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     title: "Receiver circles",
     icon: "circles.png",
     tagName: "repeater-circles-plugin",
-    defaultEnabled: true,
+    defaultEnabled: false,
     create: (): RepeaterMapPluginComponentBase => new RepeaterCirclesPlugin()
   },
   {

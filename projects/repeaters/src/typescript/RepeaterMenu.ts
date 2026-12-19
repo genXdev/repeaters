@@ -212,10 +212,13 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
   }
 
   private buildMenus(): HeaderMenu[] {
-    if (this.isPluginEnabled("barsRxStatusPresenter", false) &&
-        this.isPluginEnabled("circlesRxStatusPresenter", true)) {
-      this.pluginEnabled.set("barsRxStatusPresenter", false);
-      PluginEnablementService.setEnabled("barsRxStatusPresenter", false);
+    const barsDefinition = RepeaterMapPlugins.find((definition) => definition.id === "barsRxStatusPresenter");
+    const circlesDefinition = RepeaterMapPlugins.find((definition) => definition.id === "circlesRxStatusPresenter");
+    if (barsDefinition && circlesDefinition &&
+        this.isDefinitionEnabled(barsDefinition) &&
+        this.isDefinitionEnabled(circlesDefinition)) {
+      this.pluginEnabled.set(circlesDefinition.id, false);
+      setRepeaterPluginEnabled(circlesDefinition, false);
     }
 
     const activeId: string | null = this.activeRepeaterIdValue;

@@ -52,6 +52,7 @@ function fromBounds(bounds: any): Bounds | null {
 }
 
 const defaultMapCenter: LatLon = { lat: 51.919074382, lon: 4.7880115 };
+const DarkThemeCountryOverlayOpacityFactor: number = 0.72;
 
 function getDefaultMapZoom(): number {
   const screenSize: number = window.innerWidth > window.innerHeight
@@ -65,7 +66,7 @@ export class GoogleMapContext implements IMapContext {
   private readonly map: any;
   private readonly projectionOverlay: any;
   private readonly mapTypeOverlays: Array<{ overlay: any; allowedTypes: string[] | null }> = [];
-  private countryPolygons: any[] = [];
+  private countryPolygons: Array<{ polygon: any; fillOpacity: number }> = [];
   private highlightCountry: boolean = true;
 
   constructor(
@@ -166,6 +167,17 @@ export class GoogleMapContext implements IMapContext {
     this.map.setOptions({
       styles: this.stylesForMapType(this.getMapTypeId())
     });
+    for (const entry of this.countryPolygons) {
+      entry.polygon.setOptions({
+        fillOpacity: this.getCountryFillOpacity(entry.fillOpacity)
+      });
+    }
+  }
+
+  private getCountryFillOpacity(fillOpacity: number): number {
+    return getRepeaterTheme() === "dark"
+      ? fillOpacity * DarkThemeCountryOverlayOpacityFactor
+      : fillOpacity;
   }
 
   private stylesForMapType(mapTypeId: string): any[] {
@@ -177,8 +189,8 @@ export class GoogleMapContext implements IMapContext {
   }
 
   private updateKmlVisibility(): void {
-    for (const polygon of this.countryPolygons) {
-      polygon.setMap(this.shouldShowKml() ? this.map : null);
+    for (const entry of this.countryPolygons) {
+      entry.polygon.setMap(this.shouldShowKml() ? this.map : null);
     }
   }
 
@@ -248,7 +260,7 @@ export class GoogleMapContext implements IMapContext {
           paths: rings,
           clickable: false,
           fillColor: style.fillColor,
-          fillOpacity: style.fillOpacity,
+          fillOpacity: this.getCountryFillOpacity(style.fillOpacity),
           strokeOpacity: style.outline ? 1 : 0,
           strokeColor: style.fillColor,
           strokeWeight: style.outline ? 1 : 0,
@@ -256,7 +268,7 @@ export class GoogleMapContext implements IMapContext {
           map: this.shouldShowKml() ? this.map : null
         });
 
-        this.countryPolygons.push(polygon);
+        this.countryPolygons.push({ polygon: polygon, fillOpacity: style.fillOpacity });
       }
     } catch (error) {
       // overlay is optional
@@ -471,7 +483,8 @@ export class GoogleMapContext implements IMapContext {
       fillColor: options.fillColor ?? "#ffffff",
       fillOpacity: options.fillOpacity ?? 0.15,
       zIndex: options.zIndex ?? 1,
-      visible: options.visible ?? true
+      visible: options.visible ?? true,
+      clickable: options.clickable ?? true
     });
 
     return {

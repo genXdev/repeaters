@@ -4,6 +4,7 @@ class AprsFeedStore
 {
     private string $path;
     private int $ringBufferSize;
+    private ?string $lastSavedHash = null;
 
     public function __construct(string $path, int $ringBufferSize = 500)
     {
@@ -27,7 +28,7 @@ class AprsFeedStore
         }, LOCK_SH, 8000);
     }
 
-    public function save(array $data): void
+    public function save(array $data): bool
     {
         if (count($data['events'] ?? []) > $this->ringBufferSize) {
             $data['events'] = array_slice($data['events'], -$this->ringBufferSize);
@@ -36,6 +37,11 @@ class AprsFeedStore
         $encoded = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         if ($encoded === false) {
             throw new RuntimeException('Unable to encode APRS store');
+        }
+
+        $hash = hash('sha256', $encoded);
+        if ($hash === $this->lastSavedHash) {
+            return false;
         }
 
         $this->withRawLock(function () use ($encoded): void {
@@ -50,6 +56,9 @@ class AprsFeedStore
                 throw new RuntimeException('Unable to replace APRS store');
             }
         }, LOCK_EX, 10000);
+
+        $this->lastSavedHash = $hash;
+        return true;
     }
 
     private function withLock(callable $callback, int $lockType, int $timeoutMilliseconds): mixed

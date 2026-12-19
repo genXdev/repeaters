@@ -61,6 +61,7 @@ export interface MapCircleOptions extends MapShapeStyleOptions {
   lat: number;
   lon: number;
   radiusMeters: number;
+  clickable?: boolean;
 }
 
 export type MapShapeEventName = "mouseover" | "mouseout" | "click";

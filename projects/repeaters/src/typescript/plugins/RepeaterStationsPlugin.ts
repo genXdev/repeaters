@@ -519,28 +519,24 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     this.trackLayer?.redraw();
   }
 
-  private iconForPosition(position: AprsPosition): string {
-    return this.iconUrls[getAprsIconInfo(position).name] ?? this.iconUrls["aprsUnknown"] ?? emptyPixel;
-  }
-
-  private iconForCall(call: string): string {
+  private iconNameForCall(call: string): string | null {
     const target: string = baseCall(call).toLowerCase();
 
     for (const tracked of this.tracked.values()) {
       if (baseCall(tracked.station.call).toLowerCase() !== target) continue;
       const lastPosition: AprsPosition | undefined = tracked.station.pos[tracked.station.pos.length - 1];
       if (lastPosition && isMobileStation(lastPosition)) {
-        return this.iconForPosition(lastPosition);
+        return getAprsIconInfo(lastPosition).name;
       }
     }
 
     for (const tracked of this.tracked.values()) {
       if (baseCall(tracked.station.call).toLowerCase() !== target) continue;
       const lastPosition: AprsPosition | undefined = tracked.station.pos[tracked.station.pos.length - 1];
-      if (lastPosition) return this.iconForPosition(lastPosition);
+      if (lastPosition) return getAprsIconInfo(lastPosition).name;
     }
 
-    return this.iconUrls["aprsUnknown"] ?? emptyPixel;
+    return null;
   }
 
   private refreshList(): void {
@@ -574,11 +570,15 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     for (const stationCall of this.qrvCalls.values()) {
       const stationNoSsid: string = baseCall(stationCall);
       if (added.includes(stationNoSsid)) continue;
+
+      const iconName: string | null = this.iconNameForCall(stationCall);
+      if (iconName === null || iconName === "aprsUnknown" || !this.iconUrls[iconName]) continue;
+
       added.push(stationNoSsid);
       entries.push({
         call: stationNoSsid,
         kind: "qrv",
-        icon: this.iconForCall(stationCall),
+        icon: this.iconUrls[iconName],
         active: false
       });
     }

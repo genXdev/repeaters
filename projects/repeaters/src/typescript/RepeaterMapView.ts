@@ -393,7 +393,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     if (barsDefinition && circlesDefinition &&
         this.isPluginEnabled(entry, barsDefinition) &&
         this.isPluginEnabled(entry, circlesDefinition)) {
-      setRepeaterPluginEnabled(barsDefinition, false);
+      setRepeaterPluginEnabled(circlesDefinition, false);
     }
 
     for (const definition of RepeaterMapPlugins) {

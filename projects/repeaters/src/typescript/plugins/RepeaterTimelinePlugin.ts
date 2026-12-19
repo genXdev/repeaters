@@ -21,7 +21,7 @@ import type { RepeaterScrollView } from "../IScrollView.js";
 import { isRepeaterMobilePlatform } from "../RepeaterPlatform.js";
 import { loadRepeaterImageManifest, RepeaterImageResolver } from "../shared/RepeaterImageManifest.js";
 import { translateRepeater } from "../RepeaterTranslations.js";
-import { getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.js";
+import { getRepeaterTheme, getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.js";
 import { setRepeaterAudioStreamSuppressedByParrot } from "../RepeaterAudioStream.js";
 
 const DefaultWindowHours: number = 8;
@@ -1341,6 +1341,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     };
     const bandTop: number = (3 / WaveformViewBoxHeight) * height;
     const bandHeight: number = ((WaveformViewBoxHeight - 6) / WaveformViewBoxHeight) * height;
+    const isDefaultTheme: boolean = getRepeaterTheme() !== "pc7x-blue";
     const ink: string = getRepeaterThemeColor("--repeater-color-timeline-waveform-ink", "#f5f5f5");
     const receiverLight: string = getRepeaterThemeColor("--repeater-color-timeline-waveform-receiver-light", "#60cf8c");
     const receiverDark: string = getRepeaterThemeColor("--repeater-color-timeline-waveform-receiver-dark", "#24a88a");
@@ -1403,11 +1404,15 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
           ? Math.min(duration, (end - start) / 1000)
           : duration;
         if (Number.isFinite(start) && Number.isFinite(durationSeconds)) {
-          const color: string = nextColor("receiver");
+          const color: string = isDefaultTheme
+            ? (recording.ready ? "#1867c0" : "#888")
+            : nextColor("receiver");
           recordingColors.set(recording, color);
           const x: number = ((start - this.windowStart) / 1000) * scale.pixelsPerSecond;
-          context.fillStyle = recording.ready ? color : pendingColor;
-          context.globalAlpha = recording.ready ? 0.15 : 0.2;
+          context.fillStyle = isDefaultTheme ? color : (recording.ready ? color : pendingColor);
+          context.globalAlpha = isDefaultTheme
+            ? (recording.ready ? 0.08 : 0.2)
+            : (recording.ready ? 0.15 : 0.2);
           context.fillRect(x, bandTop, durationSeconds * scale.pixelsPerSecond, bandHeight);
         }
       } else {
@@ -1417,7 +1422,9 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
           if (!Number.isFinite(segmentStart) || !Number.isFinite(segmentEnd)) continue;
 
           const source: WaveformSource = segment.source === "echolink" ? "echolink" : "receiver";
-          const color: string = nextColor(source);
+          const color: string = isDefaultTheme
+            ? (source === "echolink" ? "#ab47bc" : "#1867c0")
+            : nextColor(source);
           segmentColors.set(segment, color);
           const x: number = ((segmentStart - this.windowStart) / 1000) * scale.pixelsPerSecond;
           const segmentWidth: number = ((segmentEnd - segmentStart) / 1000) * scale.pixelsPerSecond;
@@ -1428,7 +1435,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       }
     }
 
-    this.drawWaveformPeaks(context, scale, segmentColors, recordingColors, receiverLight);
+    this.drawWaveformPeaks(context, scale, segmentColors, recordingColors, receiverLight, isDefaultTheme);
     context.restore();
   }
 
@@ -1437,7 +1444,8 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     scale: WaveformScale,
     segmentColors: Map<RecordingSegment, string>,
     recordingColors: Map<Recording, string>,
-    fallbackColor: string
+    fallbackColor: string,
+    isDefaultTheme: boolean
   ): void {
     const batches: Map<string, WaveformPeakLine[]> = new Map<string, WaveformPeakLine[]>();
 
@@ -1452,9 +1460,11 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
         const audioOffset: number = i + Math.min(1, Math.max(0, duration - i)) / 2;
         const segment = segments.find((candidate): boolean =>
           audioOffset >= candidate.offset && audioOffset < candidate.offset + candidate.duration);
-        const color: string = segment
-          ? segmentColors.get(segment) ?? fallbackColor
-          : recordingColors.get(recording) ?? fallbackColor;
+        const color: string = isDefaultTheme
+          ? (segment?.source === "echolink" ? "#ab47bc" : "#42a5f5")
+          : (segment
+            ? segmentColors.get(segment) ?? fallbackColor
+            : recordingColors.get(recording) ?? fallbackColor);
 
         const wallMs: number = waveformAudioToWall(recording, audioOffset);
         if (!Number.isFinite(wallMs)) continue;
@@ -1463,7 +1473,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
         if (x < -1 || x > scale.canvasWidth + 1) continue;
         const halfHeight: number = Math.max(0.6, Math.min(1, peaks[i]) * WaveformPeakHalfHeight) * scale.halfHeightScale;
         const lines: WaveformPeakLine[] | undefined = batches.get(color);
-        const line: WaveformPeakLine = { x: Math.round(x) + 0.5, halfHeight: halfHeight };
+        const line: WaveformPeakLine = { x: isDefaultTheme ? x : Math.round(x) + 0.5, halfHeight: halfHeight };
         if (lines) {
           lines.push(line);
         } else {
@@ -1474,7 +1484,12 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
 
     context.globalAlpha = 1;
     context.lineWidth = 1;
-    for (const [color, lines] of batches) {
+    const colors: Iterable<string> = isDefaultTheme
+      ? ["#ab47bc", "#42a5f5"].filter((color: string): boolean => batches.has(color))
+      : batches.keys();
+    for (const color of colors) {
+      const lines: WaveformPeakLine[] | undefined = batches.get(color);
+      if (!lines) continue;
       context.strokeStyle = color;
       context.beginPath();
       for (const line of lines) {

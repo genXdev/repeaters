@@ -15,7 +15,7 @@ import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
 import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
-import { RepeaterThemeEventName } from "../RepeaterTheme.js";
+import { getRepeaterTheme, RepeaterThemeEventName } from "../RepeaterTheme.js";
 import {
   applyBarOffset,
   computeSphericalDistanceMeters,
@@ -26,15 +26,23 @@ import {
 import {
   clampSignalLevel,
   createRxLabelElements,
-  getRxStatusColors,
   normalizeRxSqlStatus,
   RepeaterReceiverClickEventName,
   RepeaterReceiverHoverEventName
 } from "./RepeaterRxPresenterHelpers.js";
 import type { RepeaterReceiverEventDetail } from "./RepeaterRxPresenterHelpers.js";
+import { computeDistanceEstimate } from "./RepeaterMultilaterationMath.js";
 
 const DrawThrottleMilliseconds: number = 500;
 const IdleCollapseMilliseconds: number = 2000;
+const DistanceCircleZIndex: number = 500;
+const BarWidthDegrees: number = 0.0675;
+const BarHeightDegrees: number = 0.2;
+const LabelWidthPixels: number = 100;
+const LabelHeightPixels: number = 11;
+const LabelGapPixels: number = 2;
+const LabelFontSizePixels: number = 10;
+const LabelLineHeight: number = 1.1;
 
 interface BarEntry {
   receiverId: string;
@@ -42,8 +50,9 @@ interface BarEntry {
   rawLocation: LatLon;
   location: LatLon;
   offset: BarOffset | null;
-  innerBar: IMapRectangle;
-  outerBar: IMapRectangle;
+  fillBar: IMapRectangle;
+  outlineBar: IMapRectangle;
+  distanceCircle: IMapCircle;
   offsetCircle: IMapCircle | null;
   offsetLine: IMapPolyline | null;
   labelContainer: HTMLElement;
@@ -57,12 +66,18 @@ interface RxBarStatus {
 }
 
 interface BarProperties {
-  widthOuter: number;
-  widthInner: number;
   radius: number;
-  showrectangle: boolean;
-  blockSize15: number;
-  blockSize25: number;
+}
+
+function getPi2nosBarColor(status: string, isPc7xBlueTheme: boolean): string {
+  switch (status.toLowerCase()) {
+    case "open":
+      return isPc7xBlueTheme ? "#2E7D32" : "#1867c0";
+    case "active":
+      return "#B00020";
+    default:
+      return "#9E9E9E";
+  }
 }
 
 function boundsAround(point: LatLon, delta: number): MapBounds {
@@ -113,22 +128,36 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
       const location: LatLon = moveIt && offset ? applyBarOffset(rawLocation, offset) : rawLocation;
       const initialBounds: MapBounds = boundsAround(location, 0.001);
 
-      const innerBar: IMapRectangle = context.map.createRectangle({
-        bounds: initialBounds,
+      const distanceCircle: IMapCircle = context.map.createCircle({
+        lat: location.lat,
+        lon: location.lon,
+        radiusMeters: 0,
         strokeColor: "#FFFFFF",
         strokeOpacity: 0,
-        strokeWeight: 2,
-        fillColor: "#808080",
+        strokeWeight: 1,
+        fillColor: "#FFFFFF",
+        fillOpacity: 0,
+        zIndex: DistanceCircleZIndex,
+        visible: false,
+        clickable: false
+      });
+
+      const fillBar: IMapRectangle = context.map.createRectangle({
+        bounds: initialBounds,
+        strokeColor: "#9E9E9E",
+        strokeOpacity: 0,
+        strokeWeight: 1,
+        fillColor: "#9E9E9E",
         fillOpacity: 0,
         zIndex: 100,
         visible: false
       });
-      const outerBar: IMapRectangle = context.map.createRectangle({
+      const outlineBar: IMapRectangle = context.map.createRectangle({
         bounds: initialBounds,
-        strokeColor: "#FFFFFF",
-        strokeOpacity: 0,
-        strokeWeight: 2,
-        fillColor: "#808080",
+        strokeColor: "#9E9E9E",
+        strokeOpacity: 1,
+        strokeWeight: 1,
+        fillColor: "#9E9E9E",
         fillOpacity: 0,
         zIndex: 101,
         visible: false
@@ -159,13 +188,17 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
         offsetLine.setVisible(false);
       }
 
-      const labelElements = createRxLabelElements(true);
+      const labelElements = createRxLabelElements(false);
+      labelElements.container.style.fontSize = LabelFontSizePixels + "px";
+      labelElements.container.style.lineHeight = String(LabelLineHeight);
+      labelElements.container.style.pointerEvents = "none";
+      labelElements.span.style.display = "inline-block";
+      labelElements.span.style.whiteSpace = "nowrap";
+      labelElements.span.style.pointerEvents = "auto";
+      labelElements.span.style.cursor = "pointer";
       const labelOverlay: IMapBoundsOverlay = context.map.createBoundsOverlay(
         labelElements.container,
-        boundsAround(location, 0.001),
-        (heightPixels: number): void => {
-          labelElements.container.style.fontSize = (Math.max(0, heightPixels) * 0.8) + "px";
-        }
+        boundsAround(location, 0.001)
       );
       labelOverlay.setVisible(false);
 
@@ -175,8 +208,9 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
         rawLocation: rawLocation,
         location: location,
         offset: offset,
-        innerBar: innerBar,
-        outerBar: outerBar,
+        fillBar: fillBar,
+        outlineBar: outlineBar,
+        distanceCircle: distanceCircle,
         offsetCircle: offsetCircle,
         offsetLine: offsetLine,
         labelContainer: labelElements.container,
@@ -222,8 +256,9 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
     }
 
     for (const entry of this.entries.values()) {
-      entry.innerBar.remove();
-      entry.outerBar.remove();
+      entry.fillBar.remove();
+      entry.outlineBar.remove();
+      entry.distanceCircle.remove();
       entry.offsetCircle?.remove();
       entry.offsetLine?.remove();
       entry.labelOverlay.remove();
@@ -277,19 +312,18 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
     const out = (): void => this.clearHoveredReceiver(entry.receiverId);
     const click = (): void => this.dispatchReceiverClick(entry.receiverId);
 
-    entry.innerBar.addListener("mouseover", over);
-    entry.innerBar.addListener("mouseout", out);
-    entry.innerBar.addListener("click", click);
-    entry.outerBar.addListener("mouseover", over);
-    entry.outerBar.addListener("mouseout", out);
-    entry.outerBar.addListener("click", click);
+    entry.fillBar.addListener("mouseover", over);
+    entry.fillBar.addListener("mouseout", out);
+    entry.fillBar.addListener("click", click);
+    entry.outlineBar.addListener("mouseover", over);
+    entry.outlineBar.addListener("mouseout", out);
+    entry.outlineBar.addListener("click", click);
     entry.offsetCircle?.addListener("mouseover", over);
     entry.offsetCircle?.addListener("mouseout", out);
     entry.offsetCircle?.addListener("click", click);
-    entry.labelContainer.style.cursor = "pointer";
-    entry.labelContainer.addEventListener("mouseenter", over);
-    entry.labelContainer.addEventListener("mouseleave", out);
-    entry.labelContainer.addEventListener("click", click);
+    entry.labelSpan.addEventListener("mouseenter", over);
+    entry.labelSpan.addEventListener("mouseleave", out);
+    entry.labelSpan.addEventListener("click", click);
   }
 
   private setHoveredReceiver(receiverId: string): void {
@@ -364,8 +398,9 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
   }
 
   private hideEntry(entry: BarEntry): void {
-    entry.innerBar.setVisible(false);
-    entry.outerBar.setVisible(false);
+    entry.fillBar.setVisible(false);
+    entry.outlineBar.setVisible(false);
+    entry.distanceCircle.setVisible(false);
     entry.offsetCircle?.setVisible(false);
     entry.offsetLine?.setVisible(false);
     entry.labelOverlay.setVisible(false);
@@ -375,39 +410,25 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
     for (const entry of this.entries.values()) this.hideEntry(entry);
   }
 
-  private getBarProperties(
-    entry: BarEntry,
-    status: RxBarStatus,
-    haveActiveReceiver: boolean,
-    disallowLevelWithoutActive: boolean,
-    profileCallsign: string,
-    zoom: number
-  ): BarProperties {
-    const isInetLink: boolean = entry.receiver.type === "virtual";
-    const virtuallevel: number = clampSignalLevel(status.lvl);
-    let virtualrange: number = isInetLink ? 25 : 150;
-    if (profileCallsign === "PI2NON") virtualrange = 27;
-
+  private getBarProperties(zoom: number): BarProperties {
     const clampedZoom: number = Math.max(8, Math.min(16, zoom));
-    const maxInnerWidth2: number = Math.max(30, 500 - (62.5 * (clampedZoom - 8))) / 500;
-    const radius: number = Math.max(30, 2000 - (250 * (clampedZoom - 8)));
-    const widthOuterRaw: number = 350 * (isInetLink ? virtualrange : virtualrange * (virtuallevel / 100));
-    let widthInner: number = maxInnerWidth2;
-    let widthOuter: number = widthOuterRaw;
-
-    if (isInetLink && status.sql !== "active") {
-      widthInner = 0;
-      widthOuter = 0;
-    }
-
     return {
-      widthOuter: haveActiveReceiver || !disallowLevelWithoutActive ? widthOuter : 0,
-      widthInner: widthInner,
-      radius: radius,
-      showrectangle: widthInner > 0,
-      blockSize15: 0.015 * widthInner,
-      blockSize25: 0.025 * widthInner
+      radius: Math.max(30, 2000 - (250 * (clampedZoom - 8)))
     };
+  }
+
+  private getPixelsPerDegree(location: LatLon): { lon: number; lat: number } | null {
+    const map = this.pluginContext.map;
+    const centerPixels = map.project(location.lat, location.lon);
+    const eastPixels = map.project(location.lat, location.lon + 0.01);
+    const northPixels = map.project(location.lat + 0.01, location.lon);
+    if (!centerPixels || !eastPixels || !northPixels) return null;
+
+    const lon: number = Math.abs(eastPixels.x - centerPixels.x) / 0.01;
+    const lat: number = Math.abs(northPixels.y - centerPixels.y) / 0.01;
+    if (!(lon > 0) || !(lat > 0)) return null;
+
+    return { lon: lon, lat: lat };
   }
 
   private getMapPoint(entry: BarEntry, lat: number, lon: number): LatLon {
@@ -434,8 +455,6 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
     }
 
     const profile = context.profile.raw;
-    const isTerrain: boolean = context.map.getMapTypeId() === "terrain";
-    const profileCallsign: string = String(profile.callsign ?? "").toUpperCase();
     const statusMap: Map<string, RxBarStatus> = new Map<string, RxBarStatus>();
     let haveActiveReceiver: boolean = false;
     for (const receiverId of this.receiverOrder) {
@@ -469,6 +488,37 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
       }
     }
 
+    for (const receiverId of this.receiverOrder) {
+      const entry: BarEntry | undefined = this.entries.get(receiverId);
+      const status: RxBarStatus | undefined = statusMap.get(receiverId);
+      if (!entry || !status) continue;
+
+      if (status.sql !== "open" && status.sql !== "active") {
+        entry.distanceCircle.setVisible(false);
+        continue;
+      }
+
+      const antenna = profile.antenna?.[entry.receiver.antenna] ?? context.info.antenna?.[entry.receiver.antenna];
+      const radiusMeters: number | undefined = computeDistanceEstimate(antenna?.agl, status.lvl);
+      if (radiusMeters === undefined || radiusMeters <= 0) {
+        entry.distanceCircle.setVisible(false);
+        continue;
+      }
+
+      const center: LatLon = this.getMapPoint(entry, entry.location.lat, entry.location.lon);
+      entry.distanceCircle.setCenter(center.lat, center.lon);
+      entry.distanceCircle.setRadius(radiusMeters);
+      entry.distanceCircle.setOptions({
+        strokeColor: "#FFFFFF",
+        strokeOpacity: 1,
+        strokeWeight: 1,
+        fillColor: "#FFFFFF",
+        fillOpacity: 0,
+        zIndex: DistanceCircleZIndex
+      });
+      entry.distanceCircle.setVisible(true);
+    }
+
     const representativeIds: Set<string> = new Set<string>();
     for (const item of representativeByLocation.values()) representativeIds.add(item.receiverId);
 
@@ -494,80 +544,26 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
       const status: RxBarStatus = item.status;
       drawn.add(entry.receiverId);
 
-      const isRadio: boolean = entry.receiver.type === "radio";
-      const colors = getRxStatusColors(
-        status.sql,
-        haveActiveReceiver,
-        this.disallowLvlNoActive,
-        isTerrain,
-        isRadio,
-        "bars");
-      const props: BarProperties = this.getBarProperties(
-        entry,
-        status,
-        haveActiveReceiver,
-        this.disallowLvlNoActive,
-        profileCallsign,
-        zoom);
-
-      const latOffset: number = entry.offset ? -props.blockSize15 * 2 : 0;
+      const props: BarProperties = this.getBarProperties(zoom);
       const location: LatLon = entry.location;
+      const visualLocation: LatLon = this.getMapPoint(entry, location.lat, location.lon);
+      const barColor: string = getPi2nosBarColor(status.sql, getRepeaterTheme() === "pc7x-blue");
+      const displayLevel: number = haveActiveReceiver || !this.disallowLvlNoActive
+        ? clampSignalLevel(status.lvl)
+        : 0;
 
-      const innerSouthWest: LatLon = this.getMapPoint(
-        entry,
-        location.lat - (latOffset + props.blockSize15),
-        location.lon - props.blockSize25);
-      const innerNorthEast: LatLon = this.getMapPoint(
-        entry,
-        location.lat - latOffset + props.blockSize15,
-        location.lon + props.blockSize25);
-      const showInner: boolean = props.showrectangle && props.widthOuter <= 0;
-      entry.innerBar.setOptions({
-        strokeColor: colors.inner.color,
-        strokeOpacity: showInner ? colors.inner.colorOpacity : 0,
-        strokeWeight: 2,
-        fillColor: colors.inner.backgroundColor,
-        fillOpacity: showInner ? colors.inner.backgroundColorOpacity : 0,
-        zIndex: 100 + (index * 2),
-        visible: true
-      });
-      entry.innerBar.setBounds({ southWest: innerSouthWest, northEast: innerNorthEast });
+      const labelLonCenter: number = visualLocation.lon + (BarWidthDegrees / 2);
+      const pixelsPerDegree = this.getPixelsPerDegree(visualLocation);
+      let labelNorthLat: number = visualLocation.lat - 0.01;
+      let labelHeightDegrees: number = 0.02;
+      let labelHalfWidthDegrees: number = 0.05;
+      if (pixelsPerDegree) {
+        labelNorthLat = visualLocation.lat - (LabelGapPixels / pixelsPerDegree.lat);
+        labelHeightDegrees = LabelHeightPixels / pixelsPerDegree.lat;
+        labelHalfWidthDegrees = (LabelWidthPixels / 2) / pixelsPerDegree.lon;
+      }
 
-      const outerSouthWest: LatLon = this.getMapPoint(
-        entry,
-        location.lat - (latOffset + props.blockSize15),
-        location.lon - props.blockSize25);
-      const outerNorthEast: LatLon = this.getMapPoint(
-        entry,
-        location.lat - latOffset + props.blockSize15 + (props.widthOuter / 80000),
-        location.lon + props.blockSize25);
-      const showOuter: boolean = props.showrectangle && props.widthOuter > 0;
-      entry.outerBar.setOptions({
-        strokeColor: colors.outer.color,
-        strokeOpacity: showOuter ? colors.outer.colorOpacity : 0,
-        strokeWeight: 2,
-        fillColor: colors.outer.backgroundColor,
-        fillOpacity: showOuter ? colors.outer.backgroundColorOpacity : 0,
-        zIndex: 100 + (index * 2) + 1,
-        visible: true
-      });
-      entry.outerBar.setBounds({ southWest: outerSouthWest, northEast: outerNorthEast });
-
-      this.drawOffset(entry, props, colors, index);
-
-      const labelLat: number = 0.06 * props.widthInner;
-      const labelLon: number = 0.12 * props.widthInner;
-      const labelLatOffset: number = entry.offset ? -props.blockSize15 : props.blockSize15;
-      const labelSouthWest: LatLon = this.getMapPoint(
-        entry,
-        location.lat - (labelLatOffset + labelLat),
-        location.lon - labelLon);
-      const labelNorthEast: LatLon = this.getMapPoint(
-        entry,
-        location.lat - labelLatOffset,
-        location.lon + labelLon);
-      let virtualLevel: string = String(
-        haveActiveReceiver || !this.disallowLvlNoActive ? clampSignalLevel(status.lvl) : 0);
+      let virtualLevel: string = String(displayLevel);
       switch (status.sql) {
         case "open":
         case "active":
@@ -579,10 +575,46 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
           break;
       }
       entry.labelSpan.textContent = virtualLevel;
-      entry.labelSpan.style.backgroundColor = colors.inner.color;
-      entry.labelSpan.style.color = colors.labelColor;
-      entry.labelOverlay.setBounds({ southWest: labelSouthWest, northEast: labelNorthEast });
-      entry.labelOverlay.setVisible(props.widthInner > 0);
+      entry.labelSpan.style.backgroundColor = "#FFFFFF";
+      entry.labelSpan.style.color = "#000000";
+      entry.labelOverlay.setBounds({
+        southWest: { lat: labelNorthLat - labelHeightDegrees, lon: labelLonCenter - labelHalfWidthDegrees },
+        northEast: { lat: labelNorthLat, lon: labelLonCenter + labelHalfWidthDegrees }
+      });
+      entry.labelOverlay.setVisible(true);
+
+      const barEastLon: number = visualLocation.lon + BarWidthDegrees;
+      const fillNorthLat: number = visualLocation.lat + (BarHeightDegrees * (displayLevel / 100));
+      const fillVisible: boolean = displayLevel > 0;
+      entry.fillBar.setOptions({
+        strokeColor: barColor,
+        strokeOpacity: 0,
+        strokeWeight: 1,
+        fillColor: barColor,
+        fillOpacity: fillVisible ? 1 : 0,
+        zIndex: 100 + (index * 2),
+        visible: true
+      });
+      entry.fillBar.setBounds({
+        southWest: { lat: visualLocation.lat, lon: visualLocation.lon },
+        northEast: { lat: fillNorthLat, lon: barEastLon }
+      });
+
+      entry.outlineBar.setOptions({
+        strokeColor: barColor,
+        strokeOpacity: 1,
+        strokeWeight: 1,
+        fillColor: barColor,
+        fillOpacity: 0,
+        zIndex: 100 + (index * 2) + 1,
+        visible: true
+      });
+      entry.outlineBar.setBounds({
+        southWest: { lat: visualLocation.lat, lon: visualLocation.lon },
+        northEast: { lat: visualLocation.lat + BarHeightDegrees, lon: barEastLon }
+      });
+
+      this.drawOffset(entry, props, barColor, index);
     }
 
     for (const [receiverId, entry] of this.entries) {
@@ -593,7 +625,7 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
   private drawOffset(
     entry: BarEntry,
     props: BarProperties,
-    colors: ReturnType<typeof getRxStatusColors>,
+    barColor: string,
     index: number
   ): void {
     if (!entry.offsetCircle || !entry.offsetLine || !entry.offset || entry.offset.moveIt || entry.offset.distanceMeters <= 0) {
@@ -615,8 +647,8 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
     entry.offsetCircle.setCenter(center.lat, center.lon);
     entry.offsetCircle.setRadius(props.radius);
     entry.offsetCircle.setOptions({
-      strokeColor: colors.outer.color,
-      strokeOpacity: colors.outer.colorOpacity,
+      strokeColor: barColor,
+      strokeOpacity: 1,
       strokeWeight: 2,
       fillOpacity: 0,
       zIndex: 10 + (index * 2),
@@ -625,8 +657,8 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
     entry.offsetCircle.setVisible(true);
 
     entry.offsetLine.setPath([fromLocation, toLocation]);
-    entry.offsetLine.setStrokeColor(colors.outer.color);
-    entry.offsetLine.setStrokeOpacity(colors.outer.colorOpacity);
+    entry.offsetLine.setStrokeColor(barColor);
+    entry.offsetLine.setStrokeOpacity(1);
     entry.offsetLine.setVisible(true);
   }
 }
