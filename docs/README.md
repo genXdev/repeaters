@@ -54,6 +54,156 @@ Related documents:
   default profile name is kept in `.private/deployment/deploy.settings.psd1`.
   See [deployment-system.md](./deployment-system.md).
 
+## Collaborator workflow
+
+`main` is protected: direct pushes, force pushes, and branch deletion are
+blocked. All changes enter `main` through a pull request that must pass the
+**Build** workflow (`make.cmd` on `windows-2025`). No reviewer approval is
+required; merge with **Squash and merge** once the check passes, or enable
+auto-merge before it finishes.
+
+Collaborators with write access push branches directly to this repository.
+Contributors without write access fork the repository and open a pull request
+from the fork.
+
+### First time
+
+1. **Clone the repository and open the folder.**
+   ```powershell
+   git clone https://github.com/genXdev/repeaters.git
+   cd repeaters
+   ```
+   VS Code: Command Palette (`Ctrl+Shift+P`) → **Git: Clone**, then
+   **File → Open Folder**.
+
+2. **Set your Git identity** to a name and a verified GitHub email so commits
+   are attributed to your account.
+   ```powershell
+   git config user.name "<your name>"
+   git config user.email "<email linked to your GitHub account>"
+   ```
+
+3. **Initialize the build toolchain once.**
+   ```powershell
+   .\make.cmd
+   ```
+   This creates generated build files and can show UAC prompts.
+
+4. **Update `main`.**
+   ```powershell
+   git switch main
+   git pull --ff-only
+   ```
+   VS Code: click the branch in the status bar → `main`; run the commands in
+   the terminal.
+
+5. **Create a branch** named `type/short-topic` (for example
+   `fix/map-overlay`); add your initials if the name could collide.
+   ```powershell
+   git switch -c fix/my-topic
+   ```
+   VS Code: click the branch in the status bar → **Create new branch...**,
+   base it on `main`.
+
+6. **Make your changes.**
+
+7. **Build and commit.**
+   ```powershell
+   .\make.cmd
+   git add <files>
+   git commit -m "Describe the change"
+   ```
+   VS Code: **Source Control** (`Ctrl+Shift+G`), stage with `+`, write the
+   message, click **Commit**.
+
+8. **Publish the branch and open a pull request to `main`.**
+   ```powershell
+   git push -u origin fix/my-topic
+   ```
+   VS Code: **Publish Branch**; use the GitHub Pull Requests extension or open
+   GitHub in the browser. On the PR, click **Enable auto-merge (squash)**. If
+   **Build** fails, fix the error on the same branch, commit, and push again.
+
+9. **After the merge, clean up.**
+   ```powershell
+   git switch main
+   git pull --ff-only
+   git branch -D fix/my-topic
+   git fetch --prune
+   ```
+
+### After the first time
+
+1. **Switch to `main` and pull.**
+   ```powershell
+   git switch main
+   git pull --ff-only
+   ```
+   VS Code: select `main` in the status bar; run the pull in the terminal.
+
+2. **Create a new branch** from updated `main`.
+   ```powershell
+   git switch -c feature/next-topic
+   ```
+   VS Code: status-bar branch menu → **Create new branch...**.
+
+3. **Make your changes.**
+
+4. **Build.**
+   ```powershell
+   .\make.cmd
+   ```
+
+5. **Commit.**
+   ```powershell
+   git add <files>
+   git commit -m "Describe the change"
+   ```
+   VS Code: **Source Control**, stage and **Commit**.
+
+6. **Push the branch.**
+   ```powershell
+   git push -u origin feature/next-topic
+   ```
+   VS Code: **Publish Branch** the first time; **Sync Changes** for later
+   pushes on the same branch.
+
+7. **Open a pull request and merge.**
+   [On GitHub](https://github.com/genXdev/repeaters/), create the PR to `main`
+   and select **Enable auto-merge (squash)**. Fix failures on the same branch
+   and push again.
+
+8. **If `main` moved or the PR has conflicts, rebase your branch.**
+   ```powershell
+   git fetch origin
+   git rebase origin/main
+   git add <resolved-files>
+   git rebase --continue
+   git push --force-with-lease
+   ```
+   VS Code: open each conflicted file from **Source Control**, edit or use
+   **Accept Current/Incoming/Both**, stage it, then run `git rebase --continue`
+   in the integrated terminal (Control + backtick). Only force-push your own
+   feature branch, never `main`.
+
+9. **After the merge, clean up.**
+   ```powershell
+   git switch main
+   git pull --ff-only
+   git branch -D feature/next-topic
+   git fetch --prune
+   ```
+
+### Rules and local files
+
+- Never push directly to `main`, force-push `main`, or delete `main`.
+- Delete merged branches; do not reuse them. Squash merge creates a new commit
+  on `main`.
+- Pushing a branch is allowed while **Build** is failing; only merging to
+  `main` is blocked.
+- Never force-add ignored local files (deployment profiles, secrets,
+  generated working files); see `.gitignore`.
+
 ## Build and static deployment
 
 Build the project with the GenXdev.PWA PowerShell module and deploy the
