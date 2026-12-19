@@ -170,8 +170,9 @@ from the fork.
 
 7. **Open a pull request and merge.**
    [On GitHub](https://github.com/genXdev/repeaters/), create the PR to `main`
-   and select **Enable auto-merge (squash)**. Fix failures on the same branch
-   and push again.
+   (the `git push` output also prints a create-pull-request link) and select
+   **Enable auto-merge (squash)**. Fix failures on the same branch and push
+   again.
 
 8. **If `main` moved or the PR has conflicts, rebase your branch.**
    ```powershell
