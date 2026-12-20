@@ -18,6 +18,15 @@ Documentation map:
 - `docs/AprsServer.md` — APRS server requirements, configuration, deployment,
   and installation.
 - `docs/GenXdev.PWA.md` — `GenXdev.PWA` build configuration reference.
+- `docs/git-reference-first-time-contributers.md` — first-time Git setup and
+  first pull request for collaborators with write access.
+- `docs/git-reference-workflow-contributers.md` — recurring branch, pull
+  request, conflict, and recovery workflow for collaborators with write access.
+- `docs/git-reference-first-time-no-writeaccess-users.md` — first-time fork
+  setup and first pull request for contributors without write access.
+- `docs/git-reference-workflow-no-writeaccess-users.md` — recurring fork
+  branch, pull request, conflict, and recovery workflow for contributors without
+  write access.
 - `docs/deployment-system.md` — deployment profile design, profile UI,
   repeater API topology, and transports.
 
