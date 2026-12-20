@@ -55,8 +55,6 @@ begin {
 
         Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
         Install-Module -Name $RequiredModuleName -RequiredVersion $RequiredModuleVersion -Scope CurrentUser -Force -AcceptLicense -AllowClobber
-
-        Get-Content "$([IO.Path]::GetDirectoryName((Get-Module GenXdev).Path))\cmdlets-meta.json" | ConvertFrom-Json | ForEach-Object { @{ CmdletName = "GenXdev\$($_.CmdletName)"; Synopsis = "$($_.Synopsis)"; Description = "$($_.Description)" } } | ConvertTo-Json | Out-File "$PSScriptRoot\..\docs\reference-genXdev.cmdlets.json"
     }
 
     Set-BuildExecutionPolicy
@@ -73,6 +71,17 @@ begin {
 
     Write-Host "[build.ps1] Loading module $RequiredModuleName $($module.Version)..."
     Import-Module -Name $RequiredModuleName -MinimumVersion $RequiredModuleVersion -Force -Global
+
+    $referencePath = Join-Path $PSScriptRoot '..\docs\reference-genXdev.cmdlets.json'
+    if (-not (Test-Path -LiteralPath $referencePath -PathType Leaf)) {
+        $genXdevModule = Get-Module -Name 'GenXdev'
+        $cmdletsMetaPath = Join-Path $genXdevModule.ModuleBase 'cmdlets-meta.json'
+        Get-Content -LiteralPath $cmdletsMetaPath -Raw |
+            ConvertFrom-Json |
+            ForEach-Object { @{ CmdletName = "GenXdev\$($_.CmdletName)"; Synopsis = "$($_.Synopsis)"; Description = "$($_.Description)" } } |
+            ConvertTo-Json |
+            Set-Content -LiteralPath $referencePath -Encoding utf8
+    }
 
     # Match the npm global prefix expected by the Ensure* functions.
     $env:npm_config_prefix = Join-Path $env:APPDATA 'npm'
