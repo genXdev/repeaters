@@ -1,5 +1,5 @@
 # Deployment profiles: selection, validation, password handling, transports,
-# runtime repeater configuration, proxy derivation, and the Spectre profile UI.
+# runtime repeater configuration, proxy derivation, and the profile UI.
 
 $script:SolutionRoot = Split-Path -Parent $PSScriptRoot
 $script:GoogleMapsApiKeyPlaceholder = 'Enter-Your-GoogleMaps-API-Key-Here'
@@ -2198,7 +2198,7 @@ function Invoke-DeploymentCustomTransport {
 }
 
 # ---------------------------------------------------------------------------
-# Spectre UI helpers
+# UI helpers
 # ---------------------------------------------------------------------------
 
 function ConvertTo-DeploymentMarkup {
@@ -3270,7 +3270,7 @@ function Test-DeploymentProductionSiteHost {
 
     if (-not (Test-DeploymentAbsoluteUrl $SiteUrl)) { return $false }
     $hostName = ([System.Uri]$SiteUrl).Host.ToLowerInvariant()
-    return $hostName -in @('pi2nos.hamnet.nl', 'pi3utr.hamnet.nl', 'pi2nos.hamradio.nl', 'pi3utr.hamradio.nl')
+    return $hostName -in @('pi2nos.hamnet.nl', 'pi3utr.hamnet.nl', 'pi2nos.hamnet.nl', 'pi3utr.hamnet.nl')
 }
 
 function Read-DeploymentRobotsSetting {

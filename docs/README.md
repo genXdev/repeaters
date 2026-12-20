@@ -16,7 +16,7 @@ Related documents:
   deployment, and installation.
 - [GenXdev.PWA.md](./GenXdev.PWA.md) — build configuration reference.
 - [deployment-system.md](./deployment-system.md) — deployment profiles,
-  Spectre profile UI, repeater API topology, and transports.
+  profile UI, repeater API topology, and transports.
 
 ## What you need
 
@@ -244,7 +244,7 @@ Important points for any deployment:
   `.PWA-configuration.json`; the tracked
   `.defaults-config/.PWA-configuration.json` remains the base when no profile
   is configured. See [deployment-system.md](./deployment-system.md).
-- Production sites (`pi2nos.hamradio.nl`, `pi3utr.hamradio.nl`) use
+- Production sites (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`) use
   `Robots.Index: true` and `Follow: true`; contributor staging and prototype
   sites use `false`/`false`. The wizard defaults to `noindex`/`nofollow` and
   selects `index`/`follow` for production hosts. All deployments serve the same

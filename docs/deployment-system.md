@@ -31,14 +31,14 @@ uses the profile's transport to publish the output.
 flowchart LR
     A[build -DeployProfile production -Deploy] --> B{Profile exists?}
     B -- yes --> C[Read profile Optimized bool]
-    B -- "no: can't find deployment NAME" --> D[Spectre wizard creates profile]
+    B -- "no: can't find deployment NAME" --> D[wizard creates profile]
     D --> C
     C --> E[Build wrapper generates working .PWA-configuration.json and repeaters.json with profile overrides]
     E --> F[Compile, copy, content-hash client assets]
     F --> H[7_PreDeployment: image manifest]
     H --> I[8_Deployment: profile transport]
     I --> J[(Target site)]
-    A2[build -Deploy without profile name] --> S[Spectre menu: profiles + New profile]
+    A2[build -Deploy without profile name] --> S[menu: profiles + New profile]
     S --> C
 ```
 
@@ -47,8 +47,8 @@ flowchart LR
 The same sources are published in several distinct flavors:
 
 - Official live repeater sites, optimized and unoptimized
-  (`pi2nos.hamradio.nl`, `pi3utr.hamradio.nl`,
-  `source-pi2nos.hamradio.nl`, `source-pi3utr.hamradio.nl`).
+  (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`,
+  `source-pi2nos.hamnet.nl`, `source-pi3utr.hamnet.nl`).
 - Contributor personal staging and prototype sites, optimized and unoptimized
   (for example `repeaters.genxdev.net`,
   `source-repeaters.genxdev.net`), each on a different host.
@@ -76,8 +76,8 @@ local data plus tracked, generic build hooks.
   `build -Project repeaters -DeployProfile prototype-source -Deploy`.
   No editing of tracked config, no custom scripts, and no build-mode switch.
 - **Guided setup with no manual file editing.** A typo in the profile name
-  prints `can't find deployment "NAME"` and opens an interactive Spectre menu
-  wizard (same UX as `Invoke-AILLMSettingsPrompt`) that walks through build
+  prints `can't find deployment "NAME"` and opens an interactive menu
+  wizard that walks through build
   mode, site URL, robots, scope, transport, host/path, and password, then saves
   the profile in the private folder. After `ensuretoolchain.ps1`, all prompt
   dependencies are already installed through `GenXdev.PWA`.
@@ -118,8 +118,8 @@ local data plus tracked, generic build hooks.
 There are multiple deployment flavors:
 
 - Official live repeater sites, optimized and unoptimized
-  (`pi2nos.hamradio.nl`, `pi3utr.hamradio.nl`,
-  `source-pi2nos.hamradio.nl`, `source-pi3utr.hamradio.nl`).
+  (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`,
+  `source-pi2nos.hamnet.nl`, `source-pi3utr.hamnet.nl`).
 - Contributor personal staging and prototype sites, optimized and unoptimized
   (for example `repeaters.genxdev.net`,
   `source-repeaters.genxdev.net`).
@@ -145,7 +145,7 @@ been committed in this repository.
 | `.private/deployment/profiles/<name>.psd1` | no (ignored) | One deployment profile per file, named by profile name. |
 | `.private/deployment/secrets/<secret>.dpapi` | no (ignored) | DPAPI-encrypted deployment password secret (`ConvertFrom-SecureString`). |
 | `.private/deployment/drafts/<name>.psd1` | no (ignored) | Unfinished profile editor/wizard state, auto-saved before each prompt. |
-| `buildscripts/deployment.psm1` | yes | Profile loading, validation, Spectre UI, transports, password resolution, repeater API planning. |
+| `buildscripts/deployment.psm1` | yes | Profile loading, validation, UI, transports, password resolution, repeater API planning. |
 | `buildscripts/build.psm1` | yes | Adds `-DeployProfile`, `-ChangeDeployProfile`, `-NonInteractive`, and deployment `-Verbose` logging; profile selection and wizard handoff. |
 | `projects/repeaters/.powershell/7_PreDeployment.ps1` | yes | Generates the image manifest (`-Deploy`). |
 | `projects/repeaters/.powershell/8_Deployment.ps1` | yes | Deploys built site with the selected profile transport. |
@@ -160,16 +160,15 @@ deploy.settings.psd1
 projects/*/.powershell/deploy.settings.psd1
 projects/*/.powershell/local/
 projects/aprsserver/config/config.php
-# Enable after the tracked generated files are removed in the first commit
-# projects/repeaters/.PWA-configuration.json
-# projects/repeaters/repeaters.json
-# projects/repeaters/.htaccess
-# projects/repeaters/web.config
-# projects/repeaters/pwa.webmanifest
-# projects/repeaters/oembed/index.json
-# projects/repeaters/.well-known/web-app-origin-association/index.json
-# projects/repeaters/src/typescript/ApplicationConfiguration.ts
-# projects/repeaters/src/typescript/WorkerLocations.ts
+projects/repeaters/.PWA-configuration.json
+projects/repeaters/repeaters.json
+projects/repeaters/.htaccess
+projects/repeaters/web.config
+projects/repeaters/pwa.webmanifest
+projects/repeaters/oembed/index.json
+projects/repeaters/.well-known/web-app-origin-association/index.json
+projects/repeaters/src/typescript/ApplicationConfiguration.ts
+projects/repeaters/src/typescript/WorkerLocations.ts
 ```
 
 ### 4.2 Private folder
@@ -206,7 +205,7 @@ A profile file (`profiles/<name>.psd1`) contains one profile table:
 ```powershell
 @{
     Optimized           = $true         # $true production, $false staging/prototype (source maps)
-    SiteUrl             = 'https://pi2nos.hamradio.nl/'
+    SiteUrl             = 'https://pi2nos.hamnet.nl/'
     Robots              = @{ Index = $true; Follow = $true }
     VirtualDir          = ''
     ServiceWorkerScope  = ''
@@ -235,7 +234,7 @@ A profile file (`profiles/<name>.psd1`) contains one profile table:
         ExtraRepeaters = @()
         Deploy = @{
             Transport      = 'Sftp'   # None | Local | Sftp | OpenSsh | Custom
-            Server         = 'pi2nos.hamradio.nl'
+            Server         = 'pi2nos.hamnet.nl'
             Port           = 22
             UserName       = 'deploy'
             RemotePath     = '/var/www/pi2nos'
@@ -282,7 +281,7 @@ Resolution order:
 1. `-DeployProfile` parameter on the build cmdlet/wrapper.
 2. `REPEATERS_DEPLOY_PROFILE` environment variable.
 3. When `-Deploy` is given without a profile name in an interactive session,
-   a Spectre `SelectionPrompt` lists existing profiles plus `+ New profile`.
+   a `SelectionPrompt` lists existing profiles plus `+ New profile`.
    Choosing `+ New profile` asks for the name and opens the profile wizard; the
    selection proceeds as if it was supplied to `-DeployProfile`.
 4. `DefaultProfile` in private settings.
@@ -295,7 +294,7 @@ or the named profile is not found:
 
 - Print exactly `can't find deployment "NAME"`.
 - If interactive and a wizard is allowed: ask for the profile name when it is
-  missing, then start the Spectre profile editor to create the profile.
+  missing, then start the profile editor to create the profile.
 - If non-interactive: fail with a clear error.
 
 Interactive profile editor (Spectre.Console through
@@ -322,8 +321,8 @@ editor opens pre-filled and first asks:
   1. Build mode.
   2. Site identity and search engine indexing: site URL, robots. Robots default
      to `noindex`/`nofollow` for staging and prototype sites; production hosts
-     (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`, `pi2nos.hamradio.nl`,
-     `pi3utr.hamradio.nl`) automatically get `index`/`follow` and skip the
+     (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`, `pi2nos.hamnet.nl`,
+     `pi3utr.hamnet.nl`) automatically get `index`/`follow` and skip the
      question.
   3. Repeaters API topology: API mode, whether you have a Google Maps API key
      (answering No opens the documented Google Cloud Console page with
@@ -398,9 +397,9 @@ Build mode and profiles:
     (site URL, robots, CSP, Maps key, transport) and unoptimized output that
     keeps TypeScript source maps for debugging from browser DevTools.
 - Optimized and unoptimized publications normally use separate profiles, for
-  example `pi2nos` (`Optimized = $true`, `https://pi2nos.hamradio.nl/`) and
+  example `pi2nos` (`Optimized = $true`, `https://pi2nos.hamnet.nl/`) and
   `pi2nos-source` (`Optimized = $false`,
-  `https://source-pi2nos.hamradio.nl/`), each with its own site URL, robots,
+  `https://source-pi2nos.hamnet.nl/`), each with its own site URL, robots,
   CSP, Maps key, and deployment transport.
 - The build-mode prompt in the profile editor describes these choices:
   optimized production versus unoptimized staging/prototype deployment with
@@ -423,7 +422,7 @@ Validation:
 
 - Profile files are shareable: they never contain a password, and the secret
   name is derived automatically from the profile name.
-- Ask for the password with a masked Spectre secret prompt (fallback:
+- Ask for the password with a masked secret prompt (fallback:
   `Read-Host -AsSecureString`).
 - Storage: encrypt the SecureString with `ConvertFrom-SecureString` (Windows
   DPAPI, current user) and write the encrypted string to

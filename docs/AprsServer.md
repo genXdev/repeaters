@@ -12,7 +12,7 @@ document covers its requirements, deployment, and configuration. See also:
 - [GenXdev.PWA.md](./GenXdev.PWA.md) — build hook reference used by the
   APRS project's `.PWA-configuration.json`.
 - [deployment-system.md](./deployment-system.md) — deployment profiles,
-  transports, password storage, and the Spectre profile UI.
+  transports, password storage, and the profile UI.
 
 ## Environment / requirements
 

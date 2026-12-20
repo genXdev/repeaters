@@ -18,7 +18,7 @@ Documentation map:
 - `docs/AprsServer.md` — APRS server requirements, configuration, deployment,
   and installation.
 - `docs/GenXdev.PWA.md` — `GenXdev.PWA` build configuration reference.
-- `docs/deployment-system.md` — deployment profile design, Spectre profile UI,
+- `docs/deployment-system.md` — deployment profile design, profile UI,
   repeater API topology, and transports.
 
 ## Build and deployment

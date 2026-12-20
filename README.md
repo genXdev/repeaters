@@ -34,8 +34,8 @@ modern PWA shell, offline support, and an own APRS backend.
 
 | Instance | URL | Notes |
 |---|---|---|
-| PI2NOS | <https://pi2nos.hamradio.nl/> | Production |
-| PI3UTR | <https://pi3utr.hamradio.nl/> | Production |
+| PI2NOS | <https://pi2nos.hamnet.nl/> | Production |
+| PI3UTR | <https://pi3utr.hamnet.nl/> | Production |
 | Prototype | <https://repeaters.genxdev.net/> | René/[genXdev](https://genxdev.net/)/PA1KOS (fka PC7X) |
 
 ## Project layout
@@ -63,7 +63,7 @@ modern PWA shell, offline support, and an own APRS backend.
   `.PWA-configuration.json` and the GenXdev.PWA plugins (the repeater defaults
   live in `.defaults-config/.PWA-configuration.json`).
 - [docs/deployment-system.md](docs/deployment-system.md) — deployment profile
-  design, Spectre profile UI, repeater API topology, and transports.
+  design, profile UI, repeater API topology, and transports.
 - [AGENTS.md](AGENTS.md) — architecture and coding rules for contributors and
   AI assistants.
 
@@ -195,7 +195,7 @@ Use `build -?` for all parameters and options.
 - **`-Deploy`** — publishes after a successful build using the selected
   profile. The profile's `Optimized` boolean chooses optimized or unoptimized
   compilation; non-deploy builds are always optimized and use the tracked
-  configuration. Without `-DeployProfile`, a Spectre menu lists existing
+  configuration. Without `-DeployProfile`, a menu lists existing
   profiles plus `+ New profile`.
 - **`-ChangeDeployProfile`** — opens the profile editor menu (`Edit profile`,
   `Manage repeaters`, `Set as default`, `Delete profile`, `+ New profile`).
@@ -314,11 +314,11 @@ For working on the PWA, testing APIs, or trying changes locally:
 
 ### Live deployment
 
-For a public deployment such as `pi2nos.hamradio.nl` and
-`pi3utr.hamradio.nl`:
+For a public deployment such as `pi2nos.hamnet.nl` and
+`pi3utr.hamnet.nl`:
 
 - Create a production profile with `Optimized = $true`,
-  `SiteUrl = https://pi2nos.hamradio.nl/`, `Robots` `Index: true` and
+  `SiteUrl = https://pi2nos.hamnet.nl/`, `Robots` `Index: true` and
   `Follow: true`, the production repeater topology, and the production
   transport. Build and deploy with
   `build -Project repeaters -DeployProfile production -Deploy` (or use

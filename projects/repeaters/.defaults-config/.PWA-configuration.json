@@ -83,10 +83,10 @@
             "Index": false,
             "Follow": false
           },
-          "SiteUrlOptimized": "https://pi2nos.hamradio.nl/",
-          "SiteUrlUnoptimized": "https://source-pi2nos.hamradio.nl/",
-          "ContentSecurityPolicyOptimized": "default-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https: wss://pi2nos.hamradio.nl wss://source-pi2nos.hamradio.nl  wss://pi3utr.hamradio.nl wss://source-pi3utr.hamradio.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
-          "ContentSecurityPolicyUnoptimized": "default-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https: wss://pi2nos.hamradio.nl wss://source-pi2nos.hamradio.nl  wss://pi3utr.hamradio.nl wss://source-pi3utr.hamradio.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamradio.nl https://source-pi2nos.hamradio.nl https://pi3utr.hamradio.nl https://source-pi3utr.hamradio.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
+          "SiteUrlOptimized": "https://pi2nos.hamnet.nl/",
+          "SiteUrlUnoptimized": "https://source-pi2nos.hamnet.nl/",
+          "ContentSecurityPolicyOptimized": "default-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https: wss://pi2nos.hamnet.nl wss://source-pi2nos.hamnet.nl  wss://pi3utr.hamnet.nl wss://source-pi3utr.hamnet.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
+          "ContentSecurityPolicyUnoptimized": "default-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https: wss://pi2nos.hamnet.nl wss://source-pi2nos.hamnet.nl  wss://pi3utr.hamnet.nl wss://source-pi3utr.hamnet.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
           "AppFileName": "repeaters",
           "OgType": "website",
           "Author": "genXdev",
@@ -128,22 +128,22 @@
         "AdditionalPages": [
         ],
         "AssociatedWebAppsOptimized": [
-          "https://pi2nos.hamradio.nl/",
-          "https://pi3utr.hamradio.nl/",
+          "https://pi2nos.hamnet.nl/",
+          "https://pi3utr.hamnet.nl/",
           "https://catalog.genxdev.net/",
           "https://hobbyscoop.nl/"
         ],
         "AssociatedWebAppsUnoptimized": [
-          "https://source-pi2nos.hamradio.nl",
-          "https://source-pi3utr.hamradio.nl",
-          "https://source-catalog.pi2nos.hamradio.nl",
+          "https://source-pi2nos.hamnet.nl",
+          "https://source-pi3utr.hamnet.nl",
+          "https://source-catalog.pi2nos.hamnet.nl",
           "https://source-catalog.genxdev.net/",
           "https://hobbyscoop.nl/"
         ],
         "ManifestExtensions": {
           "Enabled": true,
-          "IdOptimized": "https://pi2nos.hamradio.nl",
-          "IdUnoptimized": "https://source-pi2nos.hamradio.nl",
+          "IdOptimized": "https://pi2nos.hamnet.nl",
+          "IdUnoptimized": "https://source-pi2nos.hamnet.nl",
           "Display": "fullscreen",
           "DisplayOverride": [
             "fullscreen",
@@ -166,19 +166,19 @@
           {
             "Enabled": true,
             "EndpointPath": "oembed/index.json",
-            "Endpoint": "https://pi2nos.hamradio.nl/oembed/",
+            "Endpoint": "https://pi2nos.hamnet.nl/oembed/",
             "Format": "json",
             "Type": "rich",
             "Version": "1.0",
             "Title": "statuspage for dutch amateur radio repeaters",
             "AuthorName": "GenXdev",
-            "AuthorUrl": "https://pi2nos.hamradio.nl",
+            "AuthorUrl": "https://pi2nos.hamnet.nl",
             "ProviderName": "GenXdev",
-            "ProviderUrl": "https://pi2nos.hamradio.nl",
+            "ProviderUrl": "https://pi2nos.hamnet.nl",
             "CacheAge": 3600,
             "Width": 720,
             "Height": 1280,
-            "ThumbnailUrl": "https://pi2nos.hamradio.nl/assets/images/oembed/720x1280.png",
+            "ThumbnailUrl": "https://pi2nos.hamnet.nl/assets/images/oembed/720x1280.png",
             "ThumbnailWidth": 720,
             "ThumbnailHeight": 1280,
             "AllowDirectives": [
