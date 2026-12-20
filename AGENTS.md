@@ -95,8 +95,7 @@ Agent subject guides are listed in the routing table above.
   contribution flow.
 - [docs/README.md](docs/README.md) — runtime configuration, reverse-proxy rules,
   feature guide index, and deployment/verification checklist.
-- [docs/feature-aprsserver.md](docs/feature-aprsserver.md) — APRS server requirements,
-  configuration, deployment, installation, and runtime behavior.
+- [docs/feature-aprsserver.md](docs/feature-aprsserver.md) — APRS server.
 - [docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md) — `GenXdev.PWA` build
   configuration reference.
 - [docs/feature-deployment-system.md](docs/feature-deployment-system.md) — deployment profile

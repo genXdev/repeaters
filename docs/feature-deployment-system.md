@@ -606,3 +606,36 @@ profile-driven:
   and `ApiConfig.instances` were removed from the TypeScript models;
   `repeaters.json` is the single API URL source.
 
+
+### 5.0 Configuration and secrets
+
+- [`projects/repeaters/.defaults-config/repeaters.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/repeaters.json)
+  is the tracked repeater registry template (endpoint paths and
+  `profileOverrides`). Keep real keys out of commits; deployment profiles
+  supply the API topology, and the Google Maps API key is stored as a
+  DPAPI-encrypted secret in ignored `.private/deployment/secrets/`
+  (`maps-<profile>.dpapi`, prompted once when missing or not decryptable).
+  `build` generates the working `projects/repeaters/repeaters.json` before
+  compilation; the PWA build content-hashes it into the output. Tracked
+  defaults in `.defaults-config/` are never modified by a build or deployment.
+  Profiles live in ignored `.private/deployment/profiles/<name>.psd1` files
+  (default profile name in `.private/deployment/deploy.settings.psd1`);
+  passwords and the Maps key are stored as DPAPI-encrypted files in ignored
+  `.private/deployment/secrets/`. Use a referrer-restricted browser key for
+  each deployment.
+- `repeater-info.json` is fetched at runtime and is the source for profile
+  data, coordinates, overlays, and translations. Do not hardcode profile data
+  in TypeScript.
+- Reverse-proxy targets are generated from the selected profile's
+  `Repeaters` section (or fall back to
+  [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json)
+  when no profile is configured); see
+  [CORS and reverse proxies](#cors-and-reverse-proxies) and
+  [docs/feature-deployment-system.md](docs/feature-deployment-system.md).
+- The APRS server config (`projects/aprsserver/config/config.php`) and stored
+  secrets (passwords, Google Maps API key) are never committed. Never log or
+  commit API keys or credentials.
+  See [docs/feature-aprsserver.md](docs/feature-aprsserver.md) for its configuration options,
+  and
+  [docs/feature-deployment-system.md](docs/feature-deployment-system.md#49-runtime-api-definitions-repeatersjson)
+  for the runtime endpoint configuration.
