@@ -119,14 +119,14 @@ APRS deployment is part of the selected deployment profile. Use
 `APRS server deployment transport`:
 
 - `Transport = None`: skip APRS deployment.
-- `Transport = Sftp`: fields `Server`, `Port`, `UserName`, and `RemotePath`.
-  The password is entered masked and stored DPAPI-encrypted in
-  `.private/deployment/secrets/aprs-<profile>.dpapi`; profile files never
-  contain passwords, and a missing, unreadable, or non-decryptable secret is
-  prompted once. No secret-name question is asked.
-- `Transport = OpenSsh`: fields `Server`, `Port`, `UserName`, `RemotePath`, and
-  optional `IdentityFile`. Uses the system OpenSSH client with SSH config,
-  ssh-agent, keys, and SSH certificates; no password is stored. When
+- `Transport = OpenSsh`: fields `Server`, `Port`, `UserName`, `RemotePath`,
+  optional `IdentityFile`, and optional `PasswordSecret`. Uses the system
+  OpenSSH client with SSH config, ssh-agent, keys, and SSH certificates. When
+  `PasswordSecret` is set, its DPAPI-encrypted password is supplied through the
+  OpenSSH askpass helper (`buildscripts/ssh-askpass.cmd`) as a password
+  fallback after key/certificate authentication. Leaving `PasswordSecret`
+  empty or unset requires working non-interactive SSH config, ssh-agent, key,
+  or certificate authentication (`BatchMode=yes`, no prompts). When
   `RemotePath` is empty during interactive setup, the APRS default is
   `/home/<UserName>/aprsserver`.
 - `Transport = Custom`: `Script` and optional `Arguments`. The script receives
@@ -134,29 +134,14 @@ APRS deployment is part of the selected deployment profile. Use
   `Settings`, `Arguments`, and `SolutionRoot`.
 
 Then deploy with `build -Project aprsserver -DeployProfile <profile> -Deploy`
-(or all projects). The Sftp transport calls
-[`Deploy-AprsServer.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/.powershell/Deploy-AprsServer.ps1), which uses `Posh-SSH`;
-OpenSsh uses the shared OpenSSH upload engine. Both upload the PHP source,
-bin, public web root, Apache/systemd samples, and config files. They preserve
-an existing `config/config.php` and existing banned-list files, create `var/`,
-and fix script execute permissions. They always restart
+(or all projects). The OpenSsh transport uses the shared OpenSSH upload
+engine and uploads the PHP source,
+bin, public web root, Apache/systemd samples, and config files. It preserves
+an existing `config/config.php` and existing banned-list files, creates `var/`,
+and fixes script execute permissions. It always restarts
 `genxdev-aprs-ingest` (`sudo -n systemctl restart genxdev-aprs-ingest`;
 passwordless sudo required; failure is reported as a warning because files are
-already deployed). They do not install Apache/systemd by themselves.
-
-Direct invocation is also supported with explicit parameters (the password is
-prompted when omitted):
-
-```powershell
-.\projects\aprsserver\.powershell\Deploy-AprsServer.ps1 `
-  -ComputerName <server> `
-  -UserName <user> `
-  -RemotePath /home/<user>/aprsserver
-```
-
-The script always attempts `sudo -n systemctl restart genxdev-aprs-ingest`
-after uploading and requires passwordless sudo on the server. If the restart
-fails, it reports a warning; restart the service manually.
+already deployed). It does not install Apache/systemd by itself.
 
 ## Verification checklist
 

@@ -47,43 +47,12 @@ switch ($transport.ToLowerInvariant()) {
         Write-Information ("Deployment profile '{0}': APRS transport None; deployment skipped." -f $profileName)
         return
     }
-    'sftp' {
-        $server = [string]$deploySettings['Server']
-        $userName = [string]$deploySettings['UserName']
-        $remotePath = [string]$deploySettings['RemotePath']
-        $port = 22
-        if ($deploySettings.Contains('Port') -and $null -ne $deploySettings['Port']) { $port = [int]$deploySettings['Port'] }
-
-        if ([string]::IsNullOrWhiteSpace($server) -or [string]::IsNullOrWhiteSpace($userName) -or [string]::IsNullOrWhiteSpace($remotePath)) {
-            throw ("Deployment profile '{0}': AprsServer Sftp transport requires Server, UserName, and RemotePath." -f $profileName)
-        }
-
-        $passwordSecret = ''
-        if ($deploySettings.Contains('PasswordSecret')) { $passwordSecret = [string]$deploySettings['PasswordSecret'] }
-        if ([string]::IsNullOrWhiteSpace($passwordSecret)) {
-            $passwordSecret = Get-DeploymentDefaultSecretName -ProfileName $profileName -Prefix 'aprs-'
-        }
-
-        $password = Get-DeploymentSecret -SecretName $passwordSecret -NonInteractive:$nonInteractive
-
-        $parameters = @{
-            ComputerName = $server
-            UserName     = $userName
-            Port         = $port
-            RemotePath   = $remotePath
-            Password     = $password
-        }
-
-        Write-DeploymentVerbose ("AprsServer Sftp: {0}@{1}:{2} -> {3}" -f $userName, $server, $port, $remotePath)
-        $null = & (Join-Path $PSScriptRoot 'Deploy-AprsServer.ps1') @parameters
-        Write-DeploymentVerbose 'AprsServer Sftp: upload and restart steps completed'
-        return
-    }
     'openssh' {
         Invoke-DeploymentAprsServerOpenSshTransport `
             -DeploySettings $deploySettings `
             -ProjectRoot $projectRoot `
-            -ProfileName $profileName
+            -ProfileName $profileName `
+            -NonInteractive:$nonInteractive
         return
     }
     'custom' {
@@ -97,6 +66,6 @@ switch ($transport.ToLowerInvariant()) {
         return
     }
     default {
-        throw ("Deployment profile '{0}': APRS transport '{1}' is not supported. Use None, Sftp, OpenSsh, or Custom." -f $profileName, $transport)
+        throw ("Deployment profile '{0}': APRS transport '{1}' is not supported. Use None, OpenSsh, or Custom." -f $profileName, $transport)
     }
 }

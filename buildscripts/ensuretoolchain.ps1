@@ -4,7 +4,7 @@
     Unattended bootstrap for the Repeaters build.
 .DESCRIPTION
     Runs under PowerShell 7.7.0+. Ensures the execution policy is RemoteSigned,
-    makes GenXdev.PWA 3.41.0+ available, and imports it.
+    makes GenXdev.PWA 3.42.0+ available, and imports it.
 #>
 param (
 )
@@ -18,7 +18,7 @@ begin {
 
     $MinimumPSVersion = [version]'7.7.0'
     $RequiredModuleName = 'GenXdev.PWA'
-    $RequiredModuleVersion = [version]'3.41.0'
+    $RequiredModuleVersion = [version]'3.42.0'
 
     if ($PSVersionTable.PSVersion -lt $MinimumPSVersion) {
         throw "PowerShell $MinimumPSVersion or newer is required. Current version: $($PSVersionTable.PSVersion)."
@@ -71,6 +71,17 @@ begin {
 
     Write-Host "[build.ps1] Loading module $RequiredModuleName $($module.Version)..."
     Import-Module -Name $RequiredModuleName -MinimumVersion $RequiredModuleVersion -Force -Global
+
+    $referencePath = Join-Path $PSScriptRoot '..\docs\reference-genXdev.cmdlets.json'
+    if (-not (Test-Path -LiteralPath $referencePath -PathType Leaf)) {
+        $genXdevModule = Get-Module -Name 'GenXdev'
+        $cmdletsMetaPath = Join-Path $genXdevModule.ModuleBase 'cmdlets-meta.json'
+        Get-Content -LiteralPath $cmdletsMetaPath -Raw |
+            ConvertFrom-Json |
+            ForEach-Object { @{ CmdletName = "GenXdev\$($_.CmdletName)"; Synopsis = "$($_.Synopsis)"; Description = "$($_.Description)" } } |
+            ConvertTo-Json |
+            Set-Content -LiteralPath $referencePath -Encoding utf8
+    }
 
     # Match the npm global prefix expected by the Ensure* functions.
     $env:npm_config_prefix = Join-Path $env:APPDATA 'npm'

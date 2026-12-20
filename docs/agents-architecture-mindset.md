@@ -1,14 +1,32 @@
 # Agent guide — Architecture mindset
 
 Read this guide when the task or question touches project structure,
-components, SharedWorker events, map plugins, or cross-cutting configuration and
-data-flow architecture.
+components, SharedWorker events, map plugins, cross-cutting configuration and
+data-flow architecture, or feasibility questions about what the technology
+stack can do.
 
 ## Mindset
 This is a modern, dependency-less, local-first architected webcomponents
 progressive web application that leverages solid object oriented
 design principles using only good practises and proven enterprise patterns
 to upkeep code quality and maintainability of the codebase.
+
+- It is unacceptable to answer a feasibility question ("can we...", "is it
+  possible...") using only the limits of the current implementation. Think
+  outside that narrow box and evaluate every capability of the stack, including
+  the OS and CLI tools, PowerShell tooling, the .NET runtime, and current web
+  standards and browser capabilities. Separate what today's code implements
+  from what the platform can achieve; never present an implementation
+  limitation as a technical impossibility.
+
+- When find technical solutions we prefer our own solid implementation above
+  introducing new dependencies to external libraries or frameworks,
+  everything we add we try to make so reusable as possible.
+  Following from that we try to reuse already present dependencies as
+  much as possible, this includes for tooling, PowerShell and the GenXdev
+  PowerShell module, see docs/reference-genXdev.cmdlets.json to lookup
+  possible usefull cmdlets that you then can query using -? and test
+  for usefullness.
 
 ## Project layout
 

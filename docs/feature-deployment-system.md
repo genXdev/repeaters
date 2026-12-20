@@ -15,12 +15,12 @@ the project is published. One profile answers:
 - **What site identity the build should use**: site URL/domain, robots
   indexing, service worker scope, CSP origins, oEmbed base URL, proxy targets,
   and similar metadata.
-- **Where it goes and how**: no deployment, local/UNC copy, SFTP, OpenSSH
-  upload, or a custom script (FTP/FTPS, WebDAV, rsync, cloud hosting, ...).
-- **How authentication works**: passwords and the Google Maps API key are
-  prompted masked and stored DPAPI-encrypted in ignored secret files (or
-  prompted interactively), never in tracked files, profile files, or
-  environment variables.
+- **Where it goes and how**: no deployment, local/UNC copy, OpenSSH upload, or
+  a custom script (FTP/FTPS, WebDAV, rsync, cloud hosting, ...).
+- **How authentication works**: the optional OpenSSH password secret and the
+  Google Maps API key are prompted masked and stored DPAPI-encrypted in ignored
+  secret files (or prompted interactively), never in tracked files, profile
+  files, or environment variables.
 
 A profile is stored as a private, git-ignored profile file. The build wrapper
 selects a profile by name (`-DeployProfile`), uses its `Optimized` boolean as
@@ -92,10 +92,10 @@ local data plus tracked, generic build hooks.
   boolean; `-Deploy` builds optimized or unoptimized (staging/prototype)
   accordingly. Non-deploy builds (`make.cmd`, plain `build`) are always
   optimized.
-- **Any host, any transport.** Built-in `None`, `Local`, `Sftp`, `OpenSsh`, and
-  `Custom` transports cover plain HTTP LAN hosts, SFTP servers, SSH
-  key/certificate servers, rsync/FTP/cloud pipelines, and build-only CI runs.
-  Contributors are not forced onto one provider.
+- **Any host, any transport.** Built-in `None`, `Local`, `OpenSsh`, and
+  `Custom` transports cover plain HTTP LAN hosts, local/UNC copies, SSH
+  key/certificate/password-secret servers, rsync/FTP/cloud pipelines, and
+  build-only CI runs. Contributors are not forced onto one provider.
 - **Correct site identity automatically.** Domain, canonical/Open Graph URLs,
   robots, service worker scope, CSP, oEmbed, and HTTPS redirect behavior are
   applied from the profile during preprocessing, so the built output is
@@ -127,7 +127,7 @@ There are multiple deployment flavors:
   (for example `repeaters.genxdev.net`,
   `source-repeaters.genxdev.net`).
 
-Each flavor can have a different server, different access method (SFTP, local
+Each flavor can have a different server, different access method (SSH, local
 copy, FTP/FTPS, WebDAV, rsync, cloud hosting, manual, ...), different
 hosting (HTTPS or plain HTTP), different SEO settings (`Robots`), different
 domains and CSP origins, and different secrets. A solution must work for
@@ -149,11 +149,12 @@ been committed in this repository.
 | `.private/deployment/secrets/<secret>.dpapi` | no (ignored) | DPAPI-encrypted deployment secret (`ConvertFrom-SecureString`): password or Google Maps API key. |
 | `.private/deployment/drafts/<name>.psd1` | no (ignored) | Unfinished profile editor/wizard state, auto-saved before each prompt. |
 | `buildscripts/deployment.psm1` | yes | Profile loading, validation, UI, transports, secret resolution, repeater API planning. |
+| `buildscripts/ssh-askpass.ps1` | yes | `SSH_ASKPASS` helper for the `OpenSsh` transport: answers OpenSSH password/passphrase prompts from a DPAPI-encrypted deployment secret; rejects host-key confirmation prompts. |
+| `buildscripts/ssh-askpass.cmd` | yes | Launcher that exposes `ssh-askpass.ps1` to the system OpenSSH `ssh`/`sftp` clients. |
 | `buildscripts/build.psm1` | yes | Adds `-DeployProfile`, `-ChangeDeployProfile`, `-NonInteractive`, and deployment `-Verbose` logging; profile selection and wizard handoff. |
 | `projects/repeaters/.powershell/7_PreDeployment.ps1` | yes | Generates the image manifest (`-Deploy`). |
 | `projects/repeaters/.powershell/8_Deployment.ps1` | yes | Deploys built site with the selected profile transport. |
 | `projects/aprsserver/.powershell/8_Deployment.ps1` | yes | Deploys APRS server with the selected profile section. |
-| `projects/aprsserver/.powershell/Deploy-AprsServer.ps1` | yes | SFTP transport helper with explicit parameters; OpenSSH uses the shared engine in `deployment.psm1`. |
 
 `.gitignore` additions:
 
@@ -237,46 +238,56 @@ A profile file (`profiles/<name>.psd1`) contains one profile table:
         }
         ExtraRepeaters = @()
         Deploy = @{
-            Transport      = 'Sftp'   # None | Local | Sftp | OpenSsh | Custom
+            Transport      = 'OpenSsh' # None | Local | OpenSsh | Custom
             Server         = 'pi2nos.hamnet.nl'
             Port           = 22
             UserName       = 'deploy'
             RemotePath     = '/var/www/pi2nos'
+            IdentityFile   = ''        # optional; empty uses SSH config/agent/keys/certificates
+            PasswordSecret = ''        # optional; empty requires working non-interactive key/certificate auth
             Exclude        = @('web.config')
             Preserve       = @()
         }
     }
     AprsServer = @{
-        Deploy = @{ Transport = 'None' }   # None | Sftp | OpenSsh | Custom
+        Deploy = @{ Transport = 'None' }   # None | OpenSsh | Custom
     }
 }
 ```
 
 Transports: `None`; `Local` (copy to `LocalPath`, optional `Exclude` and
-`Preserve` globs; repeaters only); `Sftp` (Posh-SSH password auth; `Server`,
-`Port`, `UserName`, `RemotePath`, optional `Exclude`, `Preserve`); `OpenSsh`
+`Preserve` globs; repeaters only); `OpenSsh`
 (shared upload engine using the system OpenSSH `ssh`/`sftp` client, honoring
 SSH config, ssh-agent, keys, and SSH certificates; `Server`, `Port`,
-`UserName`, `RemotePath`, optional `IdentityFile`, `Exclude`, `Preserve` — no
-password secret needed; POSIX paths and Windows drive/UNC paths are supported,
+`UserName`, `RemotePath`, optional `IdentityFile`, optional `PasswordSecret`,
+`Exclude`, `Preserve`; POSIX paths and Windows drive/UNC paths are supported,
 with Windows targets managed through remote PowerShell); `Custom` (a local
 script receives a context object
 with `ProfileName`, `Project`, `SourcePath`, `Optimized`, `Settings`,
 `Arguments`, `SolutionRoot`). `Custom` covers FTP/FTPS, WebDAV, rsync, cloud
-hosting, etc. Passwords and the Google Maps API key are resolved from
-DPAPI-encrypted secret files or interactive prompts; they are not written into
-profile files or environment variables. APRS server `Sftp` and `OpenSsh`
+hosting, etc. The OpenSSH password secret and the Google Maps API key are
+resolved from DPAPI-encrypted secret files or interactive prompts; they are
+not written into profile files or environment variables. When `OpenSsh` has a
+`PasswordSecret`, the shared engine exposes the secret to the OpenSSH client
+through `SSH_ASKPASS`/`SSH_ASKPASS_REQUIRE=force` (using
+`buildscripts/ssh-askpass.cmd` and `ssh-askpass.ps1`) and allows one password
+attempt (`NumberOfPasswordPrompts=1`); keys, ssh-agent, and certificates are
+still tried first. When `PasswordSecret` is blank or unset, `OpenSsh` keeps
+`BatchMode=yes` and never prompts, so deployment requires working
+non-interactive SSH config, ssh-agent, key, or certificate authentication.
+The askpass helper answers only password/passphrase prompts and
+rejects host-key confirmation prompts. APRS server `OpenSsh`
 deployments always restart
 `genxdev-aprs-ingest` after upload.
 
 Mirror deployment: repeaters site deployments mirror by default with every
-transport (`Local`, `Sftp`, `OpenSsh`, and the `Mirror` flag in the `Custom`
+transport (`Local`, `OpenSsh`, and the `Mirror` flag in the `Custom`
 context) — all new output is uploaded and files under the remote root that are
 not in the build output are deleted (including cache-busted `*_cachable_*`
 files from earlier builds), then empty directories are removed. `Preserve`
 patterns are never deleted. Set `Mirror = $false` in the profile `Deploy`
 section to disable stale-file cleanup. No server-side script is used; cleanup
-runs over the same local/SSH/SFTP connection. APRS server deployment does not
+runs over the same local/SSH connection. APRS server deployment does not
 mirror (server state/configuration must be kept).
 
 ### 4.4 Selection, typo detection, and interactive wizard
@@ -386,7 +397,7 @@ mode when deploying. The menu editor offers:
     cross-origin APIs. Wrong origins can break maps/audio or weaken security, so
     review the built `web.config`/`.htaccess` CSP header after editing.
 - `Save profile` validates the site URL, repeater topology, Google Maps key,
-  and transport fields (Local requires `LocalPath`; Sftp and OpenSsh require
+  and transport fields (Local requires `LocalPath`; OpenSsh requires
   `Server`, `UserName`, `RemotePath`; Custom requires `Script`). A missing
   Maps key secret warns for `Transport = None` and blocks saving for a real
   transport. It then shows a summary, asks for confirmation, and writes
@@ -435,23 +446,28 @@ Validation:
   DPAPI, current user) and write the encrypted string to
   `.private/deployment/secrets/<secret>.dpapi`. No environment variables are
   used for passwords or the Google Maps API key.
-- Secret names are derived automatically: `repeaters-<profile>` for the site
-  password, `aprs-<profile>` for the APRS server password, and
-  `maps-<profile>` for the Google Maps API key (no secret-name prompt).
-- At deploy time: read the password secret, decrypt with
-  `ConvertTo-SecureString`, and build the `PSCredential`. Before building with
-  a profile: read and decrypt the Maps key secret into the generated runtime
-  repeater registry.
-- Passwords are optional in the wizard and profile editor: leaving the password
-  prompt empty skips it and the profile still saves with a warning. The
-  password can be set later under `Set password now` or by editing the
-  transport. For SSH certificate/key servers use the `OpenSsh` transport, which
-  never asks for a password.
+- The Google Maps API key secret name is derived automatically as
+  `maps-<profile>`. OpenSSH password secret names are explicit
+  `PasswordSecret` profile fields; the wizard suggests `repeaters-<profile>` or
+  `aprs-<profile>`, but leaving the field empty disables password fallback.
+- At deploy time: for `OpenSsh` with `PasswordSecret`, validate/decrypt the
+  secret and expose its path to the OpenSSH client through `SSH_ASKPASS`. The
+  system OpenSSH client invokes `buildscripts/ssh-askpass.cmd`, which decrypts
+  the secret file and returns the password for password/passphrase prompts.
+  Before building with a profile: read and decrypt the Maps key secret into
+  the generated runtime repeater registry.
+- Passwords are optional in the wizard and profile editor: leaving the
+  password secret empty uses key/SSH-agent/certificate authentication only and
+  requires that non-interactive setup to work (`BatchMode=yes`). Setting a
+  `PasswordSecret` enables the DPAPI password fallback via the askpass helper.
+  The password can be set or changed later under `Set password now` or by
+  editing the transport.
 - The Maps key is prompted masked in the repeater wizard when no usable stored
   secret exists, and can be replaced later under `Manage repeaters` →
   `Google Maps API key`.
-- Missing secret detection: when deploying an Sftp profile the password secret
-  is checked; when building with a profile the Maps key secret is checked. If
+- Missing secret detection: when deploying an OpenSsh profile with
+  `PasswordSecret`, the password secret is checked; when building
+  with a profile the Maps key secret is checked. If
   the file is missing or cannot be decrypted for the current user/machine (for
   example a shared profile on another machine), it prompts once, stores the new
   encrypted secret file, and continues. Later builds/transports reuse the
@@ -462,11 +478,13 @@ Validation:
 - Non-interactive sessions fail with a clear error when a required secret is
   missing or cannot be decrypted.
 - Never print secrets, and never write them to tracked files, profile files,
-  or environment variables.
+  or environment variables. The askpass helper receives only the secret file
+  path through its environment and writes the password to OpenSSH's askpass
+  pipe.
 - DPAPI ties the encrypted value to the same Windows user and machine; a new
   machine or user is detected and prompted once. `.private/` is git-ignored.
-- Deleting a profile offers to delete its stored password and Maps key secret
-  files.
+- Deleting a profile offers to delete its configured OpenSSH password
+  secret(s) and Maps key secret files.
 
 ### 4.6 Preprocessing overrides
 
@@ -502,14 +520,10 @@ from the build wrapper before `Build-PWAProject`:
   call `Invoke-DeploymentTransport` with the `Repeaters.Deploy` section. A
   `None` transport skips deployment.
 - APRS `8_Deployment.ps1`: resolve profile, use `AprsServer.Deploy`
-  (`None`, `Sftp`, `OpenSsh`, or `Custom`). `Sftp` resolves the password with
-  the shared helper and calls `Deploy-AprsServer.ps1`; `OpenSsh` uses the
-  shared OpenSSH upload engine; `Custom` calls the custom transport with the
-  APRS project root as source. `Sftp` and `OpenSsh` always attempt to restart
-  `genxdev-aprs-ingest` after upload.
-- `Deploy-AprsServer.ps1`: personal defaults removed; `ComputerName`,
-  `UserName`, and `RemotePath` are required; `Password` is prompted when
-  omitted; the restart step always runs after upload.
+  (`None`, `OpenSsh`, or `Custom`). `OpenSsh` uses the shared OpenSSH upload
+  engine, including the optional `PasswordSecret` askpass fallback; `Custom`
+  calls the custom transport with the APRS project root as source. `OpenSsh`
+  always attempts to restart `genxdev-aprs-ingest` after upload.
 - `7_PreDeployment.ps1` (image manifest) stays.
 - The runtime `repeaters.json` is generated before compilation by the build
   wrapper and is copied/content-hashed with the other client assets; no

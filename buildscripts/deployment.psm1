@@ -477,8 +477,8 @@ function Test-DeploymentSecretAvailable {
 function Read-DeploymentPasswordInteractive {
     param([Parameter(Mandatory)][string]$SecretName)
 
-    $warningMessage = "Sftp deployment needs a password for secret '{0}'." -f $SecretName
-    $instructionMessage = 'Leave empty to cancel; use the OpenSsh transport if your server authenticates with SSH keys/certificates.'
+    $warningMessage = "Deployment needs a password for secret '{0}'." -f $SecretName
+    $instructionMessage = 'Leave empty to cancel; use SSH key/certificate authentication without a PasswordSecret, or set the password in the profile editor.'
     if (Get-Command GenXdev\Invoke-SpectrePrompt -ErrorAction SilentlyContinue) {
         Write-DeploymentSecretPromptHeader -Warning $warningMessage -Instruction $instructionMessage
         $plain = Read-DeploymentTextPrompt -Title '>' -Secret
@@ -1523,12 +1523,8 @@ function Invoke-DeploymentTransport {
             Invoke-DeploymentLocalTransport -DeploySettings $DeploySettings -SourcePath $SourcePath -ProjectName $ProjectName -ProfileName $ProfileName -Mirror:$mirror
             return
         }
-        'sftp' {
-            Invoke-DeploymentSftpTransport -DeploySettings $DeploySettings -SourcePath $SourcePath -ProjectName $ProjectName -ProfileName $ProfileName -Mirror:$mirror -NonInteractive:$NonInteractive
-            return
-        }
         'openssh' {
-            Invoke-DeploymentOpenSshTransport -DeploySettings $DeploySettings -SourcePath $SourcePath -ProjectName $ProjectName -ProfileName $ProfileName -Mirror:$mirror
+            Invoke-DeploymentOpenSshTransport -DeploySettings $DeploySettings -SourcePath $SourcePath -ProjectName $ProjectName -ProfileName $ProfileName -Mirror:$mirror -NonInteractive:$NonInteractive
             return
         }
         'custom' {
@@ -1662,113 +1658,6 @@ function Invoke-DeploymentLocalTransport {
 
     Write-Information ("Deployed {0} to local path {1} ({2} files)." -f $ProjectName, $destination, $files.Count)
     Write-DeploymentVerbose ("Local {0}: deployed {1} file(s) to {2} (mirror={3})" -f $ProjectName, $files.Count, $destination, $mirror.IsPresent)
-}
-
-function Invoke-DeploymentSftpTransport {
-    param(
-        [Parameter(Mandatory)]$DeploySettings,
-        [Parameter(Mandatory)][string]$SourcePath,
-        [Parameter(Mandatory)][string]$ProjectName,
-        [Parameter(Mandatory)][string]$ProfileName,
-        [switch]$Mirror,
-        [switch]$NonInteractive
-    )
-
-    $server = [string](Get-DeploymentValue $DeploySettings 'Server' '')
-    $userName = [string](Get-DeploymentValue $DeploySettings 'UserName' '')
-    $remotePath = [string](Get-DeploymentValue $DeploySettings 'RemotePath' '')
-    $port = [int](Get-DeploymentValue $DeploySettings 'Port' 22)
-
-    if ([string]::IsNullOrWhiteSpace($server) -or [string]::IsNullOrWhiteSpace($userName) -or [string]::IsNullOrWhiteSpace($remotePath)) {
-        throw ("Deployment profile '{0}': Sftp transport requires Server, UserName, and RemotePath for {1}." -f $ProfileName, $ProjectName)
-    }
-
-    $passwordSecret = [string](Get-DeploymentValue $DeploySettings 'PasswordSecret' '')
-    if ([string]::IsNullOrWhiteSpace($passwordSecret)) {
-        $passwordSecret = Get-DeploymentDefaultSecretName -ProfileName $ProfileName
-    }
-    $password = Get-DeploymentSecret -SecretName $passwordSecret -NonInteractive:$NonInteractive
-    $credential = [System.Management.Automation.PSCredential]::new($userName, $password)
-
-    if (-not (Get-Module -ListAvailable -Name Posh-SSH)) {
-        Write-Information 'Installing Posh-SSH module...'
-        $null = Install-Module -Name Posh-SSH -Scope CurrentUser -Force -AllowClobber
-    }
-    Import-Module Posh-SSH -ErrorAction Stop
-
-    $exclude = @(Get-DeploymentValue $DeploySettings 'Exclude' @())
-    $preserve = @(Get-DeploymentValue $DeploySettings 'Preserve' @())
-    $normalizedRemoteRoot = $remotePath.TrimEnd('/')
-    $files = @(Get-DeploymentOrderedFiles -Files @(Get-DeploymentFiles -SourcePath $SourcePath -Exclude $exclude))
-    Write-DeploymentVerbose ("Sftp {0}: {1}@{2}:{3} -> {4} ({5} files)" -f $ProjectName, $userName, $server, $port, $normalizedRemoteRoot, $files.Count)
-
-    $sshSession = $null
-    $sftpSession = $null
-    try {
-        $sshSession = New-SSHSession -ComputerName $server -Credential $credential -Port $port -AcceptKey -ErrorAction Stop
-        $sftpSession = New-SFTPSession -ComputerName $server -Credential $credential -Port $port -AcceptKey -ErrorAction Stop
-
-        $directories = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-        [void]$directories.Add($normalizedRemoteRoot)
-        foreach ($file in $files) {
-            $directory = if ([string]::IsNullOrWhiteSpace($file.Directory)) { $normalizedRemoteRoot } else { $normalizedRemoteRoot + '/' + $file.Directory }
-            [void]$directories.Add($directory)
-        }
-        $mkdirCommand = ($directories | ForEach-Object { "mkdir -p '" + $_.Replace("'", "'\''") + "'" }) -join ' && '
-        $mkdirResult = Invoke-SSHCommand -SessionId $sshSession.SessionId -Command $mkdirCommand -TimeOut 120
-        if ($mkdirResult.ExitStatus -ne 0) {
-            throw ("Remote directory creation failed: {0}" -f $mkdirResult.Error)
-        }
-
-        foreach ($file in $files) {
-            $remoteFile = $normalizedRemoteRoot + '/' + $file.RelativePath
-            $remoteDirectory = Split-Path -Parent $remoteFile
-            $remoteDirectory = $remoteDirectory.Replace('\', '/')
-            $isPreserved = $false
-            foreach ($pattern in $preserve) {
-                if (Test-DeploymentPathMatch $file.RelativePath $pattern) { $isPreserved = $true; break }
-            }
-            if ($isPreserved -and (Test-SFTPPath -SessionId $sftpSession.SessionId -Path $remoteFile)) {
-                Write-Information ("Preserved existing file: {0}" -f $file.RelativePath)
-                continue
-            }
-            $null = Set-SFTPItem -SessionId $sftpSession.SessionId -Path $file.LocalPath -Destination $remoteDirectory -Force -ErrorAction Stop
-        }
-
-        if ($Mirror.IsPresent) {
-            $desired = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-            foreach ($file in $files) { [void]$desired.Add($file.RelativePath) }
-            $prefix = if ($normalizedRemoteRoot -eq '') { '/' } else { $normalizedRemoteRoot + '/' }
-            $findCommand = 'find ' + (ConvertTo-DeploymentShellQuoted $normalizedRemoteRoot) + ' -type f 2>/dev/null'
-            $findResult = Invoke-SSHCommand -SessionId $sshSession.SessionId -Command $findCommand -TimeOut 120
-            if ($findResult.ExitStatus -ne 0) {
-                throw ("Remote file listing failed: {0}" -f $findResult.Error)
-            }
-            $removed = 0
-            foreach ($line in @($findResult.Output)) {
-                $remoteFile = ([string]$line).Trim()
-                if ([string]::IsNullOrWhiteSpace($remoteFile)) { continue }
-                if (-not $remoteFile.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
-                $relative = $remoteFile.Substring($prefix.Length).Replace('\', '/')
-                if ($desired.Contains($relative)) { continue }
-                if (Test-DeploymentPathPreserved -RelativePath $relative -Patterns $preserve) { continue }
-                $null = Remove-SFTPItem -SessionId $sftpSession.SessionId -Path $remoteFile -Force -ErrorAction Stop
-                $removed++
-            }
-            $cleanupCommand = 'find ' + (ConvertTo-DeploymentShellQuoted $normalizedRemoteRoot) + ' -mindepth 1 -depth -type d -empty -delete 2>/dev/null'
-            [void](Invoke-SSHCommand -SessionId $sshSession.SessionId -Command $cleanupCommand -TimeOut 120)
-            if ($removed -gt 0) {
-                Write-Information ("Removed {0} stale remote file(s) under {1}." -f $removed, $normalizedRemoteRoot)
-            }
-        }
-
-        Write-Information ("Deployed {0} to {1}:{2} ({3} files)." -f $ProjectName, $server, $normalizedRemoteRoot, $files.Count)
-        Write-DeploymentVerbose ("Sftp {0}: deployed {1} file(s) to {2}:{3}" -f $ProjectName, $files.Count, $server, $normalizedRemoteRoot)
-    }
-    finally {
-        if ($null -ne $sftpSession) { Remove-SFTPSession -SessionId $sftpSession.SessionId -ErrorAction SilentlyContinue | Out-Null }
-        if ($null -ne $sshSession) { Remove-SSHSession -SessionId $sshSession.SessionId -ErrorAction SilentlyContinue | Out-Null }
-    }
 }
 
 function Resolve-DeploymentUserPath {
@@ -1906,6 +1795,43 @@ function Get-DeploymentOpenSshClient {
     return $command.Path
 }
 
+function Set-DeploymentOpenSshAskPassEnvironment {
+    param([Parameter(Mandatory)][string]$SecretName)
+
+    $secretPath = Get-DeploymentSecretFilePath -SecretName $SecretName
+    if (-not (Test-Path -LiteralPath $secretPath -PathType Leaf)) {
+        throw ("Deployment password secret file not found: {0}" -f $secretPath)
+    }
+    $askPassPath = Join-Path $PSScriptRoot 'ssh-askpass.cmd'
+    if (-not (Test-Path -LiteralPath $askPassPath -PathType Leaf)) {
+        throw ("OpenSSH askpass launcher not found: {0}" -f $askPassPath)
+    }
+
+    $names = @('SSH_ASKPASS', 'SSH_ASKPASS_REQUIRE', 'REPEATERS_SSH_ASKPASS_SECRET_FILE')
+    $previous = @{}
+    foreach ($name in $names) {
+        $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    }
+    [Environment]::SetEnvironmentVariable('SSH_ASKPASS', $askPassPath, 'Process')
+    [Environment]::SetEnvironmentVariable('SSH_ASKPASS_REQUIRE', 'force', 'Process')
+    [Environment]::SetEnvironmentVariable('REPEATERS_SSH_ASKPASS_SECRET_FILE', $secretPath, 'Process')
+    return $previous
+}
+
+function Restore-DeploymentOpenSshAskPassEnvironment {
+    param([Parameter(Mandatory)]$Previous)
+
+    foreach ($name in $Previous.Keys) {
+        $value = $Previous[$name]
+        if ([string]::IsNullOrEmpty($value)) {
+            Remove-Item -Path ("Env:{0}" -f $name) -ErrorAction SilentlyContinue
+        }
+        else {
+            [Environment]::SetEnvironmentVariable($name, [string]$value, 'Process')
+        }
+    }
+}
+
 function Invoke-DeploymentOpenSshFileUpload {
     param(
         [Parameter(Mandatory)][string]$ProfileName,
@@ -1916,7 +1842,8 @@ function Invoke-DeploymentOpenSshFileUpload {
         [string[]]$Preserve = @(),
         [switch]$Mirror,
         [string[]]$PostCommands = @(),
-        [string]$RestartServiceCommand = ''
+        [string]$RestartServiceCommand = '',
+        [switch]$NonInteractive
     )
 
     $server = [string](Get-DeploymentValue $DeploySettings 'Server' '')
@@ -1948,195 +1875,210 @@ function Invoke-DeploymentOpenSshFileUpload {
     $target = "{0}@{1}" -f $userName, $server
     Write-DeploymentVerbose ("OpenSsh {0}: {1}:{2}{3} -> {4} ({5} files)" -f $ProjectName, $target, $port, $(if ($isWindowsRemote) { ' [Windows remote]' } else { '' }), $remoteRoot, $Files.Count)
 
-    $commonArgs = @('-o', 'BatchMode=yes')
-    if (-not [string]::IsNullOrWhiteSpace($identityFile)) { $commonArgs += @('-i', $identityFile) }
-    $sshArgs = @($commonArgs + @('-p', [string]$port, $target))
-    $sftpArgs = @($commonArgs + @('-P', [string]$port))
-
-    $pathComparer = if ($isWindowsRemote) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
-    $skipped = [System.Collections.Generic.HashSet[string]]::new($pathComparer)
-    foreach ($file in $Files) {
-        if (-not (Test-DeploymentPathPreserved -RelativePath $file.RelativePath -Patterns $Preserve)) { continue }
-        $remoteFile = Join-DeploymentRemotePath -Root $remoteRoot -RelativePath $file.RelativePath -Windows:$isWindowsRemote
-        $exists = $false
-        if ($isWindowsRemote) {
-            $quoted = ConvertTo-DeploymentPowerShellSingleQuoted $remoteFile
-            $check = Invoke-DeploymentWindowsRemotePowerShell `
-                -SshPath $ssh `
-                -SshArgs $sshArgs `
-                -Script ("if (Test-Path -LiteralPath $quoted) { exit 0 } else { exit 2 }") `
-                -FailureMessage 'Remote file check failed' `
-                -ReturnExitCode
-            if ($check.ExitCode -notin @(0, 2)) {
-                throw ("Remote file check failed: {0}" -f (($check.Output -join ' ').Trim()))
-            }
-            $exists = $check.ExitCode -eq 0
-        }
-        else {
-            $checkCommand = "test -e " + (ConvertTo-DeploymentShellQuoted $remoteFile)
-            $null = & $ssh @sshArgs $checkCommand 2>$null
-            $exists = $LASTEXITCODE -eq 0
-        }
-        if ($exists) {
-            Write-Information ("Preserved existing file: {0}" -f $file.RelativePath)
-            [void]$skipped.Add($file.RelativePath)
-        }
-    }
-
-    $uploadFiles = @(Get-DeploymentOrderedFiles -Files @($Files | Where-Object { -not $skipped.Contains($_.RelativePath) }))
-    Write-DeploymentVerbose ("OpenSsh {0}: uploading {1} file(s), preserving {2} existing file(s)" -f $ProjectName, $uploadFiles.Count, $skipped.Count)
-    if ($uploadFiles.Count -gt 0) {
-        $directories = [System.Collections.Generic.HashSet[string]]::new($pathComparer)
-        [void]$directories.Add($remoteRoot)
-        foreach ($file in $uploadFiles) {
-            $directory = Join-DeploymentRemotePath -Root $remoteRoot -RelativePath ([string]$file.Directory) -Windows:$isWindowsRemote
-            [void]$directories.Add($directory)
-        }
-        if ($isWindowsRemote) {
-            Initialize-DeploymentWindowsRemoteDirectories -SshPath $ssh -SshArgs $sshArgs -Directories @($directories)
-        }
-        else {
-            $mkdirCommand = 'mkdir -p ' + (($directories | ForEach-Object { ConvertTo-DeploymentShellQuoted $_ }) -join ' ')
-            $mkdirResult = & $ssh @sshArgs $mkdirCommand 2>&1
-            if ($LASTEXITCODE -ne 0) {
-                throw ("Remote directory creation failed: {0}" -f ($mkdirResult -join ' '))
-            }
+    $passwordSecret = [string](Get-DeploymentValue $DeploySettings 'PasswordSecret' '')
+    $usePassword = -not [string]::IsNullOrWhiteSpace($passwordSecret)
+    $previousAskPassEnvironment = $null
+    try {
+        if ($usePassword) {
+            $null = Get-DeploymentSecret -SecretName $passwordSecret -NonInteractive:$NonInteractive
+            $previousAskPassEnvironment = Set-DeploymentOpenSshAskPassEnvironment -SecretName $passwordSecret
         }
 
-        $localRoot = [System.IO.Path]::GetFullPath($LocalRoot)
-        if (-not $isWindowsRemote) { $localRoot = $localRoot.Replace('\', '/') }
-        $batchLines = [System.Collections.Generic.List[string]]::new()
-        $batchLines.Add('lcd "' + $localRoot + '"')
-        foreach ($file in $uploadFiles) {
+        $commonArgs = if ($usePassword) { @('-o', 'BatchMode=no', '-o', 'NumberOfPasswordPrompts=1') } else { @('-o', 'BatchMode=yes') }
+        if (-not [string]::IsNullOrWhiteSpace($identityFile)) { $commonArgs += @('-i', $identityFile) }
+        $sshArgs = @($commonArgs + @('-p', [string]$port, $target))
+        $sftpArgs = @($commonArgs + @('-P', [string]$port))
+
+        $pathComparer = if ($isWindowsRemote) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+        $skipped = [System.Collections.Generic.HashSet[string]]::new($pathComparer)
+        foreach ($file in $Files) {
+            if (-not (Test-DeploymentPathPreserved -RelativePath $file.RelativePath -Patterns $Preserve)) { continue }
             $remoteFile = Join-DeploymentRemotePath -Root $remoteRoot -RelativePath $file.RelativePath -Windows:$isWindowsRemote
-            $batchLines.Add('put "' + $file.RelativePath + '" "' + $remoteFile + '"')
-        }
-        Invoke-DeploymentSftpBatch -SftpPath $sftp -SftpArgs $sftpArgs -Target $target -Lines @($batchLines.ToArray()) -FailureMessage 'SFTP upload failed'
-        Write-DeploymentVerbose ("OpenSsh {0}: upload complete" -f $ProjectName)
-    }
-
-    if ($Mirror.IsPresent) {
-        $desired = [System.Collections.Generic.HashSet[string]]::new($pathComparer)
-        foreach ($file in $Files) { [void]$desired.Add($file.RelativePath) }
-        $relativeFiles = [System.Collections.Generic.List[string]]::new()
-        if ($isWindowsRemote) {
-            $listScript = @'
-$root = __ROOT__
-if (Test-Path -LiteralPath $root) {
-    $prefix = $root.TrimEnd('\') + '\'
-    Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
-        if ($_.FullName.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-            $_.FullName.Substring($prefix.Length).Replace('\', '/')
-        }
-    }
-}
-'@.Replace('__ROOT__', (ConvertTo-DeploymentPowerShellSingleQuoted $remoteRoot))
-            $findOutput = Invoke-DeploymentWindowsRemotePowerShell -SshPath $ssh -SshArgs $sshArgs -Script $listScript -FailureMessage 'Remote file listing failed'
-            foreach ($line in @($findOutput)) {
-                $relative = ([string]$line).Trim().Replace('\', '/')
-                if (-not [string]::IsNullOrWhiteSpace($relative)) { $relativeFiles.Add($relative) }
-            }
-        }
-        else {
-            $prefix = if ($remoteRoot -eq '/') { '/' } else { $remoteRoot + '/' }
-            $findCommand = 'find ' + (ConvertTo-DeploymentShellQuoted $remoteRoot) + ' -type f 2>/dev/null'
-            $findOutput = & $ssh @sshArgs $findCommand 2>$null
-            if ($LASTEXITCODE -ne 0) {
-                throw ("Remote file listing failed: {0}" -f ($findOutput -join ' '))
-            }
-            foreach ($line in @($findOutput)) {
-                $remoteFile = ([string]$line).Trim()
-                if ([string]::IsNullOrWhiteSpace($remoteFile)) { continue }
-                if (-not $remoteFile.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
-                $relative = $remoteFile.Substring($prefix.Length).Replace('\', '/')
-                if (-not [string]::IsNullOrWhiteSpace($relative)) { $relativeFiles.Add($relative) }
-            }
-        }
-
-        $stale = [System.Collections.Generic.List[string]]::new()
-        foreach ($relative in $relativeFiles) {
-            if ($desired.Contains($relative)) { continue }
-            if (Test-DeploymentPathPreserved -RelativePath $relative -Patterns $Preserve) { continue }
-            $stale.Add($relative)
-        }
-        if ($stale.Count -gt 0) {
+            $exists = $false
             if ($isWindowsRemote) {
-                for ($offset = 0; $offset -lt $stale.Count; $offset += 100) {
-                    $chunk = $stale | Select-Object -Skip $offset -First 100 | ForEach-Object {
-                        'rm "' + (Join-DeploymentRemotePath -Root $remoteRoot -RelativePath $_ -Windows) + '"'
-                    }
-                    Invoke-DeploymentSftpBatch -SftpPath $sftp -SftpArgs $sftpArgs -Target $target -Lines @($chunk) -FailureMessage 'Removing stale remote files failed'
+                $quoted = ConvertTo-DeploymentPowerShellSingleQuoted $remoteFile
+                $check = Invoke-DeploymentWindowsRemotePowerShell `
+                    -SshPath $ssh `
+                    -SshArgs $sshArgs `
+                    -Script ("if (Test-Path -LiteralPath $quoted) { exit 0 } else { exit 2 }") `
+                    -FailureMessage 'Remote file check failed' `
+                    -ReturnExitCode
+                if ($check.ExitCode -notin @(0, 2)) {
+                    throw ("Remote file check failed: {0}" -f (($check.Output -join ' ').Trim()))
+                }
+                $exists = $check.ExitCode -eq 0
+            }
+            else {
+                $checkCommand = "test -e " + (ConvertTo-DeploymentShellQuoted $remoteFile)
+                $null = & $ssh @sshArgs $checkCommand 2>$null
+                $exists = $LASTEXITCODE -eq 0
+            }
+            if ($exists) {
+                Write-Information ("Preserved existing file: {0}" -f $file.RelativePath)
+                [void]$skipped.Add($file.RelativePath)
+            }
+        }
+
+        $uploadFiles = @(Get-DeploymentOrderedFiles -Files @($Files | Where-Object { -not $skipped.Contains($_.RelativePath) }))
+        Write-DeploymentVerbose ("OpenSsh {0}: uploading {1} file(s), preserving {2} existing file(s)" -f $ProjectName, $uploadFiles.Count, $skipped.Count)
+        if ($uploadFiles.Count -gt 0) {
+            $directories = [System.Collections.Generic.HashSet[string]]::new($pathComparer)
+            [void]$directories.Add($remoteRoot)
+            foreach ($file in $uploadFiles) {
+                $directory = Join-DeploymentRemotePath -Root $remoteRoot -RelativePath ([string]$file.Directory) -Windows:$isWindowsRemote
+                [void]$directories.Add($directory)
+            }
+            if ($isWindowsRemote) {
+                Initialize-DeploymentWindowsRemoteDirectories -SshPath $ssh -SshArgs $sshArgs -Directories @($directories)
+            }
+            else {
+                $mkdirCommand = 'mkdir -p ' + (($directories | ForEach-Object { ConvertTo-DeploymentShellQuoted $_ }) -join ' ')
+                $mkdirResult = & $ssh @sshArgs $mkdirCommand 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    throw ("Remote directory creation failed: {0}" -f ($mkdirResult -join ' '))
+                }
+            }
+
+            $localRoot = [System.IO.Path]::GetFullPath($LocalRoot)
+            if (-not $isWindowsRemote) { $localRoot = $localRoot.Replace('\', '/') }
+            $batchLines = [System.Collections.Generic.List[string]]::new()
+            $batchLines.Add('lcd "' + $localRoot + '"')
+            foreach ($file in $uploadFiles) {
+                $remoteFile = Join-DeploymentRemotePath -Root $remoteRoot -RelativePath $file.RelativePath -Windows:$isWindowsRemote
+                $batchLines.Add('put "' + $file.RelativePath + '" "' + $remoteFile + '"')
+            }
+            Invoke-DeploymentSftpBatch -SftpPath $sftp -SftpArgs $sftpArgs -Target $target -Lines @($batchLines.ToArray()) -FailureMessage 'SFTP upload failed'
+            Write-DeploymentVerbose ("OpenSsh {0}: upload complete" -f $ProjectName)
+        }
+
+        if ($Mirror.IsPresent) {
+            $desired = [System.Collections.Generic.HashSet[string]]::new($pathComparer)
+            foreach ($file in $Files) { [void]$desired.Add($file.RelativePath) }
+            $relativeFiles = [System.Collections.Generic.List[string]]::new()
+            if ($isWindowsRemote) {
+                $listScript = @'
+    $root = __ROOT__
+    if (Test-Path -LiteralPath $root) {
+        $prefix = $root.TrimEnd('\') + '\'
+        Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.FullName.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $_.FullName.Substring($prefix.Length).Replace('\', '/')
+            }
+        }
+    }
+'@.Replace('__ROOT__', (ConvertTo-DeploymentPowerShellSingleQuoted $remoteRoot))
+                $findOutput = Invoke-DeploymentWindowsRemotePowerShell -SshPath $ssh -SshArgs $sshArgs -Script $listScript -FailureMessage 'Remote file listing failed'
+                foreach ($line in @($findOutput)) {
+                    $relative = ([string]$line).Trim().Replace('\', '/')
+                    if (-not [string]::IsNullOrWhiteSpace($relative)) { $relativeFiles.Add($relative) }
                 }
             }
             else {
-                for ($offset = 0; $offset -lt $stale.Count; $offset += 50) {
-                    $chunk = $stale | Select-Object -Skip $offset -First 50 | ForEach-Object {
-                        ConvertTo-DeploymentShellQuoted (Join-DeploymentRemotePath -Root $remoteRoot -RelativePath $_)
-                    }
-                    $removeCommand = 'rm -f -- ' + ($chunk -join ' ')
-                    $removeResult = & $ssh @sshArgs $removeCommand 2>&1
-                    if ($LASTEXITCODE -ne 0) {
-                        throw ("Removing stale remote files failed: {0}" -f ($removeResult -join ' '))
-                    }
+                $prefix = if ($remoteRoot -eq '/') { '/' } else { $remoteRoot + '/' }
+                $findCommand = 'find ' + (ConvertTo-DeploymentShellQuoted $remoteRoot) + ' -type f 2>/dev/null'
+                $findOutput = & $ssh @sshArgs $findCommand 2>$null
+                if ($LASTEXITCODE -ne 0) {
+                    throw ("Remote file listing failed: {0}" -f ($findOutput -join ' '))
+                }
+                foreach ($line in @($findOutput)) {
+                    $remoteFile = ([string]$line).Trim()
+                    if ([string]::IsNullOrWhiteSpace($remoteFile)) { continue }
+                    if (-not $remoteFile.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
+                    $relative = $remoteFile.Substring($prefix.Length).Replace('\', '/')
+                    if (-not [string]::IsNullOrWhiteSpace($relative)) { $relativeFiles.Add($relative) }
                 }
             }
-            Write-Information ("Removed {0} stale remote file(s) under {1}." -f $stale.Count, $remoteRoot)
-            Write-DeploymentVerbose ("OpenSsh {0}: removed {1} stale remote file(s) under {2}" -f $ProjectName, $stale.Count, $remoteRoot)
-        }
 
-        if ($isWindowsRemote) {
-            $cleanupScript = @'
-$root = __ROOT__
-if (Test-Path -LiteralPath $root) {
-    Get-ChildItem -LiteralPath $root -Recurse -Directory -Force -ErrorAction SilentlyContinue |
-        Sort-Object { $_.FullName.Length } -Descending |
-        ForEach-Object {
-            if (@(Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue).Count -eq 0) {
-                Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+            $stale = [System.Collections.Generic.List[string]]::new()
+            foreach ($relative in $relativeFiles) {
+                if ($desired.Contains($relative)) { continue }
+                if (Test-DeploymentPathPreserved -RelativePath $relative -Patterns $Preserve) { continue }
+                $stale.Add($relative)
             }
-        }
-}
-'@.Replace('__ROOT__', (ConvertTo-DeploymentPowerShellSingleQuoted $remoteRoot))
-            Invoke-DeploymentWindowsRemotePowerShell -SshPath $ssh -SshArgs $sshArgs -Script $cleanupScript -FailureMessage 'Remote directory cleanup failed' | Out-Null
-        }
-        else {
-            $cleanupCommand = 'find ' + (ConvertTo-DeploymentShellQuoted $remoteRoot) + ' -mindepth 1 -depth -type d -empty -delete 2>/dev/null'
-            [void](& $ssh @sshArgs $cleanupCommand 2>$null)
-        }
-    }
-
-    if ($PostCommands.Count -gt 0) {
-        if ($isWindowsRemote) {
-            Invoke-DeploymentWindowsRemotePowerShell -SshPath $ssh -SshArgs $sshArgs -Script ($PostCommands -join "`n") -FailureMessage 'Remote post-deploy step failed' | Out-Null
-        }
-        else {
-            $postCommand = $PostCommands -join ' && '
-            $postOutput = & $ssh @sshArgs $postCommand 2>&1
-            if ($LASTEXITCODE -ne 0) {
-                throw ("Remote post-deploy step failed: {0}" -f ($postOutput -join ' '))
+            if ($stale.Count -gt 0) {
+                if ($isWindowsRemote) {
+                    for ($offset = 0; $offset -lt $stale.Count; $offset += 100) {
+                        $chunk = $stale | Select-Object -Skip $offset -First 100 | ForEach-Object {
+                            'rm "' + (Join-DeploymentRemotePath -Root $remoteRoot -RelativePath $_ -Windows) + '"'
+                        }
+                        Invoke-DeploymentSftpBatch -SftpPath $sftp -SftpArgs $sftpArgs -Target $target -Lines @($chunk) -FailureMessage 'Removing stale remote files failed'
+                    }
+                }
+                else {
+                    for ($offset = 0; $offset -lt $stale.Count; $offset += 50) {
+                        $chunk = $stale | Select-Object -Skip $offset -First 50 | ForEach-Object {
+                            ConvertTo-DeploymentShellQuoted (Join-DeploymentRemotePath -Root $remoteRoot -RelativePath $_)
+                        }
+                        $removeCommand = 'rm -f -- ' + ($chunk -join ' ')
+                        $removeResult = & $ssh @sshArgs $removeCommand 2>&1
+                        if ($LASTEXITCODE -ne 0) {
+                            throw ("Removing stale remote files failed: {0}" -f ($removeResult -join ' '))
+                        }
+                    }
+                }
+                Write-Information ("Removed {0} stale remote file(s) under {1}." -f $stale.Count, $remoteRoot)
+                Write-DeploymentVerbose ("OpenSsh {0}: removed {1} stale remote file(s) under {2}" -f $ProjectName, $stale.Count, $remoteRoot)
             }
-        }
-    }
 
-    if (-not [string]::IsNullOrWhiteSpace($RestartServiceCommand)) {
-        try {
             if ($isWindowsRemote) {
-                Invoke-DeploymentWindowsRemotePowerShell -SshPath $ssh -SshArgs $sshArgs -Script $RestartServiceCommand -FailureMessage 'Service restart failed' | Out-Null
+                $cleanupScript = @'
+    $root = __ROOT__
+    if (Test-Path -LiteralPath $root) {
+        Get-ChildItem -LiteralPath $root -Recurse -Directory -Force -ErrorAction SilentlyContinue |
+            Sort-Object { $_.FullName.Length } -Descending |
+            ForEach-Object {
+                if (@(Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+                    Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+                }
+            }
+    }
+'@.Replace('__ROOT__', (ConvertTo-DeploymentPowerShellSingleQuoted $remoteRoot))
+                Invoke-DeploymentWindowsRemotePowerShell -SshPath $ssh -SshArgs $sshArgs -Script $cleanupScript -FailureMessage 'Remote directory cleanup failed' | Out-Null
             }
             else {
-                $restartOutput = & $ssh @sshArgs $RestartServiceCommand 2>&1
-                if ($LASTEXITCODE -ne 0) { throw (($restartOutput -join ' ')) }
+                $cleanupCommand = 'find ' + (ConvertTo-DeploymentShellQuoted $remoteRoot) + ' -mindepth 1 -depth -type d -empty -delete 2>/dev/null'
+                [void](& $ssh @sshArgs $cleanupCommand 2>$null)
             }
-            Write-Information ("Restarted service using: {0}" -f $RestartServiceCommand)
-            Write-DeploymentVerbose ("OpenSsh {0}: restarted service using: {1}" -f $ProjectName, $RestartServiceCommand)
         }
-        catch {
-            Write-Warning ("Service restart failed (files are deployed): {0}" -f $_.Exception.Message)
+
+        if ($PostCommands.Count -gt 0) {
+            if ($isWindowsRemote) {
+                Invoke-DeploymentWindowsRemotePowerShell -SshPath $ssh -SshArgs $sshArgs -Script ($PostCommands -join "`n") -FailureMessage 'Remote post-deploy step failed' | Out-Null
+            }
+            else {
+                $postCommand = $PostCommands -join ' && '
+                $postOutput = & $ssh @sshArgs $postCommand 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    throw ("Remote post-deploy step failed: {0}" -f ($postOutput -join ' '))
+                }
+            }
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($RestartServiceCommand)) {
+            try {
+                if ($isWindowsRemote) {
+                    Invoke-DeploymentWindowsRemotePowerShell -SshPath $ssh -SshArgs $sshArgs -Script $RestartServiceCommand -FailureMessage 'Service restart failed' | Out-Null
+                }
+                else {
+                    $restartOutput = & $ssh @sshArgs $RestartServiceCommand 2>&1
+                    if ($LASTEXITCODE -ne 0) { throw (($restartOutput -join ' ')) }
+                }
+                Write-Information ("Restarted service using: {0}" -f $RestartServiceCommand)
+                Write-DeploymentVerbose ("OpenSsh {0}: restarted service using: {1}" -f $ProjectName, $RestartServiceCommand)
+            }
+            catch {
+                Write-Warning ("Service restart failed (files are deployed): {0}" -f $_.Exception.Message)
+            }
+        }
+
+        Write-Information ("Deployed {0} to {1}:{2} ({3} files)." -f $ProjectName, $server, $remoteRoot, $uploadFiles.Count)
+        Write-DeploymentVerbose ("OpenSsh {0}: deployed {1} file(s) to {2}:{3}" -f $ProjectName, $uploadFiles.Count, $server, $remoteRoot)
+    }
+    finally {
+        if ($null -ne $previousAskPassEnvironment) {
+            Restore-DeploymentOpenSshAskPassEnvironment -Previous $previousAskPassEnvironment
         }
     }
-
-    Write-Information ("Deployed {0} to {1}:{2} ({3} files)." -f $ProjectName, $server, $remoteRoot, $uploadFiles.Count)
-    Write-DeploymentVerbose ("OpenSsh {0}: deployed {1} file(s) to {2}:{3}" -f $ProjectName, $uploadFiles.Count, $server, $remoteRoot)
 }
 
 function Invoke-DeploymentOpenSshTransport {
@@ -2145,7 +2087,8 @@ function Invoke-DeploymentOpenSshTransport {
         [Parameter(Mandatory)][string]$SourcePath,
         [Parameter(Mandatory)][string]$ProjectName,
         [Parameter(Mandatory)][string]$ProfileName,
-        [switch]$Mirror
+        [switch]$Mirror,
+        [switch]$NonInteractive
     )
 
     $exclude = @(Get-DeploymentValue $DeploySettings 'Exclude' @())
@@ -2158,7 +2101,8 @@ function Invoke-DeploymentOpenSshTransport {
         -LocalRoot $SourcePath `
         -Files $files `
         -Preserve $preserve `
-        -Mirror:$Mirror
+        -Mirror:$Mirror `
+        -NonInteractive:$NonInteractive
 }
 
 function Get-AprsServerDeploymentFiles {
@@ -2197,7 +2141,8 @@ function Invoke-DeploymentAprsServerOpenSshTransport {
     param(
         [Parameter(Mandatory)]$DeploySettings,
         [Parameter(Mandatory)][string]$ProjectRoot,
-        [Parameter(Mandatory)][string]$ProfileName
+        [Parameter(Mandatory)][string]$ProfileName,
+        [switch]$NonInteractive
     )
 
     $root = [System.IO.Path]::GetFullPath($ProjectRoot)
@@ -2222,7 +2167,8 @@ function Invoke-DeploymentAprsServerOpenSshTransport {
         -Files $files `
         -Preserve @('config/banned*.json') `
         -PostCommands $postCommands `
-        -RestartServiceCommand 'sudo -n systemctl restart genxdev-aprs-ingest'
+        -RestartServiceCommand 'sudo -n systemctl restart genxdev-aprs-ingest' `
+        -NonInteractive:$NonInteractive
 
     Write-Information ("Install Apache/PHP: sudo bash {0}/install-apache-php.sh --app-dir {0} --port 8099" -f $remoteRoot)
 }
@@ -2348,18 +2294,16 @@ function Write-DeploymentTransportOptionsHelp {
     Write-DeploymentInfo 'Choose how the build output is published:'
     if ($IsAprsServer) {
         Write-DeploymentBullet -Label 'None' -Text 'Build only; nothing is uploaded or deployed.'
-        Write-DeploymentBullet -Label 'Sftp' -Text 'Uploads with Posh-SSH password authentication (stores the password encrypted locally). Limitation: does NOT use SSH config, ssh-agent, keys, or SSH certificates. Preserves config.php and banned lists; does not mirror.'
-        Write-DeploymentBullet -Label 'OpenSsh' -Text 'Uploads with the system OpenSSH client (ssh/sftp). Uses SSH config, ssh-agent, keys, and SSH certificates; no password stored; IdentityFile optional. Does not mirror.'
+        Write-DeploymentBullet -Label 'OpenSsh' -Text 'Uploads with the system OpenSSH client (ssh/sftp). Uses SSH config, ssh-agent, keys, and SSH certificates; optional stored password secret via the OpenSSH askpass helper; IdentityFile optional. Leaving the password secret empty requires working non-interactive SSH config, ssh-agent, key, or certificate authentication. Does not mirror.'
         Write-DeploymentBullet -Label 'Custom' -Text 'Runs your own deployment script; you control copying/cleanup.'
-        Write-DeploymentBullet -Label 'Restart' -Text 'APRS deployments (Sftp/OpenSsh) always restart genxdev-aprs-ingest after upload.' -LabelColor 'yellow'
+        Write-DeploymentBullet -Label 'Restart' -Text 'APRS OpenSsh deployments always restart genxdev-aprs-ingest after upload.' -LabelColor 'yellow'
     }
     else {
         Write-DeploymentBullet -Label 'None' -Text 'Build only; nothing is uploaded or deployed.'
         Write-DeploymentBullet -Label 'Local' -Text 'Copies the build output to a local or UNC folder (no remote authentication).'
-        Write-DeploymentBullet -Label 'Sftp' -Text 'Uploads with Posh-SSH password authentication (stores the password encrypted locally). Limitation: does NOT use SSH config, ssh-agent, keys, or SSH certificates.'
-        Write-DeploymentBullet -Label 'OpenSsh' -Text 'Uploads with the system OpenSSH client (ssh/sftp). Uses SSH config, ssh-agent, keys, and SSH certificates; no password stored; IdentityFile optional.'
+        Write-DeploymentBullet -Label 'OpenSsh' -Text 'Uploads with the system OpenSSH client (ssh/sftp). Uses SSH config, ssh-agent, keys, and SSH certificates; optional stored password secret via the OpenSSH askpass helper; IdentityFile optional. Leaving the password secret empty requires working non-interactive SSH config, ssh-agent, key, or certificate authentication.'
         Write-DeploymentBullet -Label 'Custom' -Text 'Runs your own deployment script; you control copying/cleanup.'
-        Write-DeploymentBullet -Label 'Mirror' -Text 'Local, Sftp, and OpenSsh mirror by default: new files are uploaded and stale files not in the build output are deleted (Preserve patterns are kept); no server-side script is needed.' -LabelColor 'yellow'
+        Write-DeploymentBullet -Label 'Mirror' -Text 'Local and OpenSsh mirror by default: new files are uploaded and stale files not in the build output are deleted (Preserve patterns are kept); no server-side script is needed.' -LabelColor 'yellow'
     }
     GenXdev\Write-SpectreLine
 }
@@ -2914,26 +2858,19 @@ function Invoke-DeploySettingsEditor {
                     $choices += 'Preserve patterns: ' + (Join-DeploymentList (Get-DeploymentValue $DeploySettings 'Preserve' @()))
                 }
             }
-            'sftp' {
-                $choices += 'Server: ' + [string](Get-DeploymentValue $DeploySettings 'Server' '')
-                $choices += 'Port: ' + [string](Get-DeploymentValue $DeploySettings 'Port' 22)
-                $choices += 'User name: ' + [string](Get-DeploymentValue $DeploySettings 'UserName' '')
-                $choices += 'Remote path: ' + [string](Get-DeploymentValue $DeploySettings 'RemotePath' '')
-                if ($showFilePatterns) {
-                    $choices += 'Exclude patterns: ' + (Join-DeploymentList (Get-DeploymentValue $DeploySettings 'Exclude' @()))
-                    $choices += 'Preserve patterns: ' + (Join-DeploymentList (Get-DeploymentValue $DeploySettings 'Preserve' @()))
-                }
-                $choices += 'Set password now'
-            }
             'openssh' {
                 $choices += 'Server: ' + [string](Get-DeploymentValue $DeploySettings 'Server' '')
                 $choices += 'Port: ' + [string](Get-DeploymentValue $DeploySettings 'Port' 22)
                 $choices += 'User name: ' + [string](Get-DeploymentValue $DeploySettings 'UserName' '')
                 $choices += 'Remote path: ' + [string](Get-DeploymentValue $DeploySettings 'RemotePath' '')
                 $choices += 'Identity file (optional): ' + [string](Get-DeploymentValue $DeploySettings 'IdentityFile' '')
+                $choices += 'Password secret (optional): ' + [string](Get-DeploymentValue $DeploySettings 'PasswordSecret' '')
                 if ($showFilePatterns) {
                     $choices += 'Exclude patterns: ' + (Join-DeploymentList (Get-DeploymentValue $DeploySettings 'Exclude' @()))
                     $choices += 'Preserve patterns: ' + (Join-DeploymentList (Get-DeploymentValue $DeploySettings 'Preserve' @()))
+                }
+                if (-not [string]::IsNullOrWhiteSpace([string](Get-DeploymentValue $DeploySettings 'PasswordSecret' ''))) {
+                    $choices += 'Set password now'
                 }
             }
             'custom' {
@@ -2946,7 +2883,7 @@ function Invoke-DeploySettingsEditor {
         if ($null -eq $choice) { return }
 
         if ($choice -like 'Transport:*') {
-            $transportOptions = if ($IsAprsServer) { @('None', 'Sftp', 'OpenSsh', 'Custom') } else { @('None', 'Local', 'Sftp', 'OpenSsh', 'Custom') }
+            $transportOptions = if ($IsAprsServer) { @('None', 'OpenSsh', 'Custom') } else { @('None', 'Local', 'OpenSsh', 'Custom') }
             Write-DeploymentTransportOptionsHelp -IsAprsServer:$IsAprsServer
             $selected = Read-DeploymentMenuChoice -Title 'Transport' -Choices $transportOptions -Highlighted @($transport) -NoBack
             if ($selected) {
@@ -2985,6 +2922,11 @@ function Invoke-DeploySettingsEditor {
             $DeploySettings['IdentityFile'] = Read-DeploymentTextPrompt -Title 'Identity file (optional, e.g. ~/.ssh/id_ed25519)' -Default ([string](Get-DeploymentValue $DeploySettings 'IdentityFile' '')) -AllowClear
             continue
         }
+        if ($choice -like 'Password secret (optional):*') {
+            Write-DeploymentBullet -Label 'Password secret' -Text 'Optional; an OpenSSH password fallback secret is stored DPAPI-encrypted and supplied through the OpenSSH askpass helper. Leave empty to require working non-interactive SSH config, ssh-agent, key, or certificate authentication.' -LabelColor 'yellow'
+            $DeploySettings['PasswordSecret'] = Read-DeploymentTextPrompt -Title 'Password secret name (optional, file-name-safe)' -Default ([string](Get-DeploymentValue $DeploySettings 'PasswordSecret' '')) -AllowClear
+            continue
+        }
         if ($choice -like 'Exclude patterns:*') {
             $value = Read-DeploymentTextPrompt -Title 'Exclude patterns (comma separated)' -Default (Join-DeploymentList (Get-DeploymentValue $DeploySettings 'Exclude' @()))
             $DeploySettings['Exclude'] = @(Split-DeploymentList $value)
@@ -3006,7 +2948,7 @@ function Invoke-DeploySettingsEditor {
         if ($choice -eq 'Set password now') {
             $secretName = [string](Get-DeploymentValue $DeploySettings 'PasswordSecret' $DefaultSecretName)
             if ([string]::IsNullOrWhiteSpace($secretName)) { $secretName = $DefaultSecretName }
-            Write-DeploymentInfo 'Enter the SFTP password to store encrypted for this user, or leave empty to skip (for example when using SSH certificates via the OpenSsh transport).'
+            Write-DeploymentInfo 'Enter the deployment password to store encrypted for this user, or leave empty to skip.'
             $secret = Read-DeploymentTextPrompt -Title 'Password (optional; stored encrypted for this user; leave empty to skip)' -Secret
             if (-not [string]::IsNullOrEmpty($secret)) {
                 $secure = ConvertTo-DeploymentSecureString -Text $secret
@@ -3120,7 +3062,7 @@ function Invoke-DeploymentTransportWizardSettings {
 
     $options = @('None')
     if ($AllowLocal) { $options += 'Local' }
-    $options += @('Sftp', 'OpenSsh', 'Custom')
+    $options += @('OpenSsh', 'Custom')
 
     Write-DeploymentTransportOptionsHelp -IsAprsServer:(-not $AllowLocal)
     $selected = Read-DeploymentMenuChoice -Title ("{0} transport" -f $Label) -Choices $options -Highlighted @($current) -NoBack
@@ -3137,29 +3079,8 @@ function Invoke-DeploymentTransportWizardSettings {
             $DeploySettings['LocalPath'] = Read-DeploymentTextPrompt -Title 'Local path' -Default ([string](Get-DeploymentValue $DeploySettings 'LocalPath' ''))
             $DeploySettings['Mirror'] = Read-DeploymentConfirm -Title 'Mirror destination (delete files not in source)?' -Default ([bool](Get-DeploymentValue $DeploySettings 'Mirror' $true))
         }
-        'sftp' {
-            Write-DeploymentBullet -Label 'Sftp' -Text 'Uploads over SFTP using password authentication with an encrypted local password secret.'
-            $DeploySettings['Server'] = Read-DeploymentTextPrompt -Title 'Server' -Default ([string](Get-DeploymentValue $DeploySettings 'Server' ''))
-            $portText = Read-DeploymentTextPrompt -Title 'Port' -Default ([string](Get-DeploymentValue $DeploySettings 'Port' 22))
-            $port = 0
-            if ([int]::TryParse($portText, [ref]$port)) { $DeploySettings['Port'] = $port }
-            $DeploySettings['UserName'] = Read-DeploymentTextPrompt -Title 'User name' -Default ([string](Get-DeploymentValue $DeploySettings 'UserName' ''))
-            $DeploySettings['RemotePath'] = Read-DeploymentRemotePathPrompt -Default ([string](Get-DeploymentValue $DeploySettings 'RemotePath' '')) -IsAprsServer:(-not $AllowLocal) -UserName ([string](Get-DeploymentValue $DeploySettings 'UserName' ''))
-            $secretName = [string](Get-DeploymentValue $DeploySettings 'PasswordSecret' $DefaultSecretName)
-            if ([string]::IsNullOrWhiteSpace($secretName)) { $secretName = $DefaultSecretName }
-            if (-not (Test-DeploymentSecretAvailable -SecretName $secretName)) {
-                Write-DeploymentSecretPromptHeader `
-                    -Warning ("No usable stored password for SFTP secret '{0}' (missing, unreadable, or not decryptable for this user/machine)." -f $secretName) `
-                    -Instruction 'Leave the password empty to skip it; you can set it later under transport settings, or use the OpenSsh transport for SSH keys/certificates without a password.'
-                $secretText = Read-DeploymentTextPrompt -Title '>' -Secret
-                if (-not [string]::IsNullOrEmpty($secretText)) {
-                    $secretPath = Save-DeploymentSecret -SecretName $secretName -Password (ConvertTo-DeploymentSecureString -Text $secretText)
-                    GenXdev\Write-SpectreMarkupLine -Message ("[green]Stored encrypted password secret '{0}' at {1}[/]" -f (ConvertTo-DeploymentMarkup $secretName), (ConvertTo-DeploymentMarkup $secretPath))
-                }
-            }
-        }
         'openssh' {
-            Write-DeploymentBullet -Label 'OpenSsh' -Text 'Uploads using the system OpenSSH client, honoring your SSH config, ssh-agent, keys, and SSH certificates. No password is needed.'
+            Write-DeploymentBullet -Label 'OpenSsh' -Text 'Uploads using the system OpenSSH client, honoring your SSH config, ssh-agent, keys, and SSH certificates. An optional stored password secret provides password fallback via the OpenSSH askpass helper.'
             $DeploySettings['Server'] = Read-DeploymentTextPrompt -Title 'Server' -Default ([string](Get-DeploymentValue $DeploySettings 'Server' ''))
             $portText = Read-DeploymentTextPrompt -Title 'Port' -Default ([string](Get-DeploymentValue $DeploySettings 'Port' 22))
             $port = 0
@@ -3168,6 +3089,19 @@ function Invoke-DeploymentTransportWizardSettings {
             $DeploySettings['RemotePath'] = Read-DeploymentRemotePathPrompt -Default ([string](Get-DeploymentValue $DeploySettings 'RemotePath' '')) -IsAprsServer:(-not $AllowLocal) -UserName ([string](Get-DeploymentValue $DeploySettings 'UserName' ''))
             Write-DeploymentBullet -Label 'Identity file' -Text 'Optional (e.g. ~/.ssh/id_ed25519); leave empty to use your SSH configuration/agent.' -LabelColor 'yellow'
             $DeploySettings['IdentityFile'] = Read-DeploymentTextPrompt -Title 'Identity file (optional)' -Default ([string](Get-DeploymentValue $DeploySettings 'IdentityFile' '')) -AllowClear
+            Write-DeploymentBullet -Label 'Password secret' -Text ('Optional; leave empty to require working non-interactive SSH config, ssh-agent, key, or certificate authentication, or use {0} for a DPAPI-encrypted password fallback via OpenSSH askpass.' -f $DefaultSecretName) -LabelColor 'yellow'
+            $DeploySettings['PasswordSecret'] = Read-DeploymentTextPrompt -Title 'Password secret name (optional, file-name-safe)' -Default ([string](Get-DeploymentValue $DeploySettings 'PasswordSecret' '')) -AllowClear
+            $passwordSecret = [string](Get-DeploymentValue $DeploySettings 'PasswordSecret' '')
+            if (-not [string]::IsNullOrWhiteSpace($passwordSecret) -and -not (Test-DeploymentSecretAvailable -SecretName $passwordSecret)) {
+                Write-DeploymentSecretPromptHeader `
+                    -Warning ("No usable stored password for OpenSSH secret '{0}' (missing, unreadable, or not decryptable for this user/machine)." -f $passwordSecret) `
+                    -Instruction 'Leave the password empty to skip it; you can set it later under transport settings; key/certificate authentication still works without it.'
+                $secretText = Read-DeploymentTextPrompt -Title '>' -Secret
+                if (-not [string]::IsNullOrEmpty($secretText)) {
+                    $secretPath = Save-DeploymentSecret -SecretName $passwordSecret -Password (ConvertTo-DeploymentSecureString -Text $secretText)
+                    GenXdev\Write-SpectreMarkupLine -Message ("[green]Stored encrypted password secret '{0}' at {1}[/]" -f (ConvertTo-DeploymentMarkup $passwordSecret), (ConvertTo-DeploymentMarkup $secretPath))
+                }
+            }
         }
         'custom' {
             Write-DeploymentBullet -Label 'Custom' -Text 'Runs your own deployment script with the configured arguments.'
@@ -3491,14 +3425,6 @@ function Save-DeploymentProfileFromEditor {
                         $checkFailed = $true
                     }
                 }
-                'sftp' {
-                    foreach ($field in @('Server', 'UserName', 'RemotePath')) {
-                        if ([string]::IsNullOrWhiteSpace([string](Get-DeploymentValue $deploy $field ''))) {
-                            GenXdev\Write-SpectreMarkupLine -Message ('[red]{0}: Sftp transport requires {1}.[/]' -f (ConvertTo-DeploymentMarkup $check.Label), $field)
-                            $checkFailed = $true
-                        }
-                    }
-                }
                 'openssh' {
                     foreach ($field in @('Server', 'UserName', 'RemotePath')) {
                         if ([string]::IsNullOrWhiteSpace([string](Get-DeploymentValue $deploy $field ''))) {
@@ -3514,6 +3440,10 @@ function Save-DeploymentProfileFromEditor {
                             $checkFailed = $true
                         }
                     }
+                    $passwordSecret = [string](Get-DeploymentValue $deploy 'PasswordSecret' '')
+                    if (-not $checkFailed -and -not [string]::IsNullOrWhiteSpace($passwordSecret) -and -not (Test-DeploymentSecretAvailable -SecretName $passwordSecret)) {
+                        GenXdev\Write-SpectreMarkupLine -Message ('[yellow]Warning: {0}: no usable stored OpenSsh password secret yet (missing, unreadable, or not decryptable for this user/machine). The profile can be saved; key/certificate authentication still works, and the password is prompted at deploy time if needed.[/]' -f (ConvertTo-DeploymentMarkup $check.Label))
+                    }
                 }
                 'custom' {
                     if ([string]::IsNullOrWhiteSpace([string](Get-DeploymentValue $deploy 'Script' ''))) {
@@ -3524,17 +3454,6 @@ function Save-DeploymentProfileFromEditor {
                 default {
                     GenXdev\Write-SpectreMarkupLine -Message ('[red]{0}: unsupported transport {1}.[/]' -f (ConvertTo-DeploymentMarkup $check.Label), (ConvertTo-DeploymentMarkup $transport))
                     $checkFailed = $true
-                }
-            }
-
-            if (-not $checkFailed -and $transport -ieq 'Sftp') {
-                $passwordSecret = [string](Get-DeploymentValue $deploy 'PasswordSecret' '')
-                if ([string]::IsNullOrWhiteSpace($passwordSecret)) {
-                    $prefix = if ($check.Label -ieq 'APRS server') { 'aprs-' } else { 'repeaters-' }
-                    $passwordSecret = Get-DeploymentDefaultSecretName -ProfileName $Name -Prefix $prefix
-                }
-                if (-not (Test-DeploymentSecretAvailable -SecretName $passwordSecret)) {
-                    GenXdev\Write-SpectreMarkupLine -Message ('[yellow]Warning: {0}: no usable stored Sftp password yet (missing, unreadable, or not decryptable for this user/machine). The profile can be saved; set the password later under transport settings (or use OpenSsh for SSH keys/certificates).[/]' -f (ConvertTo-DeploymentMarkup $check.Label))
                 }
             }
 
@@ -3932,14 +3851,19 @@ function Invoke-DeploymentProfileMenu {
                 'Delete profile' {
                     $confirmed = Read-DeploymentConfirm -Title ("Delete deployment profile '{0}'?" -f $profileName) -Default $false
                     if ($confirmed) {
-                        $passwordSecret = ''
-                        $repeaters = Get-DeploymentValue $profileData 'Repeaters' $null
-                        $passwordSecret = [string](Get-DeploymentValue (Get-DeploymentValue $repeaters 'Deploy' $null) 'PasswordSecret' '')
-                        if ([string]::IsNullOrWhiteSpace($passwordSecret)) {
-                            $passwordSecret = Get-DeploymentDefaultSecretName -ProfileName $profileName
+                        $passwordSecrets = [System.Collections.Generic.List[string]]::new()
+                        foreach ($sectionName in @('Repeaters', 'AprsServer')) {
+                            $section = Get-DeploymentValue $profileData $sectionName $null
+                            $secretName = [string](Get-DeploymentValue (Get-DeploymentValue $section 'Deploy' $null) 'PasswordSecret' '')
+                            if (-not [string]::IsNullOrWhiteSpace($secretName) -and -not $passwordSecrets.Contains($secretName) -and (Test-Path -LiteralPath (Get-DeploymentSecretFilePath -SecretName $secretName) -PathType Leaf)) {
+                                $passwordSecrets.Add($secretName)
+                            }
                         }
                         $mapsSecret = Get-DeploymentMapsKeySecretName -ProfileName $profileName
-                        $clearPassword = Read-DeploymentConfirm -Title ("Also delete stored password secret '{0}'?" -f $passwordSecret) -Default $false
+                        $clearPassword = $false
+                        if ($passwordSecrets.Count -gt 0) {
+                            $clearPassword = Read-DeploymentConfirm -Title ("Also delete stored password secret(s) {0}?" -f ($passwordSecrets -join ', ')) -Default $false
+                        }
                         $clearMapsKey = $false
                         if (Test-Path -LiteralPath (Get-DeploymentSecretFilePath -SecretName $mapsSecret) -PathType Leaf) {
                             $clearMapsKey = Read-DeploymentConfirm -Title ("Also delete stored Google Maps API key secret '{0}'?" -f $mapsSecret) -Default $false
@@ -3953,8 +3877,10 @@ function Invoke-DeploymentProfileMenu {
                             $defaultProfile = if ($remaining.Count -gt 0) { $remaining[0] } else { $null }
                         }
                         [void](Save-DeploymentSettings -Settings ([ordered]@{ DefaultProfile = $defaultProfile }))
-                        if ($clearPassword -and -not [string]::IsNullOrWhiteSpace($passwordSecret)) {
-                            Remove-DeploymentSecret -SecretName $passwordSecret
+                        if ($clearPassword) {
+                            foreach ($secretName in $passwordSecrets) {
+                                Remove-DeploymentSecret -SecretName $secretName
+                            }
                         }
                         if ($clearMapsKey) {
                             Remove-DeploymentSecret -SecretName $mapsSecret

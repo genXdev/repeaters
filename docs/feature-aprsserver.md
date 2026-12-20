@@ -24,8 +24,8 @@ in [`../projects/aprsserver`](../projects/aprsserver).
 
 ## Configuration
 
-`config/config.php` is ignored and never committed. `Sftp` and `OpenSsh`
-deployments create it from
+`config/config.php` is ignored and never committed. `OpenSsh`
+deployment creates it from
 [`config/config.sample.php`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/config/config.sample.php)
 when missing; `Custom` scripts and manual deployments must create it
 themselves. Set at least:
