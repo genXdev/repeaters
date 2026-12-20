@@ -11,7 +11,7 @@ import type {
   VoterSqlStateEvent
 } from "../shared/RepeaterModels.js";
 import { reconstructTelemetryState, RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
-import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
+import type { RepeaterHistoryAudioSource, RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { buildRepeaterEndpointUrl } from "../shared/RepeaterUrlBuilder.js";
 import { RepeaterAudioService } from "../RepeaterAudioService.js";
 import { RepeaterParrotPlayer, parsePersistedParrotSessionState } from "./RepeaterParrotPlayer.js";
@@ -26,7 +26,8 @@ import {
   isRepeaterAudioStreamEnabled,
   RepeaterAudioStreamChangedEventName,
   setRepeaterAudioStreamEnabled,
-  setRepeaterAudioStreamSuppressedByParrot
+  setRepeaterAudioStreamSuppressedByParrot,
+  setRepeaterAudioStreamSuppressedByPlayback
 } from "../RepeaterAudioStream.js";
 
 const DefaultWindowHours: number = 8;
@@ -91,9 +92,11 @@ const timelineStyles: string = `
     -webkit-tap-highlight-color: transparent;
 }
 
-.timeline-button:hover {
-    opacity: 1;
-    background-color: var(--repeater-color-button-hover-bg);
+@media (hover: hover) {
+    .timeline-button:hover {
+        opacity: 1;
+        background-color: var(--repeater-color-button-hover-bg);
+    }
 }
 
 .timeline-button:active {
@@ -635,12 +638,15 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       repeaterId: this.repeaterId ?? "",
       active: false,
       state: null,
-      at: null
+      at: null,
+      audioSource: null,
+      parrotActive: false
     });
 
     this.stopParrotTimers();
     this.parrotActivated = false;
     setRepeaterAudioStreamSuppressedByParrot(false);
+    setRepeaterAudioStreamSuppressedByPlayback(false);
     this.voterReceiversOpen = false;
     this.echoLinkReceiving = false;
     this.parrotPlayer?.dispose();
@@ -769,6 +775,15 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     setRepeaterAudioStreamEnabled(!enabled);
   }
 
+  private pauseAudioStreamForPlayback(): void {
+    if (this.parrotActivated) return;
+    if (isRepeaterAudioStreamEnabled()) setRepeaterAudioStreamSuppressedByPlayback(true);
+  }
+
+  private restoreAudioStreamAfterPlayback(): void {
+    setRepeaterAudioStreamSuppressedByPlayback(false);
+  }
+
   private toggleParrot(): void {
     if (!this.parrotActivated) {
       if (!this.parrotPlayer) return;
@@ -779,6 +794,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       this.parrotActivated = true;
       this.parrotFlashRed = false;
       setRepeaterAudioStreamSuppressedByParrot(true);
+      setRepeaterAudioStreamSuppressedByPlayback(false);
 
       this.audioService?.stop();
       this.currentRecording = null;
@@ -967,7 +983,14 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     if (!repeaterId) return;
 
     if (this.playState !== "playing" || this.cursorTime === null) {
-      this.dispatchHistoryState({ repeaterId: repeaterId, active: false, state: null, at: null });
+      this.dispatchHistoryState({
+        repeaterId: repeaterId,
+        active: false,
+        state: null,
+        at: null,
+        audioSource: null,
+        parrotActive: false
+      });
       return;
     }
 
@@ -978,7 +1001,14 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       const entries: TelemetryEntry[] = await this.getTelemetryBucket(bucketStart);
       if (repeaterId !== this.repeaterId) return;
       if (this.playState !== "playing" || this.cursorTime === null) {
-        this.dispatchHistoryState({ repeaterId: repeaterId, active: false, state: null, at: null });
+        this.dispatchHistoryState({
+          repeaterId: repeaterId,
+          active: false,
+          state: null,
+          at: null,
+          audioSource: null,
+          parrotActive: false
+        });
         return;
       }
 
@@ -995,10 +1025,40 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
         state = reconstructTelemetryState([...previousEntries, ...entries], currentAt);
       }
 
-      this.dispatchHistoryState({ repeaterId: repeaterId, active: true, state: state, at: currentAt });
+      this.dispatchHistoryState({
+        repeaterId: repeaterId,
+        active: true,
+        state: state,
+        at: currentAt,
+        audioSource: this.currentAudioSource(),
+        parrotActive: this.parrotActivated
+      });
     } catch (error) {
-      this.dispatchHistoryState({ repeaterId: repeaterId, active: true, state: null, at: requestedAt });
+      this.dispatchHistoryState({
+        repeaterId: repeaterId,
+        active: true,
+        state: null,
+        at: requestedAt,
+        audioSource: this.currentAudioSource(),
+        parrotActive: this.parrotActivated
+      });
     }
+  }
+
+  private currentAudioSource(): RepeaterHistoryAudioSource | null {
+    const recording: Recording | null = this.currentRecording;
+    if (!recording || this.cursorTime === null) return null;
+
+    for (const segment of recording.segments ?? []) {
+      const start: number = Date.parse(segment.start);
+      const end: number = Date.parse(segment.end);
+      if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+      if (this.cursorTime >= start && this.cursorTime < end) {
+        return segment.source === "echolink" ? "echolink" : "receiver";
+      }
+    }
+
+    return null;
   }
 
   private getTelemetryBucket(bucketStart: number): Promise<TelemetryEntry[]> {
@@ -1025,8 +1085,12 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   }
 
   private dispatchHistoryState(detail: RepeaterHistoryStateDetail): void {
-    const key: string = detail.active && detail.state
-      ? JSON.stringify(detail.state.events)
+    const key: string = detail.active
+      ? JSON.stringify([
+        detail.state ? detail.state.events : null,
+        detail.audioSource,
+        detail.parrotActive
+      ])
       : "inactive";
     if (key === this.lastReplayKey) return;
     this.lastReplayKey = key;
@@ -1240,6 +1304,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     }
     this.updateButtonStates();
     this.draw();
+    this.restoreAudioStreamAfterPlayback();
     this.restoreViewPosition(saved);
     this.scheduleHistoryState();
   }
@@ -1247,6 +1312,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   private async restorePausedPlayback(recording: Recording, wallTimeMs: number): Promise<void> {
     if (!this.audioService) return;
 
+    this.pauseAudioStreamForPlayback();
     const position: WallAudioPosition = this.wallToAudio(recording, wallTimeMs);
     this.currentRecording = recording;
     this.playState = "paused";
@@ -1267,6 +1333,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       this.playState = "stopped";
       this.updateButtonStates();
       this.draw();
+      this.restoreAudioStreamAfterPlayback();
       this.scheduleHistoryState();
       return;
     }
@@ -1696,6 +1763,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.draw();
     this.autoFollow = true;
     this.centerCursor(0);
+    this.restoreAudioStreamAfterPlayback();
     this.scheduleHistoryState();
   }
 
@@ -1806,6 +1874,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   private startPlayback(recording: Recording, timeMs: number, center: boolean): void {
     if (!this.audioService) return;
 
+    this.pauseAudioStreamForPlayback();
     this.currentRecording = recording;
     const position: WallAudioPosition = this.wallToAudio(recording, timeMs);
     this.playState = "playing";
@@ -1851,6 +1920,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.draw();
     this.autoFollow = true;
     this.centerCursor(0);
+    this.restoreAudioStreamAfterPlayback();
     this.scheduleHistoryState();
   }
 
@@ -1905,6 +1975,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.draw();
     this.autoFollow = true;
     this.centerCursor(0);
+    this.restoreAudioStreamAfterPlayback();
     this.scheduleHistoryState();
   }
 
@@ -1981,12 +2052,9 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   }
 
   private gotoStop(): void {
-    if (this.parrotActivated) this.deactivateParrot();
-    if (this.playState === "stopped") {
-      const atEnd: boolean = this.cursorTime === null ||
-        Math.abs(this.cursorTime - this.windowEnd) < 1000;
-      this.setCursorTime(atEnd ? this.windowStart : this.windowEnd);
-      this.centerCursor(0);
+    if (this.playState === "stopped") return;
+    if (this.parrotActivated) {
+      this.deactivateParrot();
       return;
     }
 
@@ -2000,6 +2068,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.draw();
     this.autoFollow = true;
     this.centerCursor(0);
+    this.restoreAudioStreamAfterPlayback();
     this.scheduleHistoryState();
   }
 
@@ -2039,6 +2108,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       this.draw();
       this.autoFollow = true;
       this.centerCursor(0);
+      this.restoreAudioStreamAfterPlayback();
       this.scheduleHistoryState();
       return;
     }
@@ -2059,6 +2129,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.draw();
     this.autoFollow = true;
     this.centerCursor(0);
+    this.restoreAudioStreamAfterPlayback();
     this.scheduleHistoryState();
   }
 
@@ -2149,6 +2220,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.draw();
     this.autoFollow = true;
     this.centerCursor(0);
+    this.restoreAudioStreamAfterPlayback();
     this.scheduleHistoryState();
   }
 }

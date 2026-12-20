@@ -10,7 +10,12 @@ The timeline reconstructs historical repeater state and audio for playback.
 - `reconstructTelemetryState` builds the state at a timeline cursor and expires
   stale state.
 - Timeline playback dispatches `RepeaterHistoryStateEventName`
-  (`repeater-history-state`) with `{ repeaterId, active, state, at }`.
+  (`repeater-history-state`) with `{ repeaterId, active, state, at, audioSource, parrotActive }`.
+  `audioSource` is the current recording segment source (`receiver` or
+  `echolink`).
+- While historic playback is active outside parrot mode, the right-hand stations
+  sidebar is cleared, except that an EchoLink source shows only the historical
+  active EchoLink callsign. Parrot mode keeps the live stations sidebar.
 - Plugins that show live state (signal presenters, TX circles, site info, audio
   levels) must listen for this event, apply historical state while active, and
   restore live state when playback stops.
@@ -25,10 +30,15 @@ The timeline reconstructs historical repeater state and audio for playback.
 - The timeline toolbar has six buttons: parrot (top-left), live audiostream
   (bottom-left), play, pause, stop, and center. The audiostream button shows the
   effective live-audio state and toggles the same stream as the repeater-menu
-  Audiostream item.
+  Audiostream item. Button hover highlighting applies only on devices that
+  support hover, so touch taps do not leave a button highlighted.
 - Parrot mode suppresses the live audiostream while active. Clicking the
   audiostream button while parrot is active deactivates parrot first, then
   toggles the stream based on the button state before deactivation.
+- Historic playback pauses an enabled live audiostream and resumes it when
+  playback stops. Stop does nothing when playback is already stopped. While
+  parrot is active and playing, Stop deactivates parrot like the parrot button;
+  while parrot is active without playback, Stop does nothing.
 - The repeater-menu Audiostream item is shown only while the timeline plugin is
   disabled, because the timeline toolbar provides the toggle otherwise.
 - Audio level rendering rules are in
