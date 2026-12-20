@@ -22,5 +22,14 @@ The timeline reconstructs historical repeater state and audio for playback.
   clicked moment.
 - Parrot mode waits for live activity to end, polls recent static history
   buckets, and replays recordings created since parrot was enabled.
+- The timeline toolbar has six buttons: parrot (top-left), live audiostream
+  (bottom-left), play, pause, stop, and center. The audiostream button shows the
+  effective live-audio state and toggles the same stream as the repeater-menu
+  Audiostream item.
+- Parrot mode suppresses the live audiostream while active. Clicking the
+  audiostream button while parrot is active deactivates parrot first, then
+  toggles the stream based on the button state before deactivation.
+- The repeater-menu Audiostream item is shown only while the timeline plugin is
+  disabled, because the timeline toolbar provides the toggle otherwise.
 - Audio level rendering rules are in
   [feature-site-info-and-audio.md](./feature-site-info-and-audio.md).

@@ -456,6 +456,9 @@ Validation:
   example a shared profile on another machine), it prompts once, stores the new
   encrypted secret file, and continues. Later builds/transports reuse the
   stored secret without prompting.
+- Missing-secret prompts show a separator, a yellow warning line describing the
+  missing or unreadable secret, a blank line, a white instruction line, and a
+  masked `>` prompt.
 - Non-interactive sessions fail with a clear error when a required secret is
   missing or cannot be decrypted.
 - Never print secrets, and never write them to tracked files, profile files,

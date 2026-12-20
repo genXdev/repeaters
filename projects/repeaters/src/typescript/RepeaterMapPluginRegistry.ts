@@ -12,6 +12,8 @@ import { RepeaterMultilaterationPlugin } from "./plugins/RepeaterMultilateration
 import { RepeaterStationsPlugin } from "./plugins/RepeaterStationsPlugin.js";
 import { RepeaterTimelinePlugin } from "./plugins/RepeaterTimelinePlugin.js";
 
+export type RepeaterMapPluginDependency = "map" | "profile" | "info";
+
 export interface RepeaterMapPluginDefinition {
   id: string;
   title: string;
@@ -19,6 +21,7 @@ export interface RepeaterMapPluginDefinition {
   tagName: string;
   defaultEnabled: boolean;
   orientationKeyed?: boolean;
+  requires: ReadonlyArray<RepeaterMapPluginDependency>;
   create: () => RepeaterMapPluginComponentBase;
 }
 
@@ -57,6 +60,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "bars.png",
     tagName: "repeater-bars-plugin",
     defaultEnabled: true,
+    requires: ["map", "profile", "info"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterBarsPlugin()
   },
   {
@@ -65,6 +69,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "circles.png",
     tagName: "repeater-circles-plugin",
     defaultEnabled: false,
+    requires: ["map", "profile", "info"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterCirclesPlugin()
   },
   {
@@ -73,6 +78,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "txcircles.png",
     tagName: "repeater-txcircles-plugin",
     defaultEnabled: true,
+    requires: ["map", "profile", "info"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterTxCirclesPlugin()
   },
   {
@@ -81,6 +87,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "vulevels.png",
     tagName: "repeater-audiolevels-plugin",
     defaultEnabled: true,
+    requires: [],
     create: (): RepeaterMapPluginComponentBase => new RepeaterAudioLevelsPlugin()
   },
   {
@@ -89,6 +96,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "measure.png",
     tagName: "repeater-measure-plugin",
     defaultEnabled: true,
+    requires: ["map", "profile"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterMeasurePlugin()
   },
   {
@@ -97,6 +105,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "magnify.png",
     tagName: "repeater-search-plugin",
     defaultEnabled: false,
+    requires: ["map", "profile", "info"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterSearchPlugin()
   },
   {
@@ -106,6 +115,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     tagName: "repeater-siteinfo-plugin",
     defaultEnabled: true,
     orientationKeyed: true,
+    requires: ["map", "profile", "info"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterSiteInfoPlugin()
   },
   {
@@ -114,6 +124,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "multilat.png",
     tagName: "repeater-multilateration-plugin",
     defaultEnabled: true,
+    requires: ["map", "profile", "info"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterMultilaterationPlugin()
   },
   {
@@ -122,6 +133,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "stationsOnMap.png",
     tagName: "repeater-stations-plugin",
     defaultEnabled: true,
+    requires: ["map", "profile"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterStationsPlugin()
   },
   {
@@ -130,6 +142,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "clock.png",
     tagName: "repeater-timeline-plugin",
     defaultEnabled: true,
+    requires: [],
     create: (): RepeaterMapPluginComponentBase => new RepeaterTimelinePlugin()
   }
 ];

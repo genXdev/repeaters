@@ -375,7 +375,9 @@ export function RegisterServiceWorker(
                   //  console.debug(this.constructor.namedebug("New or updated content is available.");
                   if (autoReload) {
                     // @ts-ignore - window only exists in browser context
-                    if (typeof window !== 'undefined') window.location.reload();
+                    if (typeof window !== 'undefined') {
+                      window.setTimeout(() => window.location.reload(), 5000);
+                    }
                   }
                 } else {
                   //  console.debug(this.constructor.namedebug("Content is now available offline!");
