@@ -10,24 +10,37 @@ origins to the CSP.
 Start at the [root README](../README.md) for the overview and build quickstart.
 Related documents:
 
-- [AGENTS.md](../AGENTS.md) — architecture and coding rules for contributors
-  and AI assistants.
-- [AprsServer.md](./AprsServer.md) — APRS server requirements, configuration,
-  deployment, and installation.
-- [GenXdev.PWA.md](./GenXdev.PWA.md) — build configuration reference.
-- [git-reference-first-time-contributers.md](./git-reference-first-time-contributers.md)
+- [AGENTS.md](../AGENTS.md) — agent reading protocol, subject guides, and
+  documentation map. Agent subject guides in this folder are
+  `agents-*.md`.
+- [feature-aprsserver.md](./feature-aprsserver.md) — APRS server requirements, configuration,
+  deployment, installation, and runtime behavior.
+- [feature-GenXdev.PWA-build-module.md](./feature-GenXdev.PWA-build-module.md) — build configuration reference.
+- [feature-repeater-profile-data.md](./feature-repeater-profile-data.md) —
+  runtime profile data, profile resolution, and `profileOverrides`.
+- [feature-repeater-timeline.md](./feature-repeater-timeline.md) — history
+  sources, telemetry reconstruction, timeline state events, timeline audio, and
+  parrot mode.
+- [feature-site-info-and-audio.md](./feature-site-info-and-audio.md) —
+  site-info sidebar images, transmitter selection, and audio level meters.
+- [feature-signal-presenters.md](./feature-signal-presenters.md) — signal
+  bars/circles, offsets, duplicate-site handling, and receiver interaction
+  events.
+- [feature-images-and-assets.md](./feature-images-and-assets.md) — image
+  resolver, image manifest, missing coverage images, and SVG-map icons.
+- [git-reference-contributers-first-time.md](./git-reference-contributers-first-time.md)
   — first-time Git setup and first pull request for collaborators with write
   access.
-- [git-reference-workflow-contributers.md](./git-reference-workflow-contributers.md)
+- [git-reference-contributers-workflow.md](./git-reference-contributers-workflow.md)
   — recurring branch, pull request, conflict, and recovery workflow for
   collaborators with write access.
-- [git-reference-first-time-no-writeaccess-users.md](./git-reference-first-time-no-writeaccess-users.md)
+- [git-reference-no-writeaccess-users-first-time.md](./git-reference-no-writeaccess-users-first-time.md)
   — first-time fork setup and first pull request for contributors without write
   access.
-- [git-reference-workflow-no-writeaccess-users.md](./git-reference-workflow-no-writeaccess-users.md)
+- [git-reference-no-writeaccess-users-workflow.md](./git-reference-no-writeaccess-users-workflow.md)
   — recurring fork branch, pull request, conflict, and recovery workflow for
   contributors without write access.
-- [deployment-system.md](./deployment-system.md) — deployment profiles,
+- [feature-deployment-system.md](./feature-deployment-system.md) — deployment profiles,
   profile UI, repeater API topology, and transports.
 
 ## What you need
@@ -41,11 +54,12 @@ Related documents:
   the upstream and APRS servers.
 - A Google Maps JavaScript API key enabled for Maps JavaScript API. Get your key
   from [Google Cloud Console](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com),
-  set it in your deployment profile (`Repeaters.GoogleMapsApiKey`, literal or
-  `@{ EnvVar = '...' }`), and restrict it by HTTP referrer.
+  store it through the profile editor (DPAPI-encrypted in
+  `.private/deployment/secrets/maps-<profile>.dpapi`), and restrict it by HTTP
+  referrer for the deployed origin.
 - The companion APRS server in [`../projects/aprsserver`](../projects/aprsserver)
   (PHP 8 + Apache + systemd or an equivalent service manager). See
-  [AprsServer.md](./AprsServer.md).
+  [feature-aprsserver.md](./feature-aprsserver.md).
 
 ## Project files
 
@@ -54,7 +68,7 @@ Related documents:
   generates the working `projects/repeaters/repeaters.json` from this default
   plus the active deployment profile; the PWA build content-hashes it and
   rewrites client references. See
-  [deployment-system.md](./deployment-system.md#49-runtime-api-definitions-repeatersjson)
+  [feature-deployment-system.md](./feature-deployment-system.md#49-runtime-api-definitions-repeatersjson)
   for the runtime registry fields.
 - [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json) — tracked GenXdev.PWA build, MIME type, CSP, and reverse
   proxy defaults. Before compilation, `build` generates the working
@@ -64,7 +78,7 @@ Related documents:
   topology), and manifest shortcuts.
 - Profiles live in ignored `.private/deployment/profiles/<name>.psd1` files; the
   default profile name is kept in `.private/deployment/deploy.settings.psd1`.
-  See [deployment-system.md](./deployment-system.md).
+  See [feature-deployment-system.md](./feature-deployment-system.md).
 
 ## Build and static deployment
 
@@ -73,8 +87,8 @@ contents of `build/projects/repeaters/` to the web root. See the
 [root README](../README.md#building) for the build commands (`.\make.cmd`,
 `.\opencli.cmd`, and the `build` wrapper with `-DeployProfile`,
 `-ChangeDeployProfile`, and `-NonInteractive`),
-[deployment-system.md](./deployment-system.md) for the profile system, and
-[GenXdev.PWA.md](./GenXdev.PWA.md) for the build configuration reference.
+[feature-deployment-system.md](./feature-deployment-system.md) for the profile system, and
+[feature-GenXdev.PWA-build-module.md](./feature-GenXdev.PWA-build-module.md) for the build configuration reference.
 Create or edit profiles with `build -ChangeDeployProfile`; `build -Deploy`
 without a profile name opens the profile selection menu (existing profiles plus
 `+ New profile`). Add `-Verbose` to show deployment targets, file counts,
@@ -104,14 +118,14 @@ Important points for any deployment:
 - Before compilation, `build` merges the profile into the generated working
   `.PWA-configuration.json`; the tracked
   `.defaults-config/.PWA-configuration.json` remains the base when no profile
-  is configured. See [deployment-system.md](./deployment-system.md).
+  is configured. See [feature-deployment-system.md](./feature-deployment-system.md).
 - Production sites (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`) use
   `Robots.Index: true` and `Follow: true`; contributor staging and prototype
   sites use `false`/`false`. The wizard defaults to `noindex`/`nofollow` and
   selects `index`/`follow` for production hosts. All deployments serve the same
   status map, so an indexed staging host competes with the official site and
   exposes test URLs and experimental data. Robots meta tags are generated at
-  build time; see [GenXdev.PWA.md](./GenXdev.PWA.md#robots) and the
+  build time; see [feature-GenXdev.PWA-build-module.md](./feature-GenXdev.PWA-build-module.md#robots) and the
   [root README](../README.md#live-deployment).
 - The generated `web.config`, `.htaccess`, and CSP already reflect the active
   deployment profile. For another frontend, copy the CSP and security headers
@@ -159,11 +173,11 @@ The GenXdev build generates `web.config` (IIS) and `.htaccess` (Apache) from
 the effective `ReverseProxyEndpoints`: the active profile's `Repeaters`
 topology when configured, otherwise the tracked defaults in
 `.defaults-config/.PWA-configuration.json` (see
-[deployment-system.md](./deployment-system.md) and
-[GenXdev.PWA.md](./GenXdev.PWA.md#webserver)). Set each repeater's
+[feature-deployment-system.md](./feature-deployment-system.md) and
+[feature-GenXdev.PWA-build-module.md](./feature-GenXdev.PWA-build-module.md#webserver)). Set each repeater's
 `UpstreamOrigin` and `AprsBaseUrl` in the profile (for example the standalone
 APRS installer serves on port 8099: `http://<aprs-host>:8099/api/aprs/`; see
-[AprsServer.md](./AprsServer.md)), or when building without a profile change
+[feature-aprsserver.md](./feature-aprsserver.md)), or when building without a profile change
 the `TargetUrl` values in `.defaults-config/.PWA-configuration.json`. The
 generated working/server files are recreated by each build. If another
 frontend is used, copy the same path mapping and streaming settings into its
@@ -175,7 +189,7 @@ root README for direct CORS access and the rationale behind the reverse proxy.
 ## APRS server
 
 The APRS server lives in [`../projects/aprsserver`](../projects/aprsserver).
-See [AprsServer.md](./AprsServer.md) for its requirements, configuration
+See [feature-aprsserver.md](./feature-aprsserver.md) for its requirements, configuration
 options, and installer details. The sections below summarize the deployment
 steps from the PWA side.
 
@@ -320,6 +334,6 @@ a recent `updatedAt`/`ingestAliveAt`.
 ## GenXdev.PWA build environment
 
 See the [root README](../README.md#building) for `make.cmd`, `opencli.cmd`,
-and the `build` wrapper, and [GenXdev.PWA.md](./GenXdev.PWA.md) for the build
+and the `build` wrapper, and [feature-GenXdev.PWA-build-module.md](./feature-GenXdev.PWA-build-module.md) for the build
 configuration reference and PowerShell toolchain setup. The APRS project uses
 its own configuration in [`../projects/aprsserver/.PWA-configuration.json`](../projects/aprsserver/.PWA-configuration.json).

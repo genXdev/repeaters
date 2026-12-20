@@ -102,7 +102,8 @@ function build {
                 -Projects $Project `
                 -ProfileName $activeProfileName `
                 -ProfileData $activeProfileData `
-                -Optimized:$buildOptimized
+                -Optimized:$buildOptimized `
+                -NonInteractive:$NonInteractive
 
             if ($NonInteractive) {
                 $env:REPEATERS_DEPLOY_NONINTERACTIVE = '1'

@@ -3,7 +3,7 @@
 This document describes the `GenXdev.PWA` build configuration used by this
 repository. See the [root README](../README.md) for the overview and build
 quickstart, [docs/README.md](./README.md) for runtime and deployment details,
-and [deployment-system.md](./deployment-system.md) for deployment profiles.
+and [feature-deployment-system.md](./feature-deployment-system.md) for deployment profiles.
 
 The tracked configuration defaults are
 [`../projects/repeaters/.defaults-config/.PWA-configuration.json`](../projects/repeaters/.defaults-config/.PWA-configuration.json)
@@ -26,7 +26,7 @@ deployment profile's `Optimized` boolean selects optimized or unoptimized build
 mode. `-DeployProfile <name>` selects the profile; `-Deploy` without a profile
 name opens the profile selection menu. `-ChangeDeployProfile` opens the profile
 editor menu, and `-NonInteractive` disables prompts for CI. See
-[deployment-system.md](./deployment-system.md#48-build-cmdlet-profile-switch)
+[feature-deployment-system.md](./feature-deployment-system.md#48-build-cmdlet-profile-switch)
 for profile behavior.
 
 ## Build modes and phases
@@ -150,7 +150,7 @@ Repository hooks:
 The build wrapper generates the working repeater `.PWA-configuration.json`
 and `repeaters.json` before compilation from the tracked `.defaults-config`
 templates, merging the selected profile. Deployment behavior is described in
-[deployment-system.md](./deployment-system.md).
+[feature-deployment-system.md](./feature-deployment-system.md).
 
 ## TypescriptCompile
 
