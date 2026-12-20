@@ -55,6 +55,8 @@ begin {
 
         Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
         Install-Module -Name $RequiredModuleName -RequiredVersion $RequiredModuleVersion -Scope CurrentUser -Force -AcceptLicense -AllowClobber
+
+        Get-Content "$([IO.Path]::GetDirectoryName((Get-Module GenXdev).Path))\cmdlets-meta.json" | ConvertFrom-Json | ForEach-Object { @{ CmdletName = "GenXdev\$($_.CmdletName)"; Synopsis = "$($_.Synopsis)"; Description = "$($_.Description)" } } | ConvertTo-Json | Out-File "$PSScriptRoot\..\docs\reference-genXdev.cmdlets.json"
     }
 
     Set-BuildExecutionPolicy

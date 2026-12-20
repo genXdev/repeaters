@@ -40,13 +40,15 @@ toolchain setup, generated files, type checks, validation, or root-cause fixes.
   working files are generated and not tracked. See
   [feature-deployment-system.md](./feature-deployment-system.md) for profile details.
 - APRS server deployment uses the profile `AprsServer.Deploy` section
-  (`None`, `Sftp`, `OpenSsh`, or `Custom`) and
+  (`None`, `OpenSsh`, or `Custom`) and
   [`projects/aprsserver/.powershell/8_Deployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/.powershell/8_Deployment.ps1).
-  Sftp dispatches to
-  [`Deploy-AprsServer.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/.powershell/Deploy-AprsServer.ps1);
-  OpenSsh uses the shared OpenSSH upload engine. Sftp and OpenSsh deployments
-  always attempt to restart `genxdev-aprs-ingest` after upload. See
-  [feature-aprsserver.md](./feature-aprsserver.md).
+  OpenSsh uses the shared OpenSSH upload engine, with an optional
+  `PasswordSecret` supplied through the OpenSSH askpass helper
+  (`buildscripts/ssh-askpass.cmd`/`ssh-askpass.ps1`). Without
+  `PasswordSecret`, OpenSsh requires working non-interactive SSH config,
+  ssh-agent, key, or certificate authentication. OpenSsh deployments always
+  attempt to restart `genxdev-aprs-ingest` after upload.
+  See [feature-aprsserver.md](./feature-aprsserver.md).
 - `AGENTS.md` and `.defaults-config` are excluded from deployment.
 
 ## Secrets
@@ -57,8 +59,8 @@ toolchain setup, generated files, type checks, validation, or root-cause fixes.
 - Never store API keys or other secrets in the repository or in logs. Do not
   print values from `repeaters.json`, stored secrets, or profile settings that
   contain API keys.
-- For Sftp deployments, test readability/decryptability of the stored secret,
-  not just file existence.
+- For OpenSsh deployments with `PasswordSecret`, test
+  readability/decryptability of the stored secret, not just file existence.
 
 ## Generated files
 

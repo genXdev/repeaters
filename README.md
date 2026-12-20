@@ -161,11 +161,13 @@ commands in detail.
    Choose `+ New profile`, enter a file-name-safe profile name, and follow the
    wizard. It covers build mode, site URL, robots, repeaters and API topology,
    Maps key, deployment transport, optional APRS deployment, and site options.
-   For SSH key or certificate access choose the `OpenSsh` transport: it uses
-   your existing OpenSSH configuration and stores no password. `Sftp` asks for
-   a password, stored DPAPI-encrypted in ignored
-   `.private/deployment/secrets/`. The Google Maps API key is stored the same
-   way in `maps-<profile>.dpapi` and prompted once if missing or not
+   Use the `OpenSsh` transport: it uses your existing OpenSSH configuration,
+   ssh-agent, keys, and certificates, and can optionally use a stored password
+   secret supplied through the OpenSSH askpass helper. Leaving `PasswordSecret`
+   blank requires that non-interactive SSH config, ssh-agent, key, or
+   certificate authentication works. Passwords are stored DPAPI-encrypted in
+   ignored `.private/deployment/secrets/`. The Google Maps API key is stored
+   the same way in `maps-<profile>.dpapi` and prompted once if missing or not
    decryptable for this user/machine. Profiles live in ignored
    `.private/deployment/profiles/<name>.psd1`; drafts are saved while editing.
    Profile files contain no passwords or API keys. The wizard prompts for the
@@ -208,9 +210,9 @@ commands in detail.
   `projects/repeaters/.PWA-configuration.json`. The default is
   `noindex`/`nofollow`; production repeater hosts use `index`/`follow`. Never
   hand-edit generated files.
-- Deployment uses the selected profile's transport (`None`, `Local`, `Sftp`,
+- Deployment uses the selected profile's transport (`None`, `Local`,
   `OpenSsh`, or `Custom`); the optional APRS server uses `AprsServer.Deploy`.
-  Built-in `Sftp` and `OpenSsh` APRS deployments always restart
+  Built-in `OpenSsh` APRS deployments always restart
   `genxdev-aprs-ingest`. See
   [docs/feature-deployment-system.md](docs/feature-deployment-system.md) and
   [feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md#robots).
@@ -287,7 +289,7 @@ the heavy lifting, so the repository stays plain source code:
 | **Image manifest** | Generates `assets/images/image-manifest.json` mapping historical image names from the live profile to content-hashed files. This runs in the pre-deployment phase (`-Deploy`) through [`projects/repeaters/.powershell/7_PreDeployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/7_PreDeployment.ps1); see [docs/README.md](docs/README.md#project-files). |
 | **Optimization** | Minification and optional obfuscation for production builds, long-lived caching for hashed assets, and short cache headers for entry files. |
 | **Profile configuration and runtime registry** | Before calling `Build-PWAProject`, the `build` wrapper generates the working `projects/repeaters/.PWA-configuration.json` from `.defaults-config`, merging the selected profile (site URL, robots, CSP origins, virtual dir, service worker scope, HTTPS redirect, proxy rules, manifest shortcuts). It also generates the working `projects/repeaters/repeaters.json` from `.defaults-config/repeaters.json` and the profile topology. Both are generated, ignored working files, so local builds and deployments do not modify tracked defaults. |
-| **Deployment hooks** | `8_Deployment.ps1` deploys the build output with the profile's transport (`None`, `Local`, `Sftp`, `OpenSsh`, or `Custom`). APRS server deployment uses the profile's `AprsServer.Deploy` section (`None`, `Sftp`, `OpenSsh`, or `Custom`); the built-in `Sftp` and `OpenSsh` transports always restart `genxdev-aprs-ingest` after upload, while `Custom` scripts handle their own restart behavior. See [CustomPowerShellPlugin](docs/feature-GenXdev.PWA-build-module.md#custompowershellplugin) and [docs/feature-deployment-system.md](docs/feature-deployment-system.md). |
+| **Deployment hooks** | `8_Deployment.ps1` deploys the build output with the profile's transport (`None`, `Local`, `OpenSsh`, or `Custom`). APRS server deployment uses the profile's `AprsServer.Deploy` section (`None`, `OpenSsh`, or `Custom`); the built-in `OpenSsh` transport always restarts `genxdev-aprs-ingest` after upload, while `Custom` scripts handle their own restart behavior. See [CustomPowerShellPlugin](docs/feature-GenXdev.PWA-build-module.md#custompowershellplugin) and [docs/feature-deployment-system.md](docs/feature-deployment-system.md). |
 | **Incremental builds** | Caches build results and rebuilds only what changed unless `-Force` is given. |
 
 Never hand-edit generated files such as `image-manifest.json`,

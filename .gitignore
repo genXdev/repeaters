@@ -22,6 +22,7 @@ projects/repeaters/src/typescript/ApplicationConfiguration.ts
 projects/repeaters/src/typescript/WorkerLocations.ts
 .claude
 .claude/*
+docs/reference-genXdev.cmdlets.json
 
 # Repeaters project rules
 projects/repeaters/**/*.suo
