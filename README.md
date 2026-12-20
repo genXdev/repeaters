@@ -38,6 +38,55 @@ modern PWA shell, offline support, and an own APRS backend.
 | PI3UTR | <https://pi3utr.hamnet.nl/> | Production |
 | Prototype | <https://repeaters.genxdev.net/> | René/[genXdev](https://genxdev.net/)/PA1KOS (fka PC7X) |
 
+
+## Contributing
+
+This project is maintained by volunteers and contributors of Hobbyscoop.
+
+### Workflow for contributors
+
+`main` is protected: direct pushes, force pushes, and branch deletion are
+blocked. All changes enter `main` through a pull request that must pass the
+**Build** workflow (`make.cmd` on `windows-2025`). No reviewer approval is
+required; merge with **Squash and merge** once the check passes, or enable
+auto-merge before it finishes.
+
+Collaborators with write access push branches directly to this repository.
+Contributors without write access fork the repository and open a pull request
+from the fork.
+
+| Audience | First time | Every later change |
+|---|---|---|
+| Collaborators with write access | [First-time setup](docs/git-reference-first-time-contributers.md) | [Recurring workflow](docs/git-reference-workflow-contributers.md) |
+| Contributors without write access (fork) | [First-time setup](docs/git-reference-first-time-no-writeaccess-users.md) | [Recurring workflow](docs/git-reference-workflow-no-writeaccess-users.md) |
+
+Short version:
+
+1. Update `main` from the remote, create a branch named `yourname/feature`
+   (replace `yourname` with your GitHub username or name and `feature` with a
+   short topic), and make your changes.
+2. Run `.\make.cmd` locally, fix any error, stage with `git add -A`, check with
+   `git status`, commit with `git commit -m "Describe the change"`, and push
+   the branch.
+3. Open a pull request to `main` and wait for the **Build** check. If it fails,
+   open the failed check and its **Summary** or **build-log** artifact, fix the
+   error on the same branch, commit, and push again. If a first pull request
+   from a fork is waiting for workflow approval, ask a maintainer to approve
+   the workflow run.
+4. When **Build** passes, click **Squash and merge** and confirm, or click
+   **Enable auto-merge** (choose **Squash and merge** if asked), then
+   **Confirm auto-merge**. If the pull request has conflicts or is out of date
+   with `main`, rebase your branch as described in **Resolve PR conflicts** in
+   your recurring workflow document.
+5. After the merge, update `main`, delete the local branch with
+   `git branch -D` (required because **Squash and merge** creates a new commit
+   on `main`), and run `git fetch --prune`.
+
+If an approval is requested, ask another contributor or maintainer to review;
+authors cannot approve their own pull requests. The linked documents cover
+first-time setup, fork remotes, push failures, rebase conflicts, and recovery
+commands in detail.
+
 ## Project layout
 
 | Path | Description |
@@ -187,26 +236,17 @@ build -Deploy
 
 Use `build -?` for all parameters and options.
 
-- **`-Project <name>`** — limits the build to the named project under
-  `projects/`. When omitted, all projects are processed, including `aprsserver`.
-- **`-DeployProfile <name>`** — selects a profile. Without `-Deploy`, applies
-  its metadata to an optimized build without publishing. An unknown profile
-  name reports `can't find deployment "NAME"` and starts the profile wizard.
-- **`-Deploy`** — publishes after a successful build using the selected
-  profile. The profile's `Optimized` boolean chooses optimized or unoptimized
-  compilation; non-deploy builds are always optimized and use the tracked
-  configuration. Without `-DeployProfile`, a menu lists existing
-  profiles plus `+ New profile`.
-- **`-ChangeDeployProfile`** — opens the profile editor menu (`Edit profile`,
-  `Manage repeaters`, `Set as default`, `Delete profile`, `+ New profile`).
-  Used alone it saves and exits; combined with `-Deploy` it continues with the
-  selected profile.
-- **`-NonInteractive`** — disables all prompts. Use `-DeployProfile` or
-  `REPEATERS_DEPLOY_PROFILE` in CI.
-- **`-Verbose`** — shows deployment details: selected profile, transport
-  target, uploaded file count, mirror removals, and service restarts.
-- **Errors** — raised without exiting an interactive PowerShell session;
-  `make.cmd` and other child-process runs still return a non-zero exit code.
+| Option | Description |
+| --- | --- |
+| `-Project <name>` | Limits the build to the named project under `projects/`. When omitted, all projects are processed, including `aprsserver`. |
+| `-DeployProfile <name>` | Selects a profile. Without `-Deploy`, applies its metadata to an optimized build without publishing. An unknown profile name reports `can't find deployment "NAME"` and starts the profile wizard. |
+| `-Deploy` | Publishes after a successful build using the selected profile. The profile's `Optimized` boolean chooses optimized or unoptimized compilation; non-deploy builds are always optimized and use the tracked configuration. Without `-DeployProfile`, a menu lists existing profiles plus `+ New profile`. |
+| `-ChangeDeployProfile` | Opens the profile editor menu (`Edit profile`, `Manage repeaters`, `Set as default`, `Delete profile`, `+ New profile`). Used alone it saves and exits; combined with `-Deploy` it continues with the selected profile. |
+| `-NonInteractive` | Disables all prompts. Use `-DeployProfile` or `REPEATERS_DEPLOY_PROFILE` in CI. |
+| `-Verbose` | Shows deployment details: selected profile, transport target, uploaded file count, mirror removals, and service restarts. |
+
+**Errors** — raised without exiting an interactive PowerShell session;
+`make.cmd` and other child-process runs still return a non-zero exit code.
 
 Build output is written to `build/projects/repeaters/`.
 
@@ -501,54 +541,6 @@ including handling the `OPTIONS` preflight for `POST /api/live/whep`.
   development needs a reverse proxy that serves the API paths from the same
   origin as the app, or a CORS-enabled development copy of those services.
 - Do not disable browser CORS checks or rely on insecure browser flags.
-
-## Contributing
-
-This project is maintained by volunteers and contributors of Hobbyscoop.
-
-### Workflow for contributors
-
-`main` is protected: direct pushes, force pushes, and branch deletion are
-blocked. All changes enter `main` through a pull request that must pass the
-**Build** workflow (`make.cmd` on `windows-2025`). No reviewer approval is
-required; merge with **Squash and merge** once the check passes, or enable
-auto-merge before it finishes.
-
-Collaborators with write access push branches directly to this repository.
-Contributors without write access fork the repository and open a pull request
-from the fork.
-
-| Audience | First time | Every later change |
-|---|---|---|
-| Collaborators with write access | [First-time setup](docs/git-reference-first-time-contributers.md) | [Recurring workflow](docs/git-reference-workflow-contributers.md) |
-| Contributors without write access (fork) | [First-time setup](docs/git-reference-first-time-no-writeaccess-users.md) | [Recurring workflow](docs/git-reference-workflow-no-writeaccess-users.md) |
-
-Short version:
-
-1. Update `main` from the remote, create a branch named `yourname/feature`
-   (replace `yourname` with your GitHub username or name and `feature` with a
-   short topic), and make your changes.
-2. Run `.\make.cmd` locally, fix any error, stage with `git add -A`, check with
-   `git status`, commit with `git commit -m "Describe the change"`, and push
-   the branch.
-3. Open a pull request to `main` and wait for the **Build** check. If it fails,
-   open the failed check and its **Summary** or **build-log** artifact, fix the
-   error on the same branch, commit, and push again. If a first pull request
-   from a fork is waiting for workflow approval, ask a maintainer to approve
-   the workflow run.
-4. When **Build** passes, click **Squash and merge** and confirm, or click
-   **Enable auto-merge** (choose **Squash and merge** if asked), then
-   **Confirm auto-merge**. If the pull request has conflicts or is out of date
-   with `main`, rebase your branch as described in **Resolve PR conflicts** in
-   your recurring workflow document.
-5. After the merge, update `main`, delete the local branch with
-   `git branch -D` (required because **Squash and merge** creates a new commit
-   on `main`), and run `git fetch --prune`.
-
-If an approval is requested, ask another contributor or maintainer to review;
-authors cannot approve their own pull requests. The linked documents cover
-first-time setup, fork remotes, push failures, rebase conflicts, and recovery
-commands in detail.
 
 ### Guidelines
 
