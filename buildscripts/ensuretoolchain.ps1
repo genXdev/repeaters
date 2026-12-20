@@ -4,7 +4,7 @@
     Unattended bootstrap for the Repeaters build.
 .DESCRIPTION
     Runs under PowerShell 7.7.0+. Ensures the execution policy is RemoteSigned,
-    makes GenXdev.PWA 3.41.0+ available, and imports it.
+    makes GenXdev.PWA 3.42.0+ available, and imports it.
 #>
 param (
 )
@@ -18,7 +18,7 @@ begin {
 
     $MinimumPSVersion = [version]'7.7.0'
     $RequiredModuleName = 'GenXdev.PWA'
-    $RequiredModuleVersion = [version]'3.41.0'
+    $RequiredModuleVersion = [version]'3.42.0'
 
     if ($PSVersionTable.PSVersion -lt $MinimumPSVersion) {
         throw "PowerShell $MinimumPSVersion or newer is required. Current version: $($PSVersionTable.PSVersion)."
