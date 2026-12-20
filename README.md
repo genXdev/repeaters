@@ -506,35 +506,49 @@ including handling the `OPTIONS` preflight for `POST /api/live/whep`.
 
 This project is maintained by volunteers and contributors of Hobbyscoop.
 
-> **`main` is protected.** Direct pushes to `main` are rejected. All changes go
-> through a pull request that must pass the **Build** workflow before merging.
-
 ### Workflow for contributors
 
-1. Create a branch for your change and commit to that branch.
-2. Run the build locally before pushing when possible:
+`main` is protected: direct pushes, force pushes, and branch deletion are
+blocked. All changes enter `main` through a pull request that must pass the
+**Build** workflow (`make.cmd` on `windows-2025`). No reviewer approval is
+required; merge with **Squash and merge** once the check passes, or enable
+auto-merge before it finishes.
 
-   ```powershell
-   .\make.cmd
-   ```
+Collaborators with write access push branches directly to this repository.
+Contributors without write access fork the repository and open a pull request
+from the fork.
 
-   The bootstrap installs missing PowerShell, Node.js, and build tools
-   automatically. Requirements: 64-bit Windows 10 or newer and network access.
-3. Push the branch and open a pull request targeting `main`.
-4. Wait for the **Build** check to start. It runs `make.cmd` on a GitHub-hosted
-   Windows runner.
-5. Enable automatic merging when the checks are green: on the pull request page,
-   open the dropdown next to the merge button and choose **Enable auto-merge**
-   (for example **Enable auto-merge (squash)**).
-6. If the build fails, open the failed check or the **build-log** artifact for
-   details, fix the error on your branch, and push again. The pull request stays
-   open and auto-merge completes once the required checks pass.
-7. If the pull request requires an approval, ask another contributor or
-   maintainer to review it. Authors cannot approve their own pull requests.
-8. Pushing new commits to an approved pull request dismisses old approvals, so
-   ask for another review after making changes. Auto-merge pauses until the pull
-   request is approved again and the checks pass.
-9. Resolve any merge conflicts; auto-merge pauses until the branch is mergeable.
+| Audience | First time | Every later change |
+|---|---|---|
+| Collaborators with write access | [First-time setup](docs/git-reference-first-time-contributers.md) | [Recurring workflow](docs/git-reference-workflow-contributers.md) |
+| Contributors without write access (fork) | [First-time setup](docs/git-reference-first-time-no-writeaccess-users.md) | [Recurring workflow](docs/git-reference-workflow-no-writeaccess-users.md) |
+
+Short version:
+
+1. Update `main` from the remote, create a branch named `yourname/feature`
+   (replace `yourname` with your GitHub username or name and `feature` with a
+   short topic), and make your changes.
+2. Run `.\make.cmd` locally, fix any error, stage with `git add -A`, check with
+   `git status`, commit with `git commit -m "Describe the change"`, and push
+   the branch.
+3. Open a pull request to `main` and wait for the **Build** check. If it fails,
+   open the failed check and its **Summary** or **build-log** artifact, fix the
+   error on the same branch, commit, and push again. If a first pull request
+   from a fork is waiting for workflow approval, ask a maintainer to approve
+   the workflow run.
+4. When **Build** passes, click **Squash and merge** and confirm, or click
+   **Enable auto-merge** (choose **Squash and merge** if asked), then
+   **Confirm auto-merge**. If the pull request has conflicts or is out of date
+   with `main`, rebase your branch as described in **Resolve PR conflicts** in
+   your recurring workflow document.
+5. After the merge, update `main`, delete the local branch with
+   `git branch -D` (required because **Squash and merge** creates a new commit
+   on `main`), and run `git fetch --prune`.
+
+If an approval is requested, ask another contributor or maintainer to review;
+authors cannot approve their own pull requests. The linked documents cover
+first-time setup, fork remotes, push failures, rebase conflicts, and recovery
+commands in detail.
 
 ### Guidelines
 
@@ -545,8 +559,6 @@ This project is maintained by volunteers and contributors of Hobbyscoop.
 - Do not edit generated files or deploy artifacts by hand.
 - Do not commit secrets, API keys, deployment credentials, or local
   configuration such as `projects/aprsserver/config/config.php`.
-- External contributors without write access can fork the repository and open a
-  pull request.
 
 For questions about the underlying repeater network and services, see
 <https://hobbyscoop.nl/>.
