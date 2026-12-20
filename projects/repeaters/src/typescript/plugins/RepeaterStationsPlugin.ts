@@ -11,7 +11,7 @@ import type {
 import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
 import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
-import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
+import type { RepeaterHistoryAudioSource, RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { translateAprsPosition } from "./PluginHelpers.js";
 import { getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.js";
 
@@ -124,6 +124,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   private recentEchoLinkClient: string | null = null;
   private activeEchoLinkClient: string | null = null;
   private historicalActiveEchoLinkClient: string | null = null;
+  private historicalAudioSource: RepeaterHistoryAudioSource | null = null;
   private historical: boolean = false;
   private listElement: HTMLElement | null = null;
   private iconUrls: Record<string, string> = {};
@@ -188,6 +189,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     this.recentEchoLinkClient = null;
     this.activeEchoLinkClient = null;
     this.historicalActiveEchoLinkClient = null;
+    this.historicalAudioSource = null;
     this.historical = false;
     this.pendingStationList = null;
     this.pendingUpdates = [];
@@ -217,11 +219,13 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     const detail: RepeaterHistoryStateDetail = (event as CustomEvent<RepeaterHistoryStateDetail>).detail;
     if (!detail || detail.repeaterId !== this.repeaterId) return;
 
-    if (detail.active) {
+    if (detail.active && !detail.parrotActive) {
       this.historical = true;
+      this.historicalAudioSource = detail.audioSource;
       const events = detail.state?.available ? detail.state.events : null;
       const echoLinkEvent = events?.["EchoLink:is_receiving"] as EchoLinkReceivingEvent | undefined;
-      this.historicalActiveEchoLinkClient = echoLinkEvent && String(echoLinkEvent.rx) === "1" && echoLinkEvent.client
+      this.historicalActiveEchoLinkClient = detail.audioSource === "echolink" &&
+        echoLinkEvent && String(echoLinkEvent.rx) === "1" && echoLinkEvent.client
         ? echoLinkEvent.client
         : null;
       if (echoLinkEvent?.client) {
@@ -229,6 +233,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
       }
     } else {
       this.historical = false;
+      this.historicalAudioSource = null;
       this.historicalActiveEchoLinkClient = null;
     }
 
@@ -543,44 +548,53 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     if (!this.listElement) return;
 
     const entries: StationEntry[] = [];
-    const added: string[] = [];
-    const echoLinkClients: string[] = [...this.echolinkClients];
 
-    if (this.recentEchoLinkClient && !echoLinkClients.some((client: string): boolean =>
-      client.toUpperCase() === this.recentEchoLinkClient!.toUpperCase())) {
-      echoLinkClients.push(this.recentEchoLinkClient);
-    }
+    if (this.historical) {
+      if (this.historicalAudioSource === "echolink" && this.historicalActiveEchoLinkClient) {
+        entries.push({
+          call: this.historicalActiveEchoLinkClient,
+          kind: "echolink",
+          icon: this.iconUrls["echolinkwhite"] ?? emptyPixel,
+          active: true
+        });
+      }
+    } else {
+      const added: string[] = [];
+      const echoLinkClients: string[] = [...this.echolinkClients];
 
-    const activeEchoLinkClient: string | null = this.historical
-      ? this.historicalActiveEchoLinkClient
-      : this.activeEchoLinkClient;
-    const activeEchoLinkKey: string | null = activeEchoLinkClient
-      ? activeEchoLinkClient.trim().toUpperCase()
-      : null;
+      if (this.recentEchoLinkClient && !echoLinkClients.some((client: string): boolean =>
+        client.toUpperCase() === this.recentEchoLinkClient!.toUpperCase())) {
+        echoLinkClients.push(this.recentEchoLinkClient);
+      }
 
-    for (const station of echoLinkClients) {
-      entries.push({
-        call: station,
-        kind: "echolink",
-        icon: this.iconUrls["echolinkwhite"] ?? emptyPixel,
-        active: activeEchoLinkKey !== null && station.trim().toUpperCase() === activeEchoLinkKey
-      });
-    }
+      const activeEchoLinkKey: string | null = this.activeEchoLinkClient
+        ? this.activeEchoLinkClient.trim().toUpperCase()
+        : null;
 
-    for (const stationCall of this.qrvCalls.values()) {
-      const stationNoSsid: string = baseCall(stationCall);
-      if (added.includes(stationNoSsid)) continue;
+      for (const station of echoLinkClients) {
+        entries.push({
+          call: station,
+          kind: "echolink",
+          icon: this.iconUrls["echolinkwhite"] ?? emptyPixel,
+          active: activeEchoLinkKey !== null && station.trim().toUpperCase() === activeEchoLinkKey
+        });
+      }
 
-      const iconName: string | null = this.iconNameForCall(stationCall);
-      if (iconName === null || iconName === "aprsUnknown" || !this.iconUrls[iconName]) continue;
+      for (const stationCall of this.qrvCalls.values()) {
+        const stationNoSsid: string = baseCall(stationCall);
+        if (added.includes(stationNoSsid)) continue;
 
-      added.push(stationNoSsid);
-      entries.push({
-        call: stationNoSsid,
-        kind: "qrv",
-        icon: this.iconUrls[iconName],
-        active: false
-      });
+        const iconName: string | null = this.iconNameForCall(stationCall);
+        if (iconName === null || iconName === "aprsUnknown" || !this.iconUrls[iconName]) continue;
+
+        added.push(stationNoSsid);
+        entries.push({
+          call: stationNoSsid,
+          kind: "qrv",
+          icon: this.iconUrls[iconName],
+          active: false
+        });
+      }
     }
 
     const rows: HTMLElement[] = entries.map((entry: StationEntry): HTMLElement =>

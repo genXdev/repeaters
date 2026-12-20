@@ -21,9 +21,10 @@ function writeAudioStreamEnabled(enabled: boolean): void {
 
 let audioStreamUserEnabled: boolean = readAudioStreamEnabled();
 let audioStreamSuspendedByParrot: boolean = false;
+let audioStreamSuspendedByPlayback: boolean = false;
 
 function isEffectiveAudioStreamEnabled(): boolean {
-  return audioStreamUserEnabled && !audioStreamSuspendedByParrot;
+  return audioStreamUserEnabled && !audioStreamSuspendedByParrot && !audioStreamSuspendedByPlayback;
 }
 
 function notifyAudioStreamChanged(enabled: boolean): void {
@@ -43,6 +44,7 @@ export function setRepeaterAudioStreamEnabled(enabled: boolean): void {
   const previous: boolean = isEffectiveAudioStreamEnabled();
   audioStreamUserEnabled = enabled;
   audioStreamSuspendedByParrot = false;
+  audioStreamSuspendedByPlayback = false;
   writeAudioStreamEnabled(enabled);
   const current: boolean = isEffectiveAudioStreamEnabled();
   if (current !== previous) notifyAudioStreamChanged(current);
@@ -51,6 +53,13 @@ export function setRepeaterAudioStreamEnabled(enabled: boolean): void {
 export function setRepeaterAudioStreamSuppressedByParrot(suspended: boolean): void {
   const previous: boolean = isEffectiveAudioStreamEnabled();
   audioStreamSuspendedByParrot = suspended;
+  const current: boolean = isEffectiveAudioStreamEnabled();
+  if (current !== previous) notifyAudioStreamChanged(current);
+}
+
+export function setRepeaterAudioStreamSuppressedByPlayback(suspended: boolean): void {
+  const previous: boolean = isEffectiveAudioStreamEnabled();
+  audioStreamSuspendedByPlayback = suspended;
   const current: boolean = isEffectiveAudioStreamEnabled();
   if (current !== previous) notifyAudioStreamChanged(current);
 }

@@ -8,11 +8,15 @@ const TelemetryFreshnessMilliseconds: number = 65000;
 
 export const RepeaterHistoryStateEventName: string = "repeater-history-state";
 
+export type RepeaterHistoryAudioSource = "receiver" | "echolink";
+
 export interface RepeaterHistoryStateDetail {
   repeaterId: string;
   active: boolean;
   state: TelemetryState | null;
   at: number | null;
+  audioSource: RepeaterHistoryAudioSource | null;
+  parrotActive: boolean;
 }
 
 function unavailableState(): TelemetryState {
