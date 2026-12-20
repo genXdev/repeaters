@@ -22,7 +22,12 @@ import { isRepeaterMobilePlatform } from "../RepeaterPlatform.js";
 import { loadRepeaterImageManifest, RepeaterImageResolver } from "../shared/RepeaterImageManifest.js";
 import { translateRepeater } from "../RepeaterTranslations.js";
 import { getRepeaterTheme, getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.js";
-import { setRepeaterAudioStreamSuppressedByParrot } from "../RepeaterAudioStream.js";
+import {
+  isRepeaterAudioStreamEnabled,
+  RepeaterAudioStreamChangedEventName,
+  setRepeaterAudioStreamEnabled,
+  setRepeaterAudioStreamSuppressedByParrot
+} from "../RepeaterAudioStream.js";
 
 const DefaultWindowHours: number = 8;
 const WindowMilliseconds: number = DefaultWindowHours * 60 * 60 * 1000;
@@ -108,7 +113,8 @@ const timelineStyles: string = `
     display: block;
 }
 
-.parrot-button { left: 0; bottom: 0; width: 2.5em; height: 5em; }
+.parrot-button { left: 0; bottom: 2.5em; }
+.audio-stream-button { left: 0; bottom: 0; }
 .play-button { left: 2.5em; bottom: 2.5em; }
 .pause-button { left: 5em; bottom: 2.5em; }
 .stop-button { left: 2.5em; bottom: 0; }
@@ -362,6 +368,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   private pauseButton: HTMLElement | null = null;
   private stopButton: HTMLElement | null = null;
   private parrotButton: HTMLElement | null = null;
+  private audioStreamButton: HTMLElement | null = null;
   private parrotImageElement: HTMLImageElement | null = null;
   private parrotActivated: boolean = false;
   private parrotFlashRed: boolean = false;
@@ -413,7 +420,14 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       className: "timeline-button parrot-button",
       title: translateRepeater("timeline.parrotHint", "Enable/disable parrot"),
       onClick: (): void => this.toggleParrot()
-    }, createIcon("parrotbutton"));
+    }, createIcon("parrot"));
+
+    const audioStreamButton: HTMLElement = h("button", {
+      type: "button",
+      className: "timeline-button audio-stream-button",
+      title: translateRepeater("timeline.audioStreamHint", "Enable/disable audiostream"),
+      onClick: (): void => this.toggleAudioStream()
+    }, createIcon("audiostream"));
 
     const playButton: HTMLElement = h("button", {
       type: "button",
@@ -444,6 +458,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     }, createIcon("center"));
 
     this.parrotButton = parrotButton;
+    this.audioStreamButton = audioStreamButton;
     this.parrotImageElement = parrotButton.querySelector("img") as HTMLImageElement;
     this.playButton = playButton;
     this.pauseButton = pauseButton;
@@ -491,7 +506,8 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.timelineElement = timeline;
 
     this.Shadow.replaceChildren(
-      h("div", { className: "timeline-buttons" }, parrotButton, playButton, pauseButton, stopButton, centerButton),
+      h("div", { className: "timeline-buttons" },
+        parrotButton, audioStreamButton, playButton, pauseButton, stopButton, centerButton),
       timeline,
       arrows
     );
@@ -541,13 +557,14 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     window.addEventListener("repeater-language-changed", this.onLanguageChanged);
     window.addEventListener("repeater-timeline-control", this.onControlEvent);
     window.addEventListener(RepeaterThemeEventName, this.onThemeChanged);
+    window.addEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
     window.addEventListener("pagehide", this.onPageHide);
     window.addEventListener("beforeunload", this.onPageHide);
 
     loadRepeaterImageManifest(new URL(".", document.baseURI).href).then((manifest): void => {
       const resolver = new RepeaterImageResolver(new URL(".", document.baseURI).href, manifest);
       const urls: Record<string, string> = {};
-      for (const name of ["play", "pause", "stop", "center", "parrotbutton", "parrotbuttonred"]) {
+      for (const name of ["play", "pause", "stop", "center", "parrot", "parrotred", "audiostream"]) {
         urls[name] = resolver.resolveRootImage(name + ".png", false);
       }
       this.iconUrls = urls;
@@ -609,6 +626,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     window.removeEventListener("repeater-language-changed", this.onLanguageChanged);
     window.removeEventListener("repeater-timeline-control", this.onControlEvent);
     window.removeEventListener(RepeaterThemeEventName, this.onThemeChanged);
+    window.removeEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
     if (this.replayTimer) {
       window.clearTimeout(this.replayTimer);
       this.replayTimer = 0;
@@ -702,6 +720,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   private onLanguageChanged = (): void => {
     const titles: Array<[string, string, string]> = [
       [".parrot-button", "timeline.parrotHint", "Enable/disable parrot"],
+      [".audio-stream-button", "timeline.audioStreamHint", "Enable/disable audiostream"],
       [".play-button", "timeline.playHint", "Start playback (spacebar)"],
       [".pause-button", "timeline.pauseHint", "Pause playback (P)"],
       [".stop-button", "timeline.stopHint", "Stop playback (Q)"],
@@ -738,6 +757,16 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
 
   private updateReceiverActivity(eventTimeMs: number | null): void {
     this.parrotPlayer?.setReceiverOpen(this.voterReceiversOpen || this.echoLinkReceiving, eventTimeMs);
+  }
+
+  private onAudioStreamChanged = (): void => {
+    this.updateButtonStates();
+  };
+
+  private toggleAudioStream(): void {
+    const enabled: boolean = isRepeaterAudioStreamEnabled();
+    if (this.parrotActivated) this.deactivateParrot();
+    setRepeaterAudioStreamEnabled(!enabled);
   }
 
   private toggleParrot(): void {
@@ -885,7 +914,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     }
 
     if (this.parrotImageElement) {
-      const iconName: string = this.parrotActivated && this.parrotFlashRed ? "parrotbuttonred" : "parrotbutton";
+      const iconName: string = this.parrotActivated && this.parrotFlashRed ? "parrotred" : "parrot";
       this.parrotImageElement.dataset["icon"] = iconName;
       const url: string | undefined = this.iconUrls[iconName];
       if (url) this.parrotImageElement.src = url;
@@ -1589,6 +1618,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.playButton?.classList.toggle("active", this.playState === "playing");
     this.pauseButton?.classList.toggle("active", this.playState === "paused");
     this.stopButton?.classList.toggle("active", this.playState === "stopped");
+    this.audioStreamButton?.classList.toggle("active", isRepeaterAudioStreamEnabled());
   }
 
   private onPointerDown(event: PointerEvent): void {

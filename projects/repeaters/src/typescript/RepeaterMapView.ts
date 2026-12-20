@@ -180,6 +180,8 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
   private mapContextValue: IMapContext | null = null;
   private googleMapContext: GoogleMapContext | null = null;
+  private resolvedProfileValue: ResolvedRepeaterProfile | null = null;
+  private repeaterInfoValue: RepeaterInfoResponse | null = null;
   private pluginContextValue: RepeaterMapPluginContext | null = null;
   private readonly mountedPlugins: Map<string, MountedPlugin> = new Map<string, MountedPlugin>();
   private readonly imageOverlays: IMapImageOverlay[] = [];
@@ -280,6 +282,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
         candidate.id === repeaterId);
 
       if (!entry) throw new Error("Unknown repeater '" + repeaterId + "'");
+      if (generation !== this.generation || !this.isConnected || !this.mapElement) return;
 
       const apiKey: string = entry.googleMapsApiKey ?? "<replacewithyourapikey>";
       const profilePromise: Promise<RepeaterProfile> = this.requestRepeaterProfile(repeaterId);
@@ -287,20 +290,58 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       const googlePromise: Promise<any> = loadGoogleMapsApi(apiKey);
       const manifestPromise = loadRepeaterImageManifest(getApplicationRoot());
 
-      await manifestPromise;
-      const [profile, info, google] = await Promise.all([profilePromise, infoPromise, googlePromise]);
+      const view: RepeaterMapView = this;
+      this.pluginContextValue = {
+        entry: entry,
+        get map(): IMapContext {
+          if (view.mapContextValue === null) throw new Error("Repeater map is not ready");
+          return view.mapContextValue;
+        },
+        get profile(): ResolvedRepeaterProfile {
+          if (view.resolvedProfileValue === null) throw new Error("Repeater profile is not ready");
+          return view.resolvedProfileValue;
+        },
+        get info(): RepeaterInfoResponse {
+          if (view.repeaterInfoValue === null) throw new Error("Repeater info is not ready");
+          return view.repeaterInfoValue;
+        }
+      };
+      this.mountEnabledPlugins(entry);
+
+      const profileTask: Promise<void> = profilePromise
+        .then(async (profile: RepeaterProfile): Promise<void> => {
+          await manifestPromise;
+          const resolvedProfile: ResolvedRepeaterProfile = await RepeaterProfileService.resolve(entry, profile, null);
+          if (generation !== this.generation || !this.isConnected) return;
+
+          this.resolvedProfileValue = resolvedProfile;
+          if (this.centerImage) {
+            this.centerImage.src = resolvedProfile.images.resolveRootImage("center.png", false);
+          }
+          if (this.fullscreenImage) {
+            this.fullscreenImage.src = resolvedProfile.images.resolveRootImage("fullscreen.png", false);
+          }
+          if (this.mapContextValue !== null) {
+            this.addOverlays(this.mapContextValue, resolvedProfile);
+          }
+          this.mountEnabledPlugins(entry);
+        })
+        .catch((error: unknown): void => {
+          this.reportSetupError(generation, error);
+        });
+
+      const infoTask: Promise<void> = infoPromise
+        .then((info: RepeaterInfoResponse): void => {
+          if (generation !== this.generation || !this.isConnected) return;
+          this.repeaterInfoValue = info;
+          this.mountEnabledPlugins(entry);
+        })
+        .catch((error: unknown): void => {
+          this.reportSetupError(generation, error);
+        });
+
+      const google: any = await googlePromise;
       if (generation !== this.generation || !this.isConnected || !this.mapElement) return;
-
-      const resolvedProfile: ResolvedRepeaterProfile = await RepeaterProfileService.resolve(entry, profile, info);
-
-      if (generation !== this.generation || !this.isConnected || !this.mapElement) return;
-
-      if (this.centerImage) {
-        this.centerImage.src = resolvedProfile.images.resolveRootImage("center.png", false);
-      }
-      if (this.fullscreenImage) {
-        this.fullscreenImage.src = resolvedProfile.images.resolveRootImage("fullscreen.png", false);
-      }
 
       let highlightCountry: boolean = true;
       try {
@@ -312,30 +353,33 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       const context: GoogleMapContext = new GoogleMapContext(google, this.mapElement, kmlUrl, highlightCountry);
       this.mapContextValue = context;
       this.googleMapContext = context;
-      this.pluginContextValue = {
-        map: context,
-        entry: entry,
-        profile: resolvedProfile,
-        info: info
-      };
 
       this.audioService?.stop();
       this.audioService = new RepeaterAudioService(entry);
       this.audioLive = false;
 
       this.restoreMapView(repeaterId, context);
-      this.addOverlays(context, resolvedProfile);
-      this.mountEnabledPlugins(entry);
+      if (this.resolvedProfileValue !== null) {
+        this.addOverlays(context, this.resolvedProfileValue);
+      }
       if (isRepeaterAudioStreamEnabled()) {
         this.startLiveAudio();
       }
       this.persistMapViewOnIdle(repeaterId, context);
       this.hideLoading();
+      this.mountEnabledPlugins(entry);
+
+      await Promise.all([profileTask, infoTask]);
     } catch (error) {
       if (generation !== this.generation) return;
       this.hideLoading();
       this.showError(error instanceof Error ? error.message : String(error));
     }
+  }
+
+  private reportSetupError(generation: number, error: unknown): void {
+    if (generation !== this.generation || !this.isConnected) return;
+    this.showError(error instanceof Error ? error.message : String(error));
   }
 
   private teardownMap(): void {
@@ -364,6 +408,8 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
     this.mapContextValue = null;
     this.googleMapContext = null;
+    this.resolvedProfileValue = null;
+    this.repeaterInfoValue = null;
     this.pluginContextValue = null;
   }
 
@@ -387,16 +433,29 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     return isRepeaterPluginEnabled(definition, typeof configured === "boolean" ? configured : undefined);
   }
 
+  private isPluginReady(definition: RepeaterMapPluginDefinition): boolean {
+    for (const dependency of definition.requires) {
+      if (dependency === "map" && this.mapContextValue === null) return false;
+      if (dependency === "profile" && this.resolvedProfileValue === null) return false;
+      if (dependency === "info" && this.repeaterInfoValue === null) return false;
+    }
+
+    return true;
+  }
+
   private mountEnabledPlugins(entry: RepeaterConfigEntry): void {
     const barsDefinition = RepeaterMapPlugins.find((definition) => definition.id === "barsRxStatusPresenter");
     const circlesDefinition = RepeaterMapPlugins.find((definition) => definition.id === "circlesRxStatusPresenter");
     if (barsDefinition && circlesDefinition &&
+        this.isPluginReady(barsDefinition) &&
+        this.isPluginReady(circlesDefinition) &&
         this.isPluginEnabled(entry, barsDefinition) &&
         this.isPluginEnabled(entry, circlesDefinition)) {
       setRepeaterPluginEnabled(circlesDefinition, false);
     }
 
     for (const definition of RepeaterMapPlugins) {
+      if (!this.isPluginReady(definition)) continue;
       if (this.isPluginEnabled(entry, definition)) {
         this.mountPlugin(definition);
       }
@@ -418,7 +477,8 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
   }
 
   private mountPlugin(definition: RepeaterMapPluginDefinition): void {
-    if (this.mountedPlugins.has(definition.id) || !this.pluginLayer || !this.pluginContextValue) return;
+    if (this.mountedPlugins.has(definition.id) || !this.pluginLayer || !this.pluginContextValue ||
+        !this.isPluginReady(definition)) return;
 
     const exclusivePluginId: string | null = definition.id === "barsRxStatusPresenter"
       ? "circlesRxStatusPresenter"

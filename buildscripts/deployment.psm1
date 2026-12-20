@@ -388,25 +388,20 @@ function Resolve-DeploymentMapsKey {
     if (-not [string]::IsNullOrWhiteSpace($stored)) { return $stored }
     if (-not $Prompt) { return $null }
 
-    $path = Get-DeploymentSecretFilePath -SecretName $secretName
-    if (Test-Path -LiteralPath $path -PathType Leaf) {
-        Write-Warning ("Stored Google Maps API key secret '{0}' is empty or cannot be read or decrypted for this user/machine; a new key is required." -f $secretName)
-    }
-
     if ($NonInteractive -or -not [Environment]::UserInteractive) {
         throw ("Deployment profile '{0}': Google Maps API key secret '{1}' is not stored or cannot be decrypted for this user/machine. Enter the key once with the interactive profile editor (build -ChangeDeployProfile)." -f $ProfileName, $secretName)
     }
 
-    $infoMessage = "Google Maps API key secret '{0}' for profile '{1}' is missing or cannot be decrypted. Enter the key once to store it encrypted for this user/machine; leave empty to skip." -f $secretName, $ProfileName
-    $promptTitle = "Google Maps API key ({0}; leave empty to skip)" -f $secretName
+    $warningMessage = "Google Maps API key secret '{0}' for profile '{1}' is missing or cannot be decrypted." -f $secretName, $ProfileName
+    $instructionMessage = 'Enter the key once to store it encrypted for this user/machine; leave empty to skip.'
     $value = $null
     if (Get-Command GenXdev\Invoke-SpectrePrompt -ErrorAction SilentlyContinue) {
-        Write-DeploymentInfo $infoMessage
-        $value = Read-DeploymentTextPrompt -Title $promptTitle -Secret
+        Write-DeploymentSecretPromptHeader -Warning $warningMessage -Instruction $instructionMessage
+        $value = Read-DeploymentTextPrompt -Title '>' -Secret
     }
     else {
-        Microsoft.PowerShell.Utility\Write-Host $infoMessage
-        $secure = Read-Host -AsSecureString $promptTitle
+        Write-DeploymentSecretPromptHeader -Warning $warningMessage -Instruction $instructionMessage -Plain
+        $secure = Read-Host -AsSecureString '>'
         if ($null -ne $secure -and $secure.Length -gt 0) {
             $value = ConvertFrom-DeploymentSecureString -Value $secure
         }
@@ -482,14 +477,17 @@ function Test-DeploymentSecretAvailable {
 function Read-DeploymentPasswordInteractive {
     param([Parameter(Mandatory)][string]$SecretName)
 
+    $warningMessage = "Sftp deployment needs a password for secret '{0}'." -f $SecretName
+    $instructionMessage = 'Leave empty to cancel; use the OpenSsh transport if your server authenticates with SSH keys/certificates.'
     if (Get-Command GenXdev\Invoke-SpectrePrompt -ErrorAction SilentlyContinue) {
-        Write-DeploymentInfo ("Sftp deployment needs a password for secret '{0}'. Leave empty to cancel; use the OpenSsh transport if your server authenticates with SSH keys/certificates." -f $SecretName)
-        $plain = Read-DeploymentTextPrompt -Title ("Password ({0}; leave empty to cancel)" -f $SecretName) -Secret
+        Write-DeploymentSecretPromptHeader -Warning $warningMessage -Instruction $instructionMessage
+        $plain = Read-DeploymentTextPrompt -Title '>' -Secret
         if ([string]::IsNullOrEmpty($plain)) { throw 'Password entry was skipped; deploy cancelled.' }
         return ConvertTo-DeploymentSecureString -Text $plain
     }
 
-    $secure = Read-Host -AsSecureString ("Password ({0}; leave empty to cancel)" -f $SecretName)
+    Write-DeploymentSecretPromptHeader -Warning $warningMessage -Instruction $instructionMessage -Plain
+    $secure = Read-Host -AsSecureString '>'
     if ($null -eq $secure -or $secure.Length -eq 0) { throw 'Password entry was skipped; deploy cancelled.' }
     return $secure
 }
@@ -511,10 +509,9 @@ function Get-DeploymentSecret {
             if (-not [string]::IsNullOrWhiteSpace($raw)) {
                 return ConvertTo-SecureString -String $raw -ErrorAction Stop
             }
-            Write-Warning ("Stored password secret '{0}' is empty; a new password is required." -f $SecretName)
         }
         catch {
-            Write-Warning ("Stored password secret '{0}' cannot be read or decrypted for this user/machine; a new password is required." -f $SecretName)
+            # fall through to the password prompt
         }
     }
 
@@ -2306,6 +2303,27 @@ function Write-DeploymentSeparator {
     GenXdev\Write-SpectreMarkupLine -Message ('[grey]' + ('-' * 40) + '[/]')
 }
 
+function Write-DeploymentSecretPromptHeader {
+    param(
+        [Parameter(Mandatory)][string]$Warning,
+        [Parameter(Mandatory)][string]$Instruction,
+        [switch]$Plain
+    )
+
+    if ($Plain) {
+        Microsoft.PowerShell.Utility\Write-Host (('-' * 40)) -ForegroundColor DarkGray
+        Microsoft.PowerShell.Utility\Write-Host $Warning -ForegroundColor Yellow
+        Microsoft.PowerShell.Utility\Write-Host ''
+        Microsoft.PowerShell.Utility\Write-Host $Instruction
+        return
+    }
+
+    Write-DeploymentSeparator
+    Write-DeploymentInfo -Text $Warning -Color 'yellow'
+    GenXdev\Write-SpectreLine
+    Write-DeploymentInfo -Text $Instruction
+}
+
 function Set-DeploymentVerboseState {
     param($State)
 
@@ -3130,8 +3148,10 @@ function Invoke-DeploymentTransportWizardSettings {
             $secretName = [string](Get-DeploymentValue $DeploySettings 'PasswordSecret' $DefaultSecretName)
             if ([string]::IsNullOrWhiteSpace($secretName)) { $secretName = $DefaultSecretName }
             if (-not (Test-DeploymentSecretAvailable -SecretName $secretName)) {
-                Write-DeploymentInfo ("No usable stored password for SFTP secret '{0}' (missing, unreadable, or not decryptable for this user/machine). Leave the password empty to skip it; you can set it later under transport settings, or use the OpenSsh transport for SSH keys/certificates without a password." -f $secretName)
-                $secretText = Read-DeploymentTextPrompt -Title 'Password (optional; leave empty to skip)' -Secret
+                Write-DeploymentSecretPromptHeader `
+                    -Warning ("No usable stored password for SFTP secret '{0}' (missing, unreadable, or not decryptable for this user/machine)." -f $secretName) `
+                    -Instruction 'Leave the password empty to skip it; you can set it later under transport settings, or use the OpenSsh transport for SSH keys/certificates without a password.'
+                $secretText = Read-DeploymentTextPrompt -Title '>' -Secret
                 if (-not [string]::IsNullOrEmpty($secretText)) {
                     $secretPath = Save-DeploymentSecret -SecretName $secretName -Password (ConvertTo-DeploymentSecureString -Text $secretText)
                     GenXdev\Write-SpectreMarkupLine -Message ("[green]Stored encrypted password secret '{0}' at {1}[/]" -f (ConvertTo-DeploymentMarkup $secretName), (ConvertTo-DeploymentMarkup $secretPath))
@@ -3294,13 +3314,14 @@ function Read-DeploymentGoogleMapsApiKeySecret {
     if ($available) {
         Write-DeploymentInfo ("A stored Google Maps API key secret '{0}' exists. Enter a new key to replace it, or leave empty to keep it." -f $secretName)
         $title = ("Google Maps API key ({0}; leave empty to keep stored key)" -f $secretName)
+        $value = Read-DeploymentTextPrompt -Title $title -Secret
     }
     else {
-        Write-DeploymentInfo ("No usable stored Google Maps API key secret '{0}' exists (missing, unreadable, or not decryptable for this user/machine). Enter the key to store it encrypted, or leave empty to skip." -f $secretName)
-        $title = ("Google Maps API key ({0}; leave empty to skip)" -f $secretName)
+        Write-DeploymentSecretPromptHeader `
+            -Warning ("No usable stored Google Maps API key secret '{0}' exists (missing, unreadable, or not decryptable for this user/machine)." -f $secretName) `
+            -Instruction 'Enter the key to store it encrypted, or leave empty to skip.'
+        $value = Read-DeploymentTextPrompt -Title '>' -Secret
     }
-
-    $value = Read-DeploymentTextPrompt -Title $title -Secret
     if ([string]::IsNullOrWhiteSpace($value)) { return }
 
     $trimmed = $value.Trim()

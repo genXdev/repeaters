@@ -149,17 +149,22 @@ export abstract class ServiceWorkerBase {
     const fileList = this.getCacheFileList();
     const cache = await caches.open(cacheVersion);
 
-    await Promise.all(fileList.map(async (url) => {
-      try {
-        const response = await fetch(url);
-        if (response.ok) {
-          await cache.put(url, response);
-          // console.info(`[SW] Cached: ${url}`);
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < fileList.length) {
+        const url = fileList[next++];
+        try {
+          const response = await fetch(url);
+          if (response.ok) {
+            await cache.put(url, response);
+            // console.info(`[SW] Cached: ${url}`);
+          }
+        } catch (err) {
+          console.error(`[SW] Failed to cache ${url}:`, err);
         }
-      } catch (err) {
-        console.error(`[SW] Failed to cache ${url}:`, err);
       }
-    }));
+    };
+    await Promise.all([worker(), worker()]);
     await self.skipWaiting();
   }
 

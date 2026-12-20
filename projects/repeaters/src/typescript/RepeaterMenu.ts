@@ -222,6 +222,15 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     }
 
     const activeId: string | null = this.activeRepeaterIdValue;
+    const timelineDefinition: RepeaterMapPluginDefinition | undefined = RepeaterMapPlugins.find(
+      (definition: RepeaterMapPluginDefinition): boolean => definition.id === "timelineLayerProvider");
+    const activeEntry: RepeaterConfigEntry | undefined = this.repeatersValue.find(
+      (entry: RepeaterConfigEntry): boolean => entry.id === activeId);
+    const configuredTimeline: unknown = activeEntry?.pluginDefaults?.["timelineLayerProvider"];
+    const timelineEnabled: boolean = timelineDefinition !== undefined &&
+      isRepeaterPluginEnabled(
+        timelineDefinition,
+        typeof configuredTimeline === "boolean" ? configuredTimeline : undefined);
 
     const repeaterItems: HeaderMenuItem[] = this.repeatersValue.map((entry: RepeaterConfigEntry): HeaderMenuItem => ({
       id: entry.id,
@@ -239,17 +248,19 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
       }
     }));
 
-    repeaterItems.push({
-      id: "audiostream",
-      title: translateRepeater("audiostream", "Audiostream"),
-      icon: "audiostream",
-      checkbox: true,
-      checked: this.audioStreamEnabled,
-      radio: false,
-      onClick: (): void => {
-        setRepeaterAudioStreamEnabled(!this.audioStreamEnabled);
-      }
-    });
+    if (!timelineEnabled) {
+      repeaterItems.push({
+        id: "audiostream",
+        title: translateRepeater("audiostream", "Audiostream"),
+        icon: "audiostream",
+        checkbox: true,
+        checked: this.audioStreamEnabled,
+        radio: false,
+        onClick: (): void => {
+          setRepeaterAudioStreamEnabled(!this.audioStreamEnabled);
+        }
+      });
+    }
 
     const mapTypeItems: HeaderMenuItem[] = [
       { id: "terrain", icon: "mountain" },
