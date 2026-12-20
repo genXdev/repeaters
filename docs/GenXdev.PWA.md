@@ -135,7 +135,7 @@ hooks are not. Both hook folders are excluded from the output.
 In-process hooks receive `param($State, $PluginConfiguration)`, where `$State`
 is the typed build state. Out-of-process hooks run with
 `pwsh -NoProfile` and receive the build folder names and `ProjectName`,
-`Optimize`, and `Obfuscate` as named parameters. A non-zero exit code fails the
+`Optimize`, and `Obfuscate` as named parameters. A thrown exception fails the
 build.
 
 Repository hooks:
@@ -271,12 +271,12 @@ for manifest URLs, canonical URLs, and absolute asset URLs.
 
 The tracked defaults set `Index` and `Follow` to `false`. Before compilation,
 the build wrapper merges the selected profile's `Robots` table into the working
-configuration. Production sites (`pi2nos.hamradio.nl`, `pi3utr.hamradio.nl`)
+configuration. Production sites (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`)
 use `true`/`true`; contributor staging and prototype sites use
 `false`/`false` so duplicate copies are not indexed. The wizard defaults to
 `noindex`/`nofollow` and sets `index`/`follow` when the site URL host is
-`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`, `pi2nos.hamradio.nl`, or
-`pi3utr.hamradio.nl`.
+`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`, `pi2nos.hamnet.nl`, or
+`pi3utr.hamnet.nl`.
 
 ### WebServer
 

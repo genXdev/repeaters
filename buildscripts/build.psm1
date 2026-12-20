@@ -25,8 +25,6 @@ function build {
     }
 
     end {
-        Microsoft.PowerShell.Management\Get-Process 'iisexpress' -ErrorAction SilentlyContinue | Microsoft.PowerShell.Management\Stop-Process -force
-
         $workspaceRoot = [IO.Path]::GetFullPath("$PSScriptRoot\..")
         $failureMessage = $null
         $isBuildFailure = $false
