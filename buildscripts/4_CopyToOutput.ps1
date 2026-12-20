@@ -1,4 +1,4 @@
-# CustomPowerShellPlugin: 4_CopyToOutput hook (auto-scaffolded).
+# CustomPowerShellPlugin: 4_CopyToOutput hook (template/unused).
 # Runs out-of-process via 'pwsh -NoProfile'. Directory locations come
 # from the project configuration; load the full configuration yourself
 # from the project root if you need it.

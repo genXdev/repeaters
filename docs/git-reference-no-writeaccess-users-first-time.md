@@ -1,8 +1,9 @@
-# Git workflow — First time (contributers)
+# Git workflow — First time (no-writeaccess-users)
 
-First-time setup for collaborators with write access to `genXdev/repeaters`.
-For every later change, use
-[git-reference-workflow-contributers.md](./git-reference-workflow-contributers.md).
+First-time setup for contributors without write access to `genXdev/repeaters`.
+Work on a fork and open pull requests from the fork to `main`. For every later
+change, use
+[git-reference-no-writeaccess-users-workflow.md](./git-reference-no-writeaccess-users-workflow.md).
 
 `main` is protected: direct pushes, force pushes, and branch deletion are
 blocked. All changes enter `main` through a pull request that must pass the
@@ -10,15 +11,17 @@ blocked. All changes enter `main` through a pull request that must pass the
 required; merge with **Squash and merge** once the check passes, or enable
 auto-merge before it finishes.
 
-Collaborators with write access push branches directly to this repository. If a
-command fails, see
-[If something goes wrong](./git-reference-workflow-contributers.md#if-something-goes-wrong)
+Replace `YOUR-USERNAME` with your GitHub username. If a command fails, see
+[If something goes wrong](./git-reference-no-writeaccess-users-workflow.md#if-something-goes-wrong)
 before retrying.
 
-1. **Clone the repository and open the folder.**
+1. **Fork, clone, and open the folder.** Click **Fork** on
+   <https://github.com/genXdev/repeaters> first, then clone your fork and add
+   the main repository as `upstream`:
     ```powershell
-    git clone https://github.com/genXdev/repeaters.git
+    git clone https://github.com/YOUR-USERNAME/repeaters.git
     cd repeaters
+    git remote add upstream https://github.com/genXdev/repeaters.git
     ```
 
 2. **Set your Git identity** to a name and a verified GitHub email so commits
@@ -39,10 +42,11 @@ before retrying.
     needs to run once before you start; you run it again after your changes in
     the build step.
 
-4. **Update `main`.**
+4. **Update `main` from the main repository.**
     ```powershell
+    git fetch upstream
     git switch main
-    git pull --ff-only
+    git merge --ff-only upstream/main
     ```
 
 5. **Create a branch** named `yourname/feature`. Replace `yourname` with your
@@ -69,21 +73,27 @@ before retrying.
     shows what will be committed; `git add -A` skips ignored files. Do not use
     `git add -f`.
 
-8. **Publish the branch.**
+8. **Publish the branch to your fork.**
     ```powershell
     git push -u origin yourname/feature
     ```
     The push output prints a GitHub URL; in PowerShell, Ctrl+click it (or copy
     it into your browser). The first push may open a browser sign-in; sign in
-    with the account that has write access to `genXdev/repeaters`.
+    with the account that owns the fork.
 
 9. **Create the pull request.** On GitHub, click **Create pull request**.
+   Check that the base repository is `genXdev/repeaters` and the base branch is
+   `main`; if the page targets your fork instead, click **compare across
+   forks**, select your fork and branch as the head, then click **Create pull
+   request**.
 
 10. **Wait for the Build check.** On the pull request page, the **Build** check
     runs `make.cmd` on `windows-2025`. If it fails, open the failed check and
     its **Summary** or **build-log** artifact, fix the error on the same
     branch, run `.\make.cmd`, commit, and push again. The pull request updates
-    and the check reruns automatically.
+    and the check reruns automatically. If the check is waiting for approval
+    (common for a first pull request from a fork), ask a maintainer to approve
+    the workflow run.
 
 11. **Merge the pull request.** Once **Build** passes, click **Squash and
     merge** and confirm. You can also click **Enable auto-merge** (choose
@@ -91,12 +101,13 @@ before retrying.
     is still running; GitHub merges automatically when **Build** passes. If
     the pull request has conflicts or says it is out of date with `main`,
     follow
-    [Resolve PR conflicts](./git-reference-workflow-contributers.md#resolve-pr-conflicts).
+    [Resolve PR conflicts](./git-reference-no-writeaccess-users-workflow.md#resolve-pr-conflicts).
 
 12. **Clean up after the merge.**
     ```powershell
+    git fetch upstream
     git switch main
-    git pull --ff-only
+    git merge --ff-only upstream/main
     git branch -D yourname/feature
     git fetch --prune
     ```
@@ -107,8 +118,8 @@ before retrying.
 ## Next steps
 
 For every later change, follow
-[After the first time](./git-reference-workflow-contributers.md#after-the-first-time)
-in [git-reference-workflow-contributers.md](./git-reference-workflow-contributers.md).
+[After the first time](./git-reference-no-writeaccess-users-workflow.md#after-the-first-time)
+in [git-reference-no-writeaccess-users-workflow.md](./git-reference-no-writeaccess-users-workflow.md).
 Keep the
-[rules and local files](./git-reference-workflow-contributers.md#rules-and-local-files)
+[rules and local files](./git-reference-no-writeaccess-users-workflow.md#rules-and-local-files)
 in mind.

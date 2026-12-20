@@ -57,8 +57,8 @@ from the fork.
 
 | Audience | First time | Every later change |
 |---|---|---|
-| Collaborators with write access | [First-time setup](docs/git-reference-first-time-contributers.md) | [Recurring workflow](docs/git-reference-workflow-contributers.md) |
-| Contributors without write access (fork) | [First-time setup](docs/git-reference-first-time-no-writeaccess-users.md) | [Recurring workflow](docs/git-reference-workflow-no-writeaccess-users.md) |
+| Collaborators with write access | [First-time setup](docs/git-reference-contributers-first-time.md) | [Recurring workflow](docs/git-reference-contributers-workflow.md) |
+| Contributors without write access (fork) | [First-time setup](docs/git-reference-no-writeaccess-users-first-time.md) | [Recurring workflow](docs/git-reference-no-writeaccess-users-workflow.md) |
 
 Short version:
 
@@ -105,16 +105,28 @@ commands in detail.
 ## Documentation
 
 - [docs/README.md](docs/README.md) — runtime configuration, reverse-proxy
-  rules, deployment checklist, and verification steps.
-- [docs/AprsServer.md](docs/AprsServer.md) — APRS server requirements,
-  deployment, configuration, and Linux installation.
-- [docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) — build configuration reference for
+  rules, feature guide index, deployment checklist, and verification steps.
+- [docs/feature-aprsserver.md](docs/feature-aprsserver.md) — APRS server requirements,
+  runtime behavior, deployment, configuration, and Linux installation.
+- [docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md) — build configuration reference for
   `.PWA-configuration.json` and the GenXdev.PWA plugins (the repeater defaults
   live in `.defaults-config/.PWA-configuration.json`).
-- [docs/deployment-system.md](docs/deployment-system.md) — deployment profile
+- [docs/feature-repeater-profile-data.md](docs/feature-repeater-profile-data.md)
+  — runtime profile data, profile resolution, and `profileOverrides`.
+- [docs/feature-repeater-timeline.md](docs/feature-repeater-timeline.md) —
+  history sources, telemetry reconstruction, timeline events and audio, and
+  parrot mode.
+- [docs/feature-site-info-and-audio.md](docs/feature-site-info-and-audio.md) —
+  site-info sidebar images, transmitter selection, and audio level meters.
+- [docs/feature-signal-presenters.md](docs/feature-signal-presenters.md) —
+  signal bars/circles, offsets, duplicate-site handling, and receiver
+  interaction events.
+- [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) —
+  image resolver, image manifest, missing coverage images, and SVG-map icons.
+- [docs/feature-deployment-system.md](docs/feature-deployment-system.md) — deployment profile
   design, profile UI, repeater API topology, and transports.
-- [AGENTS.md](AGENTS.md) — architecture and coding rules for contributors and
-  AI assistants.
+- [AGENTS.md](AGENTS.md) — agent reading protocol, subject guides, and
+  documentation map for contributors and AI assistants.
 
 ## Getting started
 
@@ -155,11 +167,13 @@ commands in detail.
    For SSH key or certificate access choose the `OpenSsh` transport: it uses
    your existing OpenSSH configuration and stores no password. `Sftp` asks for
    a password, stored DPAPI-encrypted in ignored
-   `.private/deployment/secrets/`. Profiles live in ignored
+   `.private/deployment/secrets/`. The Google Maps API key is stored the same
+   way in `maps-<profile>.dpapi` and prompted once if missing or not
+   decryptable for this user/machine. Profiles live in ignored
    `.private/deployment/profiles/<name>.psd1`; drafts are saved while editing.
-   Profile files contain no passwords, but a literal Maps key is stored in the
-   profile—use `env:REPEATERS_GOOGLE_MAPS_API_KEY` or keep the file private.
-   See [docs/deployment-system.md](docs/deployment-system.md) for all options.
+   Profile files contain no passwords or API keys. The wizard prompts for the
+   Maps key when no stored secret is available.
+   See [docs/feature-deployment-system.md](docs/feature-deployment-system.md) for all options.
 
 3. **Build and deploy with a profile:**
 
@@ -179,16 +193,17 @@ commands in detail.
    passcode, and filters. `config.php` is ignored and never committed. Profile
    deployment preserves an existing remote `config/config.php` and creates it
    from the sample when missing, so configure the remote copy on the server.
-   See [docs/AprsServer.md](docs/AprsServer.md) and
+   See [docs/feature-aprsserver.md](docs/feature-aprsserver.md) and
    [docs/README.md](docs/README.md#configure-the-aprs-server).
 
 ### What you configure
 
 - [`projects/repeaters/.defaults-config/repeaters.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/repeaters.json)
-  — tracked repeater registry template. Profiles enable repeaters, set
-  `LocalApiProxyPrefix`, `UpstreamOrigin`, and `AprsBaseUrl`, and supply the
-  Maps key. `build` writes the working `projects/repeaters/repeaters.json` and
-  the PWA build content-hashes it; do not edit it by hand.
+  — tracked repeater registry template. Profiles enable repeaters and set
+  `LocalApiProxyPrefix`, `UpstreamOrigin`, and `AprsBaseUrl`; the Maps key is
+  resolved from the profile's DPAPI-encrypted secret. `build` writes the
+  working `projects/repeaters/repeaters.json` and the PWA build content-hashes
+  it; do not edit it by hand.
 - [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json)
   — tracked PWA build defaults. Profiles override site URL, robots, virtual
   dir, service worker scope, HTTPS redirect, CSP origins, proxy rules, and
@@ -200,8 +215,8 @@ commands in detail.
   `OpenSsh`, or `Custom`); the optional APRS server uses `AprsServer.Deploy`.
   Built-in `Sftp` and `OpenSsh` APRS deployments always restart
   `genxdev-aprs-ingest`. See
-  [docs/deployment-system.md](docs/deployment-system.md) and
-  [GenXdev.PWA.md](docs/GenXdev.PWA.md#robots).
+  [docs/feature-deployment-system.md](docs/feature-deployment-system.md) and
+  [feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md#robots).
 
 ## Building
 
@@ -209,7 +224,7 @@ The build is driven by the
 [GenXdev.PWA](https://www.powershellgallery.com/packages/GenXdev.PWA/) PowerShell
 module, which turns the raw TypeScript sources and assets into a clean static
 PWA website. The toolchain runs on **Windows** with **PowerShell 7.7+**; the
-bootstrap script makes PowerShell, the GenXdev.PWA module and all build tools available automatically. See [docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) for the build configuration reference and plugin behavior.
+bootstrap script makes PowerShell, the GenXdev.PWA module and all build tools available automatically. See [docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md) for the build configuration reference and plugin behavior.
 
 Normal build (also used by CI):
 
@@ -307,16 +322,16 @@ the heavy lifting, so the repository stays plain source code:
   (`None`, `Sftp`, `OpenSsh`, or `Custom`); the built-in `Sftp` and `OpenSsh`
   transports always restart `genxdev-aprs-ingest` after upload, while
   `Custom` scripts handle their own restart behavior. See
-  [CustomPowerShellPlugin](docs/GenXdev.PWA.md#custompowershellplugin) and
-  [docs/deployment-system.md](docs/deployment-system.md).
+  [CustomPowerShellPlugin](docs/feature-GenXdev.PWA-build-module.md#custompowershellplugin) and
+  [docs/feature-deployment-system.md](docs/feature-deployment-system.md).
 - **Incremental builds** — caches build results and rebuilds only what
   changed unless `-Force` is given.
 
 Never hand-edit generated files such as `image-manifest.json`,
 `WorkerLocations.ts`, `ApplicationConfiguration.ts`, `.htaccess`, `web.config`,
-or module manifests. [AGENTS.md](AGENTS.md) documents the architecture rules
-for contributors and AI assistants, and
-[docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) describes the build plugins and
+or module manifests. [AGENTS.md](AGENTS.md) and its subject guides document the
+architecture and coding rules for contributors and AI assistants, and
+[docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md) describes the build plugins and
 generated files in detail.
 
 ## Developer setup vs live deployment
@@ -331,8 +346,8 @@ For working on the PWA, testing APIs, or trying changes locally:
 - Plain `build -Project repeaters` from `.\opencli.cmd` produces the optimized
   output. For readable code and source maps, create a development profile with
   `build -ChangeDeployProfile`: set `Optimized = $false`, `SiteUrl`, `Robots`
-  `noindex`/`nofollow`, your `Repeaters` topology, a Maps key (for example via
-  the `REPEATERS_GOOGLE_MAPS_API_KEY` environment variable), and
+  `noindex`/`nofollow`, your `Repeaters` topology, a Maps key (stored
+  DPAPI-encrypted in `.private/deployment/secrets/maps-<profile>.dpapi`), and
   `Transport = None`
   ([get your key from Google](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com)).
   Build with `build -Project repeaters -DeployProfile <name> -Deploy`; the
@@ -350,7 +365,7 @@ For working on the PWA, testing APIs, or trying changes locally:
 - Staging and prototype/collaborator profiles must keep `Robots` `Index: false` and
   `Follow: false`. Otherwise search engines may index your test copy as
   duplicate content and compete with the production sites. See
-  [GenXdev.PWA.md](docs/GenXdev.PWA.md#robots).
+  [feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md#robots).
 
 ### Live deployment
 
@@ -367,7 +382,7 @@ For a public deployment such as `pi2nos.hamnet.nl` and
   assets for long-lived caching.
 - Restrict the Google Maps key to the production origins
   ([get your key from Google](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com)).
-  The profile supplies the key or its environment variable; the generated
+  The profile's DPAPI-encrypted Maps key secret supplies the key; the generated
   runtime registry deployed with the site includes it.
 - Deploy `build/projects/repeaters/` to the web root over HTTPS. The build
   generates `web.config` (IIS) and `.htaccess` (Apache) from the profile:
@@ -393,22 +408,24 @@ For a public deployment such as `pi2nos.hamnet.nl` and
 
 For the detailed deployment and verification checklist, see
 [docs/README.md](docs/README.md). For APRS server deployment and installation,
-see [docs/AprsServer.md](docs/AprsServer.md).
+see [docs/feature-aprsserver.md](docs/feature-aprsserver.md).
 
 ## Configuration and secrets
 
 - [`projects/repeaters/.defaults-config/repeaters.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/repeaters.json)
   is the tracked repeater registry template (endpoint paths and
   `profileOverrides`). Keep real keys out of commits; deployment profiles
-  supply the Google Maps API key and API topology, and `build` generates the
-  working `projects/repeaters/repeaters.json` before compilation; the PWA
-  build content-hashes it into the output. Tracked defaults in
-  `.defaults-config/` are never modified by a build or deployment. Profiles
-  live in ignored `.private/deployment/profiles/<name>.psd1` files (default
-  profile name in `.private/deployment/deploy.settings.psd1`); passwords are
-  stored as DPAPI-encrypted files in ignored `.private/deployment/secrets/`.
-  Use a
-  referrer-restricted browser key for each deployment.
+  supply the API topology, and the Google Maps API key is stored as a
+  DPAPI-encrypted secret in ignored `.private/deployment/secrets/`
+  (`maps-<profile>.dpapi`, prompted once when missing or not decryptable).
+  `build` generates the working `projects/repeaters/repeaters.json` before
+  compilation; the PWA build content-hashes it into the output. Tracked
+  defaults in `.defaults-config/` are never modified by a build or deployment.
+  Profiles live in ignored `.private/deployment/profiles/<name>.psd1` files
+  (default profile name in `.private/deployment/deploy.settings.psd1`);
+  passwords and the Maps key are stored as DPAPI-encrypted files in ignored
+  `.private/deployment/secrets/`. Use a referrer-restricted browser key for
+  each deployment.
 - `repeater-info.json` is fetched at runtime and is the source for profile
   data, coordinates, overlays, and translations. Do not hardcode profile data
   in TypeScript.
@@ -417,12 +434,13 @@ see [docs/AprsServer.md](docs/AprsServer.md).
   [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json)
   when no profile is configured); see
   [CORS and reverse proxies](#cors-and-reverse-proxies) and
-  [docs/deployment-system.md](docs/deployment-system.md).
-- The APRS server config (`projects/aprsserver/config/config.php`) and deploy
-  passwords are never committed. Never log or commit API keys or credentials.
-  See [docs/AprsServer.md](docs/AprsServer.md) for its configuration options,
+  [docs/feature-deployment-system.md](docs/feature-deployment-system.md).
+- The APRS server config (`projects/aprsserver/config/config.php`) and stored
+  secrets (passwords, Google Maps API key) are never committed. Never log or
+  commit API keys or credentials.
+  See [docs/feature-aprsserver.md](docs/feature-aprsserver.md) for its configuration options,
   and
-  [docs/deployment-system.md](docs/deployment-system.md#49-runtime-api-definitions-repeatersjson)
+  [docs/feature-deployment-system.md](docs/feature-deployment-system.md#49-runtime-api-definitions-repeatersjson)
   for the runtime endpoint configuration.
 
 ## CORS and reverse proxies
@@ -432,8 +450,8 @@ The proxy path mapping is also summarized in
 mode the build derives it from the active profile's `Repeaters` topology (or
 from the tracked `.defaults-config/.PWA-configuration.json` when no profile is configured) and
 generates the rules through the GenXdev.PWA build (see
-[docs/deployment-system.md](docs/deployment-system.md) and
-[docs/GenXdev.PWA.md](docs/GenXdev.PWA.md#webserver)).
+[docs/feature-deployment-system.md](docs/feature-deployment-system.md) and
+[docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md#webserver)).
 
 ### The problem
 
@@ -464,9 +482,10 @@ The current configuration hides the cross-origin calls from the browser:
   exist upstream.
 - A deployment profile's `Repeaters` section owns the effective topology:
   `ApiMode`, enabled repeaters, `LocalApiProxyPrefix`, `UpstreamOrigin`,
-  `AprsBaseUrl`, endpoint overrides, and the Maps key. Before compilation,
-  `build` writes the resulting `projects/repeaters/repeaters.json`, which the
-  PWA build copies and content-hashes like a normal client asset.
+  `AprsBaseUrl`, and endpoint overrides. The Google Maps API key is resolved
+  from the profile's stored DPAPI secret. Before compilation, `build` writes
+  the resulting `projects/repeaters/repeaters.json`, which the PWA build
+  copies and content-hashes like a normal client asset.
 - In `Proxy` mode, the build wrapper merges profile-derived
   `ReverseProxyEndpoints` and manifest shortcuts into the generated working
   `.PWA-configuration.json`, and the build generates the matching rules in
@@ -544,8 +563,8 @@ including handling the `OPTIONS` preflight for `POST /api/live/whep`.
 
 ### Guidelines
 
-- Keep changes minimal and focused; follow [AGENTS.md](AGENTS.md) for
-  architecture, styling, and build rules.
+- Keep changes minimal and focused; follow [AGENTS.md](AGENTS.md) and its
+  subject guides for architecture, styling, and build rules.
 - Run `.\make.cmd` or the type checks in the Building section before opening a
   pull request. CI failures block merging.
 - Do not edit generated files or deploy artifacts by hand.

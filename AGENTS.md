@@ -1,254 +1,31 @@
 # Repeaters PWA — Agent Guide
 
-This project is the PI2NOS / PI3UTR repeater status PWA. It is a Web Component
-rewrite of the old PC7X AngularJS status map. Visual behavior and UX should
-match the old client, except for intentionally removed features: statistics,
-fingerprints, accounts/callsign validation, EchoLink OAuth, old repeaters, and
-the full EchoLink varified and authenticated client features.
+## How to use this guide
 
-The APRS server lives in `projects/aprsserver`.
+Before starting any task or answering any question, check which subject guides
+in `docs/agents-*.md` apply to the specified task or question and refresh those
+guides in your context before continuing. Re-check this routing when the task
+changes domain or after context compression.
 
-Project files below are relative to `projects/repeaters/` unless noted.
+| Subject guide | Read it when the task or question touches |
+|---|---|
+| [docs/agents-documentation-editing.md](docs/agents-documentation-editing.md) | Documentation, README files, links/indexes, source comments, or behavior that docs describe |
+| [docs/agents-build-and-validation.md](docs/agents-build-and-validation.md) | Building, deployment, toolchains, generated files, validation, verification, or root-cause fixes |
+| [docs/agents-architecture-mindset.md](docs/agents-architecture-mindset.md) | Project layout, components, SharedWorker events, map plugins, and data-flow architecture |
+| [docs/agents-google-maps.md](docs/agents-google-maps.md) | Google Maps, map context, markers, shapes, overlays, and map options |
+| [docs/agents-theming.md](docs/agents-theming.md) | Colors, styles, themes, CSS custom properties, and canvas/Google Maps restyling |
+| [docs/agents-user-interaction.md](docs/agents-user-interaction.md) | App UX and interactions, platform behavior, and CLI prompts |
+| [docs/agents-coding-rules.md](docs/agents-coding-rules.md) | Writing or changing source code, refactoring, naming, and code comments |
 
-Documentation map:
+For feature and coding work, always check the `docs/` folder for guides about
+the relevant feature domains of the application (`docs/feature-*.md` and the
+domain guides listed below). Nothing in the documentation may be assumed
+without checking it in the code before writing or changing anything in the
+codebase. Updating the affected documentation is mandatory after every change.
 
-- `README.md` — repository overview, build quickstart, and contribution flow.
-- `docs/README.md` — runtime configuration, reverse-proxy rules, and
-  deployment/verification checklist.
-- `docs/AprsServer.md` — APRS server requirements, configuration, deployment,
-  and installation.
-- `docs/GenXdev.PWA.md` — `GenXdev.PWA` build configuration reference.
-- `docs/git-reference-first-time-contributers.md` — first-time Git setup and
-  first pull request for collaborators with write access.
-- `docs/git-reference-workflow-contributers.md` — recurring branch, pull
-  request, conflict, and recovery workflow for collaborators with write access.
-- `docs/git-reference-first-time-no-writeaccess-users.md` — first-time fork
-  setup and first pull request for contributors without write access.
-- `docs/git-reference-workflow-no-writeaccess-users.md` — recurring fork
-  branch, pull request, conflict, and recovery workflow for contributors without
-  write access.
-- `docs/deployment-system.md` — deployment profile design, profile UI,
-  repeater API topology, and transports.
+### Always-apply guardrails
 
-## Build and deployment
-
-- Do **not** run `Build-PWAProject`, `Build-PWAProjects`, or `dotnet build`.
-  The user runs builds and deployments.
-- Normal build command used by the user:
-  `build -Project repeaters` (optimized non-deploy build) or
-  `build -Project repeaters -DeployProfile <name> -Deploy` (build mode comes
-  from the profile's `Optimized` boolean).
-- Build output is under `build/projects/repeaters/`.
-- For a quick type check without building:
-  - `tsc --noEmit -p src/typescript/tsconfig.json`
-  - `tsc --noEmit -p src/apiworker/tsconfig.json`
-- On a fresh checkout, if there is no `build/` folder in the repository root
-  yet, ask the user to run `make.cmd` once manually first (so they can handle
-  any UAC prompt). This creates the required generated files; then continue
-  with type-checking.
-- Deployment settings live in deployment profiles
-  (`buildscripts/deployment.psm1`, stored as ignored
-  `.private/deployment/profiles/<name>.psd1` files with the default profile
-  name in `.private/deployment/deploy.settings.psd1`). Use `-DeployProfile <name>`;
-  `-Deploy` without a name opens the profile menu; `-ChangeDeployProfile` opens
-  the profile editor. Non-deploy builds are always optimized, and `-Deploy`
-  uses the profile's `Optimized` boolean. Before compilation, the build wrapper generates
-  the working `projects/repeaters/.PWA-configuration.json` and
-  `projects/repeaters/repeaters.json` from tracked defaults in
-  `projects/repeaters/.defaults-config/`, merging the active profile. Both
-  working files are generated and not tracked.
-- APRS server deployment uses the profile `AprsServer.Deploy` section
-  (`None`, `Sftp`, `OpenSsh`, or `Custom`) and
-  [`projects/aprsserver/.powershell/8_Deployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/.powershell/8_Deployment.ps1)
-  (Sftp dispatches to
-  [`Deploy-AprsServer.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/.powershell/Deploy-AprsServer.ps1);
-  OpenSsh uses the shared OpenSSH upload engine; see `docs/AprsServer.md`).
-  Sftp and OpenSsh deployments always attempt to restart
-  `genxdev-aprs-ingest` after upload. Passwords are stored as DPAPI-encrypted files in
-  ignored `.private/deployment/secrets/`, never in tracked files, environment
-  variables, or logs. Never store API keys
-  or other secrets in the repository or in logs. Do not print values from
-  `repeaters.json` or profile settings that contain API keys.
-
-## Project layout
-
-- [`src/typescript/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/typescript) — main browser app, `RepeaterMapView`, `RepeaterMenu`,
-  `RepeaterStyles.ts`, `RepeaterTheme.ts`, `RepeaterSignalComponentBase.ts`,
-  and `plugins/`.
-- [`src/apiworker/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/apiworker) — SharedWorker (`RepeaterSignalWorker`, sessions, live SSE,
-  APRS feed, history service, IndexedDB cache).
-- [`src/serviceworker/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/serviceworker) — service worker. It bypasses non-GET, cross-origin,
-  `/api/`, `/history/`, and `repeater-info.json`.
-- [`assets/images/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/assets/images) — bundled images. `assets/images/image-manifest.json` is
-  generated by [`.powershell/7_PreDeployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/7_PreDeployment.ps1) during pre-deployment
-  (`-Deploy`); never edit it by hand.
-- [`projects/repeaters/.defaults-config/repeaters.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/repeaters.json) — tracked repeater registry template: ids, callsigns, names,
-  endpoint shapes, and optional `profileOverrides`. Before compilation the
-  build wrapper generates the working `projects/repeaters/repeaters.json` from
-  this default plus the active deployment profile; the PWA build copies and
-  content-hashes it and rewrites client references.
-- [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json) — tracked defaults for build plugins, MIME types, reverse proxy rules,
-  CSP, and output filename lists. Before compilation the build wrapper
-  generates the working `projects/repeaters/.PWA-configuration.json` with
-  profile overrides merged. `AGENTS.md` and `.defaults-config` are excluded
-  from deployment.
-
-Never hand-edit generated files such as working `.PWA-configuration.json`,
-working `repeaters.json`, `.htaccess`, `web.config`, `pwa.webmanifest`,
-`oembed/index.json`, `.well-known/.../index.json`,
-`ApplicationConfiguration.ts`, `WorkerLocations.ts`,
-`image-manifest.json`, generated `.psd1` data files, or build output.
-
-## Configuration and profile data
-
-- Repeater profile data comes from `repeater-info.json` (live endpoint:
-  `/repeater-info.json` or `/pi3utr/repeater-info.json`).
-- Do not hardcode profile data, coordinates, overlays, or translations in
-  TypeScript. Use `profile.raw` fields and resolved profile helpers.
-- `profileOverrides` in `repeaters.json` is only for data that the upstream
-  profile no longer carries. Example: `map.aprs.relocations` for the Curacao /
-  Aruba / Bonaire overlay relocation.
-- `RepeaterProfileService.resolve` merges `profileOverrides` with
-  `deepMergeProfile` and resolves image URLs through `RepeaterImageResolver`.
-  Coverage maps absent from the manifest are omitted; do not fabricate missing
-  asset URLs.
-- Reverse proxy rules in `.PWA-configuration.json` forward `api/`, `history/`,
-  `repeater-info.json`, and their `pi3utr/` variants, with APRS routes
-  (`api/aprs/`, `pi3utr/api/aprs/`) before the generic `api/` route. When a
-  deployment profile defines `Repeaters`, the build wrapper derives the proxy
-  rules, shortcuts, and CSP origins from the same topology used to generate the
-  working `repeaters.json` and merges them into the working
-  `.PWA-configuration.json`. See `docs/README.md` for the target table and
-  deployment rules and `docs/deployment-system.md` for profile details.
-
-## Architecture rules
-
-### Components and worker events
-
-- Components extend `RepeaterSignalComponentBase` or
-  `RepeaterMapPluginComponentBase`.
-- `RepeaterSignalClient` is a singleton client for the SharedWorker. Components
-  subscribe to worker topics and request APIs through it.
-- Map plugins attach/detach through `attachPlugin` / `detachPlugin`. Worker
-  snapshots and events can arrive **before** the plugin is attached. Always
-  guard context access with `isPluginAttached` and buffer state/events until
-  attach when necessary. Do not access `pluginContext`, `mapContext`,
-  `resolvedProfile`, or `repeaterInfo` while unattached.
-- `RepeaterSignalWorker` keeps cached live/APRS state and broadcasts events.
-  `applyAprsEventToState` keeps APRS snapshot state current for QRV/QRT/track
-  updates.
-- Current live event topics include `Voter:sql_state`, `Logic:transmit`,
-  `EchoLink:is_receiving`, `Audio:level`, and `digital:session`. APRS topics are
-  `Proxy:stationList`, `Proxy:qrvStation`, `Proxy:qrtStation`, and
-  `Proxy:trackUpdate`. `EchoLink:clients` is handled if a backend emits it.
-
-### Map context and Google Maps
-
-- Keep Google Maps details behind `IMapContext` (`shared/RepeaterMapContext.ts`
-  and `GoogleMapContext.ts`). Plugins use context methods for markers, shapes,
-  polylines, image overlays, DOM overlays, and bounds DOM overlays.
-- Do not use deprecated `google.maps.Marker`; markers are DOM overlays.
-- Android and iOS detection lives in `RepeaterPlatform.ts`. Site info is
-  disabled by default on those platforms. The timeline uses native horizontal
-  scrolling there instead of iScroll.
-- Google Maps is loaded with `&loading=async`. Do not remove it.
-- Map style, country highlight, map type, and theme changes must refresh map
-  options without tearing down the map unless the repeater changes.
-- When adding shape behavior, reuse existing shapes with `setOptions` instead of
-  removing and recreating them. Removing/recreating on every status update
-  causes visible flicker.
-
-### Repeater data and timeline
-
-- Static history buckets are the primary history source because `/api/history`
-  can be very slow. `RepeaterHistoryService` combines static buckets with an
-  IndexedDB cache.
-- `reconstructTelemetryState` builds the state at a timeline cursor and expires
-  stale state.
-- Timeline playback dispatches `RepeaterHistoryStateEventName`
-  (`repeater-history-state`) with `{ repeaterId, active, state, at }`. Plugins
-  that show live state (signal presenters, TX circles, site info, audio levels)
-  must listen for this event, apply historical state while active, and restore
-  live state when playback stops.
-- Timeline audio and live audio share `RepeaterAudioService` patterns. Map
-  segments between wall time and audio offsets so seeking starts close to the
-  clicked moment.
-- Parrot mode waits for live activity to end, polls recent static history
-  buckets, and replays recordings created since parrot was enabled.
-
-### Signal presenters (bars and circles)
-
-- These must match the old PC7X plugins visually and behaviorally:
-  - Bars: inner base rectangle plus north-extending rectangle proportional to
-    level, status colors, label overlay, offset circle/line for non-`moveIt`
-    `barOffset`, and active receivers drawn last.
-  - Circles: inner and outer circles with old radius formulas, old status
-    colors, labels, and active-last ordering.
-- Both presenters throttle redraws and reuse map shapes and label overlays.
-  Keep the throttle when changing drawing logic.
-- The live profile has multiple receivers at the same site (for example
-  C4FM/DMR/FM). Presenters draw one representative per location: active beats
-  open, then highest level. Duplicate labels at one site must not be drawn.
-- Hovering or clicking a bar/circle/label dispatches `repeater-receiver-hover`
-  or `repeater-receiver-click`; the site-info sidebar shows that receiver's
-  location image while hovered or pinned.
-- Circle/bar `barOffset.moveIt` moves the receiver location; non-`moveIt` offsets
-  shift the drawn shape and draw an offset circle and connector.
-- Signal presenter colors are intentionally the old presenter palettes; do not
-  replace them with generic theme colors unless asked.
-
-### Site info and audio levels
-
-- The site-info sidebar background shows the strongest active/open receiver for
-  live audio, and the strongest receiver from reconstructed historical telemetry
-  while replaying a recording. Manual transmitter selection overrides the
-  automatic image; deselecting returns to the current auto image.
-- Coverage images are shown only when present in the generated image manifest.
-- Audio levels use `RepeaterAudioLevelMeter` for both live streams and
-  timeline recordings. Do not assume live audio is a plain URL element; WHEP
-  uses `srcObject` with a `MediaStream`, and FLV is a fallback.
-
-### Theming and styles
-
-- All UI colors live in CSS custom properties in `RepeaterStyles.ts`.
-  Default theme is `dark` (dark grey palette matching the current site).
-  The opt-in `pc7x-blue` theme restores the old PC7X blue/light palette and
-  old Google Map styles. The theme switch is a menu item in the layers/plugins
-  menu, persisted in `localStorage` under `repeaters.theme`.
-- Use `RepeaterTheme.ts`: `getRepeaterTheme`, `setRepeaterTheme`,
-  `applyRepeaterTheme`, `getRepeaterThemeColor`, and `RepeaterThemeEventName`.
-  Components that draw to canvas or pass colors to Google Maps must listen for
-  `repeater-theme-changed` and redraw/restyle.
-- Do not add hardcoded colors to component CSS; add or use a token instead.
-- Keep old component styles in line with the old PC7X look where required.
-
-### Images and assets
-
-- Resolve images through `RepeaterImageResolver` / the image manifest. Do not
-  hand-build asset URLs.
-- Missing coverage map images should simply not be requested.
-- SVG-map icons must use a `data:` URI, not a raw `<svg>` string.
-
-### APRS server (`projects/aprsserver`)
-
-- `public/index.php` serves `GET /api/aprs/events` (SSE), `/stations`
-  (snapshot), and `/health`.
-- [`config/config.sample.php`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/config/config.sample.php) has APRS-IS source filters and per-repeater QRV
-  rules. QRV/QRT messages are APRS message packets, so message packet filtering
-  must not exclude them. The sample filters intentionally include messages.
-- `AprsStationTracker.php` normalizes QRV callsigns, matches case-insensitively,
-  and keeps tracked station state. The client shows tracked APRS stations with
-  at least one position.
-- SSE connections are capped by `sseMaxDurationSeconds`. Clients use
-  `EventSource` (`SseStream.ts`), which reconnects automatically and sends
-  `Last-Event-ID`. Keep event ID tracking working.
-- Deploying the APRS server uploads the PHP source and updates the remote
-  application directory; the deployment hooks preserve an existing
-  `config/config.php` and banned lists, create a missing config from the
-  sample, and always restart the ingest service. Restart Apache after changing
-  its vhost/template or after installation. See `docs/AprsServer.md`.
-
-## Interaction and verification rules
+These rules apply even before a subject guide is loaded:
 
 - Never commit, stage, amend, reset, or push changes unless the user explicitly
   asks.
@@ -257,57 +34,82 @@ working `repeaters.json`, `.htaccess`, `web.config`, `pwa.webmanifest`,
   execute side-effecting commands until they approve.
 - Build, compile, deploy, and external-module changes are per-request
   permissions. Never run them after the user says not to, or after they delete
-  generated files. Do not compile external GenXdev modules unless asked.
-- Verify every claim against the actual source, config, or files before
-  relying on it: "check the code" means read the code. Do not infer behavior
-  or file existence from names, docs, or memory, and distinguish tracked
-  static files from generated outputs.
-- Fix the root cause at the correct layer. Do not add config hacks, disable
-  checks/progress, or add workarounds to hide a symptom; prove the failing
-  mechanism in code first.
-- Hard rule: after a code or documentation fix is implemented, suggest checking
-  the rest of the solution for similar problems.
-- Verify fixes against the actual failing scenario when possible; otherwise
-  explicitly say they are unverified.
-- Respect the requested scope. Do not add unasked backwards compatibility,
-  legacy references, removed samples, or speculative cleanup. Remove
-  superseded code/docs in the same pass.
-- Keep docs strictly current: every path, command, example, and option must
-  exist and work. Never mention nonexistent switches or removed files, and
-  omit implementation details users do not need.
-- Use distinct, consistent names across code/config/UI/docs; check overloaded
-  terms (for example `basePath`) before introducing fields.
-- CLI UX: derive names/defaults, skip single-choice menus, ask only necessary
-  questions, explain purpose/options/limitations above prompts, show examples,
-  validate early, and preserve drafts.
-- PowerShell: parenthesize array items mixing `+` and commas; escape Spectre
-  markup; test readability/decryptability, not just existence; never `exit`
-  from interactive cmdlets; keep console output/progress streams clean.
-
-## Coding rules
-
-- Make minimal changes. Do not take unasked initiatives.
-- Before adding code, always ask: "Can I change something that already exists
-  (the exact right minimal fix) to get the requested behavior, feature, or fix,
-  before adding more lines of code?" Prefer fixing the existing implementation
-  over adding new helpers or layers.
-- Finish a move/rename/replacement in one pass: update all consumers and remove
-  the old implementation. No dead helpers or disabled originals.
-- Ask/report before working around a real bug; do not hide failures or add
-  speculative fallbacks.
-- Do not write bug-fix explanation comments in source. Describe fixes in the
-  response/commit/changelog instead.
-- Use simplified technical English in comments and docs. Comments should be
-  short what-comments, not historical explanations.
-- One rule, one place. Look facts up from metadata/config rather than
-  reconstructing them with string surgery.
-- Do not edit generated files or module manifests.
-- Never call `EnsureGenXdev` (it installs software/elevates).
-- Use editor file/search tools rather than terminal commands for reading files,
-  listings, or searches. Use the terminal for commands that do something
-  (type checks, git, etc.) and follow the workspace terminal command template.
+  generated files. Do not compile external GenXdev modules unless asked. Never
+  call `EnsureGenXdev` (it installs software/elevates).
+- Never store API keys or other secrets in the repository or in logs. Never
+  print values from `repeaters.json`, stored secrets, or profile settings that
+  contain API keys. Passwords and the Google Maps API key are stored
+  DPAPI-encrypted in ignored `.private/deployment/secrets/`, never in tracked
+  files, profile files, environment variables, or logs.
 - Never post on the user's behalf (no PR comments, reviews, issues, or API
   writes).
-- Respect existing workspace rules from the root `AGENTS.md` when working in
-  the GenXdev workspace. See `README.md` and `docs/` for build, configuration,
-  and deployment documentation.
+- Verify every claim in the actual source before relying on it; read the code
+  instead of inferring from names, documentation, or memory. Distinguish
+  tracked static files from generated outputs.
+
+### Rule maintenance
+
+When the user or a developer corrects an agent on a critical mistake or an
+obvious mistake that could easily happen again, suggest turning the correction
+into a durable agent rule. Prefer updating an existing `docs/agents-*.md`
+subject guide; when no existing subject fits, suggest a new
+`docs/agents-<subject>.md` guide. Propose the rule and target file before
+editing the guides.
+
+## Project context
+
+This project is the PI2NOS / PI3UTR repeater status PWA. It is a Web Component
+rewrite of the old PC7X AngularJS status map. Visual behavior and UX should
+match the old client, except for intentionally removed features: statistics,
+fingerprints, accounts/callsign validation, EchoLink OAuth, old repeaters, and
+the full EchoLink varified and authenticated client features.
+
+The APRS server lives in `projects/aprsserver`.
+
+Project source paths used in the agent guides are relative to
+`projects/repeaters/` unless noted.
+
+## Documentation map
+
+Agent subject guides are listed in the routing table above.
+
+### Feature guides
+
+- [docs/feature-repeater-profile-data.md](docs/feature-repeater-profile-data.md)
+  — runtime `repeater-info.json` source, profile resolution, and
+  `profileOverrides`.
+- [docs/feature-repeater-timeline.md](docs/feature-repeater-timeline.md) —
+  history buckets, telemetry reconstruction, timeline state events, timeline
+  audio, and parrot mode.
+- [docs/feature-site-info-and-audio.md](docs/feature-site-info-and-audio.md) —
+  site-info sidebar images, transmitter selection, and audio level meters.
+- [docs/feature-signal-presenters.md](docs/feature-signal-presenters.md) —
+  signal bars/circles, offsets, duplicate-site handling, and receiver
+  interaction events.
+- [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) —
+  image resolver, manifest rules, missing coverage images, and SVG-map icons.
+
+### Domain and repository guides
+
+- [README.md](README.md) — repository overview, build quickstart, and
+  contribution flow.
+- [docs/README.md](docs/README.md) — runtime configuration, reverse-proxy rules,
+  feature guide index, and deployment/verification checklist.
+- [docs/feature-aprsserver.md](docs/feature-aprsserver.md) — APRS server requirements,
+  configuration, deployment, installation, and runtime behavior.
+- [docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md) — `GenXdev.PWA` build
+  configuration reference.
+- [docs/feature-deployment-system.md](docs/feature-deployment-system.md) — deployment profile
+  design, profile UI, repeater API topology, and transports.
+- [docs/git-reference-contributers-first-time.md](docs/git-reference-contributers-first-time.md)
+  — first-time Git setup and first pull request for collaborators with write
+  access.
+- [docs/git-reference-contributers-workflow.md](docs/git-reference-contributers-workflow.md)
+  — recurring branch, pull request, conflict, and recovery workflow for
+  collaborators with write access.
+- [docs/git-reference-no-writeaccess-users-first-time.md](docs/git-reference-no-writeaccess-users-first-time.md)
+  — first-time fork setup and first pull request for contributors without write
+  access.
+- [docs/git-reference-no-writeaccess-users-workflow.md](docs/git-reference-no-writeaccess-users-workflow.md)
+  — recurring fork branch, pull request, conflict, and recovery workflow for
+  contributors without write access.

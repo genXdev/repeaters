@@ -8,11 +8,29 @@ document covers its requirements, deployment, and configuration. See also:
 - [README.md](./README.md) — PWA runtime and reverse-proxy configuration,
   including the APRS paths and verification checklist.
 - [root README](../README.md) — project overview and build quickstart.
-- [AGENTS.md](../AGENTS.md) — architecture and coding rules.
-- [GenXdev.PWA.md](./GenXdev.PWA.md) — build hook reference used by the
+- [AGENTS.md](../AGENTS.md) — agent reading protocol, subject guides, and
+  feature guides.
+- [feature-GenXdev.PWA-build-module.md](./feature-GenXdev.PWA-build-module.md) — build hook reference used by the
   APRS project's `.PWA-configuration.json`.
-- [deployment-system.md](./deployment-system.md) — deployment profiles,
+- [feature-deployment-system.md](./feature-deployment-system.md) — deployment profiles,
   transports, password storage, and the profile UI.
+
+## Runtime behavior
+
+- `public/index.php` serves `GET /api/aprs/events` (SSE), `/stations`
+  (snapshot), and `/health`.
+- [`config/config.sample.php`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/config/config.sample.php)
+  has APRS-IS source filters and per-repeater QRV rules. QRV/QRT messages are
+  APRS message packets, so message packet filtering must not exclude them. The
+  sample filters intentionally include messages.
+- `AprsStationTracker.php` normalizes QRV callsigns, matches case-insensitively,
+  and keeps tracked station state. The client shows tracked APRS stations with
+  at least one position.
+- SSE connections are capped by `sseMaxDurationSeconds`. Clients use
+  `EventSource` (`projects/repeaters/src/apiworker/SseStream.ts`), which
+  reconnects automatically and sends `Last-Event-ID`. Keep event ID tracking
+  working.
+- Restart Apache after changing its vhost/template or after installation.
 
 ## Environment / requirements
 
@@ -56,7 +74,7 @@ protect existing banned-list files, fix script permissions, and always restart
 (passwordless sudo required; restart failure is reported as a warning because
 the files are already deployed). See the
 [deployment checklist](./README.md#aprs-server) for the PWA-side proxy paths and
-[deployment-system.md](./deployment-system.md) for the profile format.
+[feature-deployment-system.md](./feature-deployment-system.md) for the profile format.
 
 The deploy script can also be invoked directly from
 `projects/aprsserver` with explicit parameters; `-ComputerName`, `-UserName`,
@@ -67,7 +85,7 @@ and `-RemotePath` are required, and it prompts for the password when
 .\.powershell\Deploy-AprsServer.ps1 -ComputerName <server> -UserName <user> -RemotePath /home/<user>/aprsserver
 ```
 
-The hook numbering and phases are described in [GenXdev.PWA.md](./GenXdev.PWA.md#custompowershellplugin) and the project build commands in the [root README](../README.md#building).
+The hook numbering and phases are described in [feature-GenXdev.PWA-build-module.md](./feature-GenXdev.PWA-build-module.md#custompowershellplugin) and the project build commands in the [root README](../README.md#building).
 
 Linux server installer (Debian/Raspbian) [`install-apache-php.sh`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/install-apache-php.sh):
 - installs `apache2`, `php-cli`, `php-json`, `libapache2-mod-php`;

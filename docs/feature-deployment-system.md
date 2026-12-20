@@ -17,9 +17,10 @@ the project is published. One profile answers:
   and similar metadata.
 - **Where it goes and how**: no deployment, local/UNC copy, SFTP, OpenSSH
   upload, or a custom script (FTP/FTPS, WebDAV, rsync, cloud hosting, ...).
-- **How authentication works**: passwords are prompted masked and stored
-  DPAPI-encrypted in ignored secret files (or prompted interactively), never
-  in tracked files or environment variables.
+- **How authentication works**: passwords and the Google Maps API key are
+  prompted masked and stored DPAPI-encrypted in ignored secret files (or
+  prompted interactively), never in tracked files, profile files, or
+  environment variables.
 
 A profile is stored as a private, git-ignored profile file. The build wrapper
 selects a profile by name (`-DeployProfile`), uses its `Optimized` boolean as
@@ -78,13 +79,15 @@ local data plus tracked, generic build hooks.
 - **Guided setup with no manual file editing.** A typo in the profile name
   prints `can't find deployment "NAME"` and opens an interactive menu
   wizard that walks through build
-  mode, site URL, robots, scope, transport, host/path, and password, then saves
-  the profile in the private folder. After `ensuretoolchain.ps1`, all prompt
+  mode, site URL, robots, repeaters/API topology and Maps key, scope,
+  transports, host/path, and secrets, then saves the profile in the private
+  folder. After `ensuretoolchain.ps1`, all prompt
   dependencies are already installed through `GenXdev.PWA`.
-- **Safe secrets by default.** Passwords are entered masked and stored
-  DPAPI-encrypted (`ConvertFrom-SecureString`) in ignored secret files under
-  `.private/deployment/secrets/`, not in plaintext files, environment
-  variables, or git history. Staging and production never mix.
+- **Safe secrets by default.** Passwords and the Google Maps API key are
+  entered masked and stored DPAPI-encrypted (`ConvertFrom-SecureString`) in
+  ignored secret files under `.private/deployment/secrets/`, not in plaintext
+  files, profile files, environment variables, or git history. Staging and
+  production never mix.
 - **Build mode is part of the target.** Each profile has an `Optimized`
   boolean; `-Deploy` builds optimized or unoptimized (staging/prototype)
   accordingly. Non-deploy builds (`make.cmd`, plain `build`) are always
@@ -143,9 +146,9 @@ been committed in this repository.
 | `projects/repeaters/repeaters.json` | no (generated) | Working registry: default template plus merged profile topology; hashed into output. |
 | `.private/deployment/deploy.settings.psd1` | no (ignored) | Private settings; stores `DefaultProfile` (legacy `Profiles` tables are migrated on read). |
 | `.private/deployment/profiles/<name>.psd1` | no (ignored) | One deployment profile per file, named by profile name. |
-| `.private/deployment/secrets/<secret>.dpapi` | no (ignored) | DPAPI-encrypted deployment password secret (`ConvertFrom-SecureString`). |
+| `.private/deployment/secrets/<secret>.dpapi` | no (ignored) | DPAPI-encrypted deployment secret (`ConvertFrom-SecureString`): password or Google Maps API key. |
 | `.private/deployment/drafts/<name>.psd1` | no (ignored) | Unfinished profile editor/wizard state, auto-saved before each prompt. |
-| `buildscripts/deployment.psm1` | yes | Profile loading, validation, UI, transports, password resolution, repeater API planning. |
+| `buildscripts/deployment.psm1` | yes | Profile loading, validation, UI, transports, secret resolution, repeater API planning. |
 | `buildscripts/build.psm1` | yes | Adds `-DeployProfile`, `-ChangeDeployProfile`, `-NonInteractive`, and deployment `-Verbose` logging; profile selection and wizard handoff. |
 | `projects/repeaters/.powershell/7_PreDeployment.ps1` | yes | Generates the image manifest (`-Deploy`). |
 | `projects/repeaters/.powershell/8_Deployment.ps1` | yes | Deploys built site with the selected profile transport. |
@@ -180,10 +183,12 @@ Private state lives under the git-ignored `.private/deployment/` folder:
 - `profiles/<name>.psd1` stores one profile per file; the file name (without
   `.psd1`) is the profile name. Override the directory with
   `REPEATERS_DEPLOY_PROFILE_DIR`.
-- `secrets/<secret>.dpapi` stores DPAPI-encrypted passwords. The secret name is
+- `secrets/<secret>.dpapi` stores DPAPI-encrypted secrets. The secret name is
   derived automatically from the profile name (`repeaters-<profile>` for the
-  site, `aprs-<profile>` for the APRS server); no secret name is asked.
-  Profile files never contain passwords, so they can be shared safely.
+  site password, `aprs-<profile>` for the APRS server password, and
+  `maps-<profile>` for the Google Maps API key); no secret name is asked.
+  Profile files never contain passwords or API keys, so they can be shared
+  safely; missing secrets are prompted once on the target user/machine.
 - `drafts/<name>.psd1` stores an unfinished profile editor session. Drafts are
   saved automatically before each prompt, so interrupting the wizard/editor
   (Ctrl+C, closing the terminal, validation failure) keeps your entered
@@ -216,7 +221,6 @@ A profile file (`profiles/<name>.psd1`) contains one profile table:
     Repeaters = @{
         ApiMode          = 'Proxy'    # Proxy | Direct
         DefaultRepeaterId = 'pi2nos'
-        GoogleMapsApiKey = @{ EnvVar = 'REPEATERS_GOOGLE_MAPS_API_KEY' }
         Entries = @{
             'pi2nos' = @{
                 Enabled             = $true
@@ -259,9 +263,10 @@ with Windows targets managed through remote PowerShell); `Custom` (a local
 script receives a context object
 with `ProfileName`, `Project`, `SourcePath`, `Optimized`, `Settings`,
 `Arguments`, `SolutionRoot`). `Custom` covers FTP/FTPS, WebDAV, rsync, cloud
-hosting, etc. Passwords are resolved from DPAPI-encrypted secret files or
-interactive prompts; they are not written into profile files or environment
-variables. APRS server `Sftp` and `OpenSsh` deployments always restart
+hosting, etc. Passwords and the Google Maps API key are resolved from
+DPAPI-encrypted secret files or interactive prompts; they are not written into
+profile files or environment variables. APRS server `Sftp` and `OpenSsh`
+deployments always restart
 `genxdev-aprs-ingest` after upload.
 
 Mirror deployment: repeaters site deployments mirror by default with every
@@ -298,9 +303,8 @@ or the named profile is not found:
 - If non-interactive: fail with a clear error.
 
 Interactive profile editor (Spectre.Console through
-`GenXdev\Invoke-SpectrePrompt`, `GenXdev\Write-SpectreLine`,
-`GenXdev\Write-SpectreMarkupLine`, following the
-`Invoke-AILLMSettingsPrompt.ps1` pattern). Profiles are the files in
+`GenXdev\Invoke-SpectrePrompt`, `GenXdev\Write-SpectreLine`, and
+`GenXdev\Write-SpectreMarkupLine`). Profiles are the files in
 `.private/deployment/profiles/`; there is no manual file-path prompt.
 
 When creating a new profile with no other profiles present, the editor opens
@@ -308,8 +312,10 @@ directly with defaults from `.PWA-configuration.json` and the registry
 topology. When other profiles exist, choose where to start:
 
 - `Clone an existing profile...` — copies a profile from the profiles
-  directory under the new name (literal `Password`/`PlainPassword` keys are
-  stripped; `PasswordSecret` references are kept).
+  directory under the new name (literal `Password`/`PlainPassword` and legacy
+  `GoogleMapsApiKey` fields are stripped; `PasswordSecret` references are
+  kept). Stored secrets stay keyed to their profile name, so the clone enters
+  its own secrets when needed.
 - `Start from scratch` — seeds defaults.
 
 When editing an existing profile or creating one from a cloned profile, the
@@ -324,11 +330,11 @@ editor opens pre-filled and first asks:
      (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`, `pi2nos.hamnet.nl`,
      `pi3utr.hamnet.nl`) automatically get `index`/`follow` and skip the
      question.
-  3. Repeaters API topology: API mode, whether you have a Google Maps API key
-     (answering No opens the documented Google Cloud Console page with
-     `GenXdev\Open-Webbrowser` and asks again until Yes, then prompts for the
-     key or its environment variable), per-repeater topology, default
-     repeater.
+  3. Repeaters API topology: API mode, Google Maps API key (a usable stored
+     DPAPI secret is reused; otherwise answering No opens the documented Google
+     Cloud Console page with `GenXdev\Open-Webbrowser` and asks again until Yes,
+     then prompts masked and stores the key encrypted), per-repeater topology,
+     default repeater.
   4. Web app site settings (explicitly for the repeaters PWA, not the APRS
      server): virtual dir, service worker scope, HTTPS redirect.
   5. Repeaters deployment transport.
@@ -357,9 +363,11 @@ mode when deploying. The menu editor offers:
   TypeScript source maps for debugging in browser DevTools), site URL.
 - Robots index/follow, virtual dir, service worker scope, HTTPS redirect.
 - Repeaters and API topology: enable/disable repeaters, default repeater, API
-  mode, Maps key source, per-repeater local API proxy prefix/upstream origin/APRS base,
-  endpoint overrides, deployment-only extra repeaters, and explicit
-  confirmation to add/remove entries in the tracked registry file.
+  mode, Google Maps API key secret (stored or not set; selecting it prompts
+  masked for a new key and stores it DPAPI-encrypted), per-repeater local API
+  proxy prefix/upstream origin/APRS base, endpoint overrides, deployment-only
+  extra repeaters, and explicit confirmation to add/remove entries in the
+  tracked registry file.
 - Repeaters deployment transport and APRS server deployment transport, with
   their fields, exclude/preserve patterns, and a `Set password now` masked
   prompt that stores a DPAPI-encrypted secret file (section 4.5).
@@ -379,9 +387,9 @@ mode when deploying. The menu editor offers:
     review the built `web.config`/`.htaccess` CSP header after editing.
 - `Save profile` validates the site URL, repeater topology, Google Maps key,
   and transport fields (Local requires `LocalPath`; Sftp and OpenSsh require
-  `Server`, `UserName`, `RemotePath`; Custom requires `Script`). A
-  placeholder Maps key warns for `Transport = None` and blocks saving for a
-  real transport. It then shows a summary, asks for confirmation, and writes
+  `Server`, `UserName`, `RemotePath`; Custom requires `Script`). A missing
+  Maps key secret warns for `Transport = None` and blocks saving for a real
+  transport. It then shows a summary, asks for confirmation, and writes
   `profiles/<name>.psd1`.
 
 Build mode and profiles:
@@ -418,36 +426,44 @@ Validation:
   repeaters offers an explicit, confirmed action to change the tracked
   registry file.
 
-### 4.5 Password storage (DPAPI secret files)
+### 4.5 Secret storage (DPAPI secret files)
 
-- Profile files are shareable: they never contain a password, and the secret
-  name is derived automatically from the profile name.
-- Ask for the password with a masked secret prompt (fallback:
-  `Read-Host -AsSecureString`).
+- Profile files are shareable: they never contain a password or API key, and
+  the secret name is derived automatically from the profile name.
+- Ask for secrets with a masked prompt (fallback: `Read-Host -AsSecureString`).
 - Storage: encrypt the SecureString with `ConvertFrom-SecureString` (Windows
   DPAPI, current user) and write the encrypted string to
   `.private/deployment/secrets/<secret>.dpapi`. No environment variables are
-  used for server passwords.
+  used for passwords or the Google Maps API key.
 - Secret names are derived automatically: `repeaters-<profile>` for the site
-  and `aprs-<profile>` for the APRS server (no secret-name prompt).
-- At deploy time: read the secret file, decrypt with `ConvertTo-SecureString`,
-  and build the `PSCredential`.
+  password, `aprs-<profile>` for the APRS server password, and
+  `maps-<profile>` for the Google Maps API key (no secret-name prompt).
+- At deploy time: read the password secret, decrypt with
+  `ConvertTo-SecureString`, and build the `PSCredential`. Before building with
+  a profile: read and decrypt the Maps key secret into the generated runtime
+  repeater registry.
 - Passwords are optional in the wizard and profile editor: leaving the password
   prompt empty skips it and the profile still saves with a warning. The
   password can be set later under `Set password now` or by editing the
   transport. For SSH certificate/key servers use the `OpenSsh` transport, which
   never asks for a password.
-- Missing password detection: when deploying an Sftp profile, the secret is
-  checked. If the file is missing or cannot be decrypted for the current
-  user/machine (for example a shared profile on another machine), it prompts
-  once, stores the new encrypted secret file, and continues. Later
-  builds/transports reuse the stored secret without prompting.
-- Non-interactive sessions fail with a clear error when the secret is missing
-  or cannot be decrypted.
-- Never print the password, never write it to tracked files, profile files, or
-  environment variables.
+- The Maps key is prompted masked in the repeater wizard when no usable stored
+  secret exists, and can be replaced later under `Manage repeaters` →
+  `Google Maps API key`.
+- Missing secret detection: when deploying an Sftp profile the password secret
+  is checked; when building with a profile the Maps key secret is checked. If
+  the file is missing or cannot be decrypted for the current user/machine (for
+  example a shared profile on another machine), it prompts once, stores the new
+  encrypted secret file, and continues. Later builds/transports reuse the
+  stored secret without prompting.
+- Non-interactive sessions fail with a clear error when a required secret is
+  missing or cannot be decrypted.
+- Never print secrets, and never write them to tracked files, profile files,
+  or environment variables.
 - DPAPI ties the encrypted value to the same Windows user and machine; a new
   machine or user is detected and prompted once. `.private/` is git-ignored.
+- Deleting a profile offers to delete its stored password and Maps key secret
+  files.
 
 ### 4.6 Preprocessing overrides
 
@@ -467,8 +483,11 @@ from the build wrapper before `Build-PWAProject`:
    builds without a profile receive the unmodified default copy.
 4. Read `.defaults-config/repeaters.json` and write the working
    `projects/repeaters/repeaters.json` from the profile's `Repeaters` topology.
-   The PWA build copies and content-hashes this runtime file with the other
-   client assets and rewrites references to its final filename.
+   When a profile is active, its `maps-<profile>` DPAPI secret supplies the
+   Google Maps API key; a missing or unreadable secret prompts once
+   interactively and is stored before the registry is written. The PWA build
+   copies and content-hashes this runtime file with the other client assets
+   and rewrites references to its final filename.
 5. The `build` wrapper passes the resolved profile name to deployment hooks
    through `REPEATERS_DEPLOY_PROFILE`; `8_Deployment.ps1` resolves the same
    profile for validation and transport settings.
@@ -476,9 +495,9 @@ from the build wrapper before `Build-PWAProject`:
 ### 4.7 Deployment hooks
 
 - Repeaters `8_Deployment.ps1`: resolve profile, validate that the generated
-  working `projects/repeaters/repeaters.json` has a non-placeholder Maps key,
-  then call `Invoke-DeploymentTransport` with the `Repeaters.Deploy` section.
-  A `None` transport skips deployment.
+  working `projects/repeaters/repeaters.json` has a resolved Maps key, then
+  call `Invoke-DeploymentTransport` with the `Repeaters.Deploy` section. A
+  `None` transport skips deployment.
 - APRS `8_Deployment.ps1`: resolve profile, use `AprsServer.Deploy`
   (`None`, `Sftp`, `OpenSsh`, or `Custom`). `Sftp` resolves the password with
   the shared helper and calls `Deploy-AprsServer.ps1`; `OpenSsh` uses the
@@ -508,20 +527,22 @@ Spectre.Console menu (same pattern as the missing-profile wizard):
      transport, and APRS transport. CSP settings remain manual-only in the
      profile `.psd1`. Saving writes `profiles/<name>.psd1`.
    - `Manage repeaters` edits enable/disable, default repeater, API mode,
-     Maps key source, per-repeater local API proxy prefix/upstream/APRS base, endpoint
-     overrides, deployment-only extra repeaters, and (with explicit
-     confirmation) adds or removes entries in the tracked registry file.
+     Google Maps API key secret, per-repeater local API proxy
+     prefix/upstream/APRS base, endpoint overrides, deployment-only extra
+     repeaters, and (with explicit confirmation) adds or removes entries in the
+     tracked registry file.
    - `Set as default` updates `DefaultProfile`.
    - `Delete profile` removes `profiles/<name>.psd1` and offers to delete its
-     stored password secret file.
+     stored password and Google Maps API key secret files.
 3. `+ New profile` asks for a file-name-safe name, then asks what to start
    from (clone an existing profile or start from scratch; skipped when no
    other profiles exist). Cloning opens the profile editor pre-filled with the
    source profile; starting from scratch goes straight into the guided wizard
    with default values. Saving creates `profiles/<name>.psd1`.
-4. Password prompts are masked; the password is stored encrypted with
+4. Password and Maps key prompts are masked; secrets are stored encrypted with
    `ConvertFrom-SecureString` in `.private/deployment/secrets/`. Editing a
-   profile keeps the stored secret unless `Set password now` is chosen.
+   profile keeps stored secrets unless `Set password now` is chosen or a new
+   Maps key is entered.
 5. Non-interactive sessions fail with a clear error.
 
 When `-ChangeDeployProfile` is used alone, the command saves and exits without
@@ -545,17 +566,19 @@ profile-driven:
   `googleMapsApiKey`.
 - **URL resolution**: `new URL(apiBase + endpoint, applicationRoot)` accepts
   both relative same-origin proxy paths and absolute upstream URLs; absolute
-  endpoint URLs are returned as-is by `RepeaterUrlBuilder.ts`.
+  endpoint URLs are returned as-is by
+  `projects/repeaters/src/typescript/shared/RepeaterUrlBuilder.ts`.
 - **Coupling**: public proxy paths and CSP origins must match these
   definitions. `WebServer.ReverseProxyEndpoints` and `repeaters.json` are two
   halves of the same mapping and are derived from the same profile topology.
 - **Profile model**: the `Repeaters` section has `ApiMode` (`Proxy` or
-  `Direct`), `DefaultRepeaterId`, `GoogleMapsApiKey` (literal or
-  `@{ EnvVar = '...' }`), `Entries` keyed by repeater id (`Enabled`,
-  `LocalApiProxyPrefix`, `UpstreamOrigin`, `AprsBaseUrl`, optional `Endpoints` overrides),
-  `ExtraRepeaters`, and `Deploy`. Content data (`id`, `callsign`, `name`,
-  `profileOverrides`, `pluginDefaults`) stays in the tracked registry template.
-  Unlisted repeaters default to enabled with the template topology.
+  `Direct`), `DefaultRepeaterId`, `Entries` keyed by repeater id (`Enabled`,
+  `LocalApiProxyPrefix`, `UpstreamOrigin`, `AprsBaseUrl`, optional `Endpoints`
+  overrides), `ExtraRepeaters`, and `Deploy`. The Google Maps API key is not
+  stored in the profile; it comes from the DPAPI secret `maps-<profile>`.
+  Content data (`id`, `callsign`, `name`, `profileOverrides`, `pluginDefaults`)
+  stays in the tracked registry template. Unlisted repeaters default to enabled
+  with the template topology.
 - **Generation**: the tracked registry template remains in
   `.defaults-config/repeaters.json`. Before compilation, the build wrapper
   writes the effective working `projects/repeaters/repeaters.json`; the PWA
@@ -569,8 +592,8 @@ profile-driven:
   manifest `Shortcuts` from the enabled repeaters. `DefaultRepeaterId` must be
   enabled; Proxy mode requires an absolute `UpstreamOrigin`; Direct mode sets
   the upstream origin as `apiBase` and absolute APRS endpoints; empty
-  `AprsBaseUrl` removes APRS endpoints. `8_Deployment.ps1` rejects
-  placeholder Maps keys for real deployments.
+  `AprsBaseUrl` removes APRS endpoints. `8_Deployment.ps1` rejects missing
+  Maps keys (registry placeholder) for real deployments.
 - **Asset handling**: the generated runtime registry is content-hashed like a
   normal client asset and its filename references are rewritten; no
   `FixedFilenames` or `HttpServerFileList` override is needed.

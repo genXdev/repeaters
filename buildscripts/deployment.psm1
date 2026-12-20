@@ -1,4 +1,4 @@
-# Deployment profiles: selection, validation, password handling, transports,
+# Deployment profiles: selection, validation, secret handling, transports,
 # runtime repeater configuration, proxy derivation, and the profile UI.
 
 $script:SolutionRoot = Split-Path -Parent $PSScriptRoot
@@ -359,17 +359,6 @@ function Get-DeploymentOrigin {
     return $origin
 }
 
-function Get-DeploymentEnvValue {
-    param([string]$Name)
-
-    if ([string]::IsNullOrWhiteSpace($Name)) { return $null }
-    foreach ($target in @('Process', 'User', 'Machine')) {
-        $value = [Environment]::GetEnvironmentVariable($Name, $target)
-        if (-not [string]::IsNullOrWhiteSpace($value)) { return $value }
-    }
-    return $null
-}
-
 function ConvertTo-DeploymentSecureString {
     param([string]$Text)
 
@@ -379,24 +368,58 @@ function ConvertTo-DeploymentSecureString {
     return $secure
 }
 
+function ConvertFrom-DeploymentSecureString {
+    param([Parameter(Mandatory)][System.Security.SecureString]$Value)
+
+    $credential = [System.Management.Automation.PSCredential]::new('secret', $Value)
+    return $credential.GetNetworkCredential().Password
+}
+
 function Resolve-DeploymentMapsKey {
-    param($Value, [string]$ProfileName)
+    param(
+        [Parameter(Mandatory)][string]$ProfileName,
+        [switch]$Prompt,
+        [switch]$NonInteractive
+    )
 
-    if ($null -eq $Value) { return $null }
-    if ($Value -is [string]) { return $Value }
+    if ([string]::IsNullOrWhiteSpace($ProfileName)) { return $null }
+    $secretName = Get-DeploymentMapsKeySecretName -ProfileName $ProfileName
+    $stored = Get-DeploymentStoredMapsApiKey -ProfileName $ProfileName
+    if (-not [string]::IsNullOrWhiteSpace($stored)) { return $stored }
+    if (-not $Prompt) { return $null }
 
-    if ($Value -is [System.Collections.IDictionary]) {
-        $envVar = [string](Get-DeploymentValue $Value 'EnvVar' '')
-        if ([string]::IsNullOrWhiteSpace($envVar)) { return $null }
-        $resolved = Get-DeploymentEnvValue $envVar
-        if ([string]::IsNullOrWhiteSpace($resolved)) {
-            Write-Warning ("Deployment profile '{0}': environment variable '{1}' for GoogleMapsApiKey is not set." -f $ProfileName, $envVar)
-            return $null
-        }
-        return $resolved
+    $path = Get-DeploymentSecretFilePath -SecretName $secretName
+    if (Test-Path -LiteralPath $path -PathType Leaf) {
+        Write-Warning ("Stored Google Maps API key secret '{0}' is empty or cannot be read or decrypted for this user/machine; a new key is required." -f $secretName)
     }
 
-    return $null
+    if ($NonInteractive -or -not [Environment]::UserInteractive) {
+        throw ("Deployment profile '{0}': Google Maps API key secret '{1}' is not stored or cannot be decrypted for this user/machine. Enter the key once with the interactive profile editor (build -ChangeDeployProfile)." -f $ProfileName, $secretName)
+    }
+
+    $infoMessage = "Google Maps API key secret '{0}' for profile '{1}' is missing or cannot be decrypted. Enter the key once to store it encrypted for this user/machine; leave empty to skip." -f $secretName, $ProfileName
+    $promptTitle = "Google Maps API key ({0}; leave empty to skip)" -f $secretName
+    $value = $null
+    if (Get-Command GenXdev\Invoke-SpectrePrompt -ErrorAction SilentlyContinue) {
+        Write-DeploymentInfo $infoMessage
+        $value = Read-DeploymentTextPrompt -Title $promptTitle -Secret
+    }
+    else {
+        Microsoft.PowerShell.Utility\Write-Host $infoMessage
+        $secure = Read-Host -AsSecureString $promptTitle
+        if ($null -ne $secure -and $secure.Length -gt 0) {
+            $value = ConvertFrom-DeploymentSecureString -Value $secure
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($value)) {
+        Write-Warning ("Google Maps API key secret '{0}' was not stored; the generated repeater configuration keeps the placeholder key." -f $secretName)
+        return $null
+    }
+
+    $trimmed = ([string]$value).Trim()
+    $storedPath = Save-DeploymentSecret -SecretName $secretName -Password (ConvertTo-DeploymentSecureString -Text $trimmed)
+    Microsoft.PowerShell.Utility\Write-Host ("Stored encrypted Google Maps API key secret '{0}' at {1}" -f $secretName, $storedPath)
+    return $trimmed
 }
 
 function Get-DeploymentSecretDirectory {
@@ -510,6 +533,37 @@ function Get-DeploymentDefaultSecretName {
 
     $normalized = ([string]$ProfileName).ToLowerInvariant() -replace '[^a-z0-9._-]+', '-'
     return $Prefix + $normalized
+}
+
+function Get-DeploymentMapsKeySecretName {
+    param([Parameter(Mandatory)][string]$ProfileName)
+
+    return Get-DeploymentDefaultSecretName -ProfileName $ProfileName -Prefix 'maps-'
+}
+
+function Get-DeploymentStoredMapsApiKey {
+    param([Parameter(Mandatory)][string]$ProfileName)
+
+    $secretName = Get-DeploymentMapsKeySecretName -ProfileName $ProfileName
+    $path = Get-DeploymentSecretFilePath -SecretName $secretName
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    try {
+        $raw = [System.IO.File]::ReadAllText($path).Trim()
+        if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
+        $secure = ConvertTo-SecureString -String $raw -ErrorAction Stop
+        $value = ConvertFrom-DeploymentSecureString -Value $secure
+        if ([string]::IsNullOrWhiteSpace($value) -or $value.Trim() -eq $script:GoogleMapsApiKeyPlaceholder) { return $null }
+        return $value.Trim()
+    }
+    catch {
+        return $null
+    }
+}
+
+function Test-DeploymentMapsKeySecretAvailable {
+    param([Parameter(Mandatory)][string]$ProfileName)
+
+    return -not [string]::IsNullOrWhiteSpace((Get-DeploymentStoredMapsApiKey -ProfileName $ProfileName))
 }
 
 # ---------------------------------------------------------------------------
@@ -844,7 +898,10 @@ function Resolve-RepeatersPlan {
     param(
         [Parameter(Mandatory)]$RegistryTemplate,
         $ProfileData,
-        [string]$ProfileName = ''
+        [string]$ProfileName = '',
+        [switch]$PromptForMapsKey,
+        [switch]$NonInteractive,
+        [switch]$SkipMapsKey
     )
 
     $repeatersSection = $null
@@ -873,7 +930,13 @@ function Resolve-RepeatersPlan {
 
     $entries = Get-DeploymentValue $repeatersSection 'Entries' ([ordered]@{})
     $extraRepeaters = @(Get-DeploymentValue $repeatersSection 'ExtraRepeaters' @())
-    $globalMapsKey = Get-DeploymentValue $repeatersSection 'GoogleMapsApiKey' $null
+    $resolvedMapsKey = $null
+    if (-not $SkipMapsKey -and -not [string]::IsNullOrWhiteSpace($ProfileName)) {
+        $resolvedMapsKey = Resolve-DeploymentMapsKey `
+            -ProfileName $ProfileName `
+            -Prompt:$PromptForMapsKey `
+            -NonInteractive:$NonInteractive
+    }
 
     $candidates = [System.Collections.Generic.List[object]]::new()
     foreach ($entry in @(Get-DeploymentValue $RegistryTemplate 'repeaters' @())) {
@@ -939,10 +1002,6 @@ function Resolve-RepeatersPlan {
             }
         }
 
-        $mapsKey = $null
-        if (Test-DeploymentHasKey $topology 'GoogleMapsApiKey') { $mapsKey = $topology['GoogleMapsApiKey'] }
-        elseif ($null -ne $globalMapsKey) { $mapsKey = $globalMapsKey }
-        $resolvedMapsKey = Resolve-DeploymentMapsKey -Value $mapsKey -ProfileName $ProfileName
         if (-not [string]::IsNullOrWhiteSpace($resolvedMapsKey)) {
             $entry['googleMapsApiKey'] = $resolvedMapsKey
         }
@@ -1077,12 +1136,18 @@ function Write-RepeatersRuntimeConfig {
         [Parameter(Mandatory)][string]$ProjectRoot,
         [Parameter(Mandatory)][string]$OutDir,
         $ProfileData,
-        [string]$ProfileName = ''
+        [string]$ProfileName = '',
+        [switch]$NonInteractive
     )
 
     $registryPath = Get-DeploymentDefaultRepeatersRegistryPath -ProjectRoot $ProjectRoot
     $template = Read-RepeatersRegistry -Path $registryPath
-    $plan = Resolve-RepeatersPlan -RegistryTemplate $template -ProfileData $ProfileData -ProfileName $ProfileName
+    $plan = Resolve-RepeatersPlan `
+        -RegistryTemplate $template `
+        -ProfileData $ProfileData `
+        -ProfileName $ProfileName `
+        -PromptForMapsKey `
+        -NonInteractive:$NonInteractive
 
     $outPath = Join-Path $OutDir 'repeaters.json'
     $outDirectory = Split-Path -Parent $outPath
@@ -1109,7 +1174,7 @@ function Assert-RepeatersDeploymentValid {
     foreach ($entry in @(Get-DeploymentValue $registry 'repeaters' @())) {
         $key = [string](Get-DeploymentValue $entry 'googleMapsApiKey' '')
         if ([string]::IsNullOrWhiteSpace($key) -or $key -eq $script:GoogleMapsApiKeyPlaceholder) {
-            throw ("Deployment profile '{0}': repeater '{1}' has no GoogleMapsApiKey. Set it in the profile or provide its environment variable." -f $ProfileName, [string](Get-DeploymentValue $entry 'id' '?'))
+            throw ("Deployment profile '{0}': repeater '{1}' has no Google Maps API key. Enter the key interactively with the profile editor so it is stored encrypted for this user/machine." -f $ProfileName, [string](Get-DeploymentValue $entry 'id' '?'))
         }
     }
 }
@@ -1227,7 +1292,7 @@ function Get-DeploymentMetaOverrides {
         if ($null -ne $repeatersSection) {
             $registryPath = Get-DeploymentDefaultRepeatersRegistryPath -ProjectRoot $ProjectRoot
             $template = Read-RepeatersRegistry -Path $registryPath
-            $plan = Resolve-RepeatersPlan -RegistryTemplate $template -ProfileData $ProfileData -ProfileName $ProfileName
+            $plan = Resolve-RepeatersPlan -RegistryTemplate $template -ProfileData $ProfileData -ProfileName $ProfileName -SkipMapsKey
             $result.HasProxyEndpoints = $true
             $result.ProxyEndpoints = @($plan.ProxyEndpoints)
             $result.HasShortcuts = $true
@@ -1385,7 +1450,8 @@ function Write-DeploymentProjectConfigurations {
         [string[]]$Projects = @('*'),
         [string]$ProfileName = '',
         $ProfileData = $null,
-        [switch]$Optimized
+        [switch]$Optimized,
+        [switch]$NonInteractive
     )
 
     $projectsRoot = Join-Path $WorkspaceRoot 'projects'
@@ -1425,7 +1491,8 @@ function Write-DeploymentProjectConfigurations {
                 -ProjectRoot $projectRoot `
                 -OutDir $projectRoot `
                 -ProfileData $registryProfileData `
-                -ProfileName $registryProfileName
+                -ProfileName $registryProfileName `
+                -NonInteractive:$NonInteractive
         }
     }
 }
@@ -2568,6 +2635,7 @@ function Invoke-RepeatersEditor {
         [Parameter(Mandatory)]$RepeatersSection,
         [Parameter(Mandatory)][string]$ProjectRoot,
         [Parameter(Mandatory)][string]$PwaConfigurationPath,
+        [Parameter(Mandatory)][string]$ProfileName,
         [switch]$NonInteractive
     )
 
@@ -2580,6 +2648,9 @@ function Invoke-RepeatersEditor {
         if ($id) { $templateEntries[$id] = $entry }
     }
 
+    if (Test-DeploymentHasKey $RepeatersSection 'GoogleMapsApiKey') {
+        $RepeatersSection.Remove('GoogleMapsApiKey')
+    }
     if (-not (Test-DeploymentHasKey $RepeatersSection 'ApiMode') -or [string]::IsNullOrWhiteSpace([string]$RepeatersSection['ApiMode'])) {
         $RepeatersSection['ApiMode'] = 'Proxy'
     }
@@ -2604,12 +2675,7 @@ function Invoke-RepeatersEditor {
         $entries = $RepeatersSection['Entries']
         $mode = [string](Get-DeploymentValue $RepeatersSection 'ApiMode' 'Proxy')
         $defaultId = [string](Get-DeploymentValue $RepeatersSection 'DefaultRepeaterId' (Get-DeploymentValue $registry 'defaultRepeaterId' ''))
-        $mapsSource = Get-DeploymentValue $RepeatersSection 'GoogleMapsApiKey' $null
-        $mapsLabel = if ($mapsSource -is [System.Collections.IDictionary]) {
-            'env:' + [string](Get-DeploymentValue $mapsSource 'EnvVar' '')
-        }
-        elseif (-not [string]::IsNullOrWhiteSpace([string]$mapsSource)) { 'literal' }
-        else { '(registry template)' }
+        $mapsLabel = if (Test-DeploymentMapsKeySecretAvailable -ProfileName $ProfileName) { 'stored' } else { '(not set)' }
 
         $allIds = [System.Collections.Generic.List[string]]::new()
         foreach ($id in $templateEntries.Keys) { $allIds.Add($id) }
@@ -2652,16 +2718,10 @@ function Invoke-RepeatersEditor {
                 break
             }
             { $_ -like 'Google Maps API key:*' } {
-                $value = Read-DeploymentGoogleMapsApiKeyValue -RepeatersSection $RepeatersSection
-                if ([string]::IsNullOrWhiteSpace($value)) {
-                    if (Test-DeploymentHasKey $RepeatersSection 'GoogleMapsApiKey') { $RepeatersSection.Remove('GoogleMapsApiKey') }
-                }
-                elseif ($value.StartsWith('env:')) {
-                    $RepeatersSection['GoogleMapsApiKey'] = [ordered]@{ EnvVar = $value.Substring(4).Trim() }
-                }
-                else {
-                    $RepeatersSection['GoogleMapsApiKey'] = $value
-                }
+                Read-DeploymentGoogleMapsApiKeySecret `
+                    -ProfileName $ProfileName `
+                    -ConfirmAvailability
+                if (Test-DeploymentHasKey $RepeatersSection 'GoogleMapsApiKey') { $RepeatersSection.Remove('GoogleMapsApiKey') }
                 break
             }
             { $_ -like 'Default repeater:*' } {
@@ -2986,11 +3046,10 @@ function New-DeploymentProfileDefaults {
         ServiceWorkerScope   = $swScope
         EnableHttpsRedirect  = $httpsRedirect
         Repeaters            = [ordered]@{
-            ApiMode            = 'Proxy'
-            GoogleMapsApiKey   = [ordered]@{ EnvVar = 'REPEATERS_GOOGLE_MAPS_API_KEY' }
-            Entries            = $topology
-            ExtraRepeaters     = @()
-            Deploy             = [ordered]@{
+            ApiMode        = 'Proxy'
+            Entries        = $topology
+            ExtraRepeaters = @()
+            Deploy         = [ordered]@{
                 Transport = 'None'
             }
         }
@@ -3102,20 +3161,23 @@ function Invoke-DeploymentTransportWizardSettings {
 function Invoke-DeploymentRepeatersWizardSettings {
     param(
         [Parameter(Mandatory)]$ProfileData,
-        [Parameter(Mandatory)][string]$ProjectRoot
+        [Parameter(Mandatory)][string]$ProjectRoot,
+        [Parameter(Mandatory)][string]$ProfileName
     )
 
     $registry = Read-RepeatersRegistry -Path (Get-DeploymentDefaultRepeatersRegistryPath -ProjectRoot $ProjectRoot)
     $section = Get-DeploymentValue $ProfileData 'Repeaters' $null
     if (-not ($section -is [System.Collections.IDictionary])) {
         $section = [ordered]@{
-            ApiMode          = 'Proxy'
-            GoogleMapsApiKey = [ordered]@{ EnvVar = 'REPEATERS_GOOGLE_MAPS_API_KEY' }
-            Entries          = [ordered]@{}
-            ExtraRepeaters   = @()
-            Deploy           = [ordered]@{ Transport = 'None' }
+            ApiMode        = 'Proxy'
+            Entries        = [ordered]@{}
+            ExtraRepeaters = @()
+            Deploy         = [ordered]@{ Transport = 'None' }
         }
         $ProfileData['Repeaters'] = $section
+    }
+    if (Test-DeploymentHasKey $section 'GoogleMapsApiKey') {
+        $section.Remove('GoogleMapsApiKey')
     }
     if (-not (Test-DeploymentHasKey $section 'Entries') -or -not ($section['Entries'] -is [System.Collections.IDictionary])) {
         $section['Entries'] = [ordered]@{}
@@ -3130,27 +3192,10 @@ function Invoke-DeploymentRepeatersWizardSettings {
     $apiMode = Read-DeploymentMenuChoice -Title 'API mode' -Choices @('Proxy', 'Direct') -Highlighted @($currentMode) -NoBack
     if ($apiMode) { $section['ApiMode'] = $apiMode }
 
-    $mapsSource = Get-DeploymentValue $section 'GoogleMapsApiKey' $null
-    $mapsDefault = ''
-    if ($mapsSource -is [System.Collections.IDictionary]) {
-        $mapsDefault = 'env:' + [string](Get-DeploymentValue $mapsSource 'EnvVar' '')
-    }
-    elseif ($mapsSource -is [string]) {
-        $mapsDefault = $mapsSource
-    }
-    Write-DeploymentInfo 'The site uses the Google Maps JavaScript API for the map. A referrer-restricted browser API key is needed for production and staging deployments.'
-    $mapsValue = Read-DeploymentGoogleMapsApiKeyValue -RepeatersSection $section
-    if (-not [string]::IsNullOrWhiteSpace($mapsValue)) {
-        if ($mapsValue.StartsWith('env:')) {
-            $section['GoogleMapsApiKey'] = [ordered]@{ EnvVar = $mapsValue.Substring(4).Trim() }
-        }
-        else {
-            $section['GoogleMapsApiKey'] = $mapsValue
-        }
-    }
-    elseif (-not [string]::IsNullOrWhiteSpace($mapsDefault)) {
-        $section.Remove('GoogleMapsApiKey')
-    }
+    Read-DeploymentGoogleMapsApiKeySecret `
+        -ProfileName $ProfileName `
+        -SkipWhenStored `
+        -ConfirmAvailability
 
     $defaults = Get-RepeaterTopologyDefaults -ProjectRoot $ProjectRoot -PwaConfigurationPath (Get-DeploymentPwaConfigurationTemplatePath -ProjectRoot $ProjectRoot)
     $knownAprsBackend = Get-DeploymentAprsBaseUrlFallback -RepeatersSection $section
@@ -3216,53 +3261,51 @@ function Invoke-DeploymentRepeatersWizardSettings {
     }
 }
 
-function Test-DeploymentMapsKeyConfigured {
-    param($RepeatersSection)
+function Read-DeploymentGoogleMapsApiKeySecret {
+    param(
+        [Parameter(Mandatory)][string]$ProfileName,
+        [switch]$SkipWhenStored,
+        [switch]$ConfirmAvailability
+    )
 
-    $mapsSource = Get-DeploymentValue $RepeatersSection 'GoogleMapsApiKey' $null
-    if ($mapsSource -is [System.Collections.IDictionary]) {
-        $envVar = [string](Get-DeploymentValue $mapsSource 'EnvVar' '')
-        if ([string]::IsNullOrWhiteSpace($envVar)) { return $false }
-        $value = Get-DeploymentEnvValue $envVar
-        return -not [string]::IsNullOrWhiteSpace($value) -and $value -ne $script:GoogleMapsApiKeyPlaceholder
+    $secretName = Get-DeploymentMapsKeySecretName -ProfileName $ProfileName
+    $available = Test-DeploymentMapsKeySecretAvailable -ProfileName $ProfileName
+    if ($SkipWhenStored -and $available) {
+        Write-DeploymentInfo ("Using stored Google Maps API key secret '{0}'." -f $secretName)
+        return
     }
-    if ($mapsSource -is [string]) {
-        return -not [string]::IsNullOrWhiteSpace($mapsSource) -and $mapsSource -ne $script:GoogleMapsApiKeyPlaceholder
-    }
-    return $false
-}
 
-function Read-DeploymentGoogleMapsApiKeyValue {
-    param($RepeatersSection)
-
-    $docsUrl = 'https://console.cloud.google.com/apis/library/maps-backend.googleapis.com'
-    $hasKeyDefault = Test-DeploymentMapsKeyConfigured -RepeatersSection $RepeatersSection
-    while (-not (Read-DeploymentConfirm -Title 'Do you have a Google Maps API key?' -Default $hasKeyDefault)) {
-        Write-DeploymentInfo 'Opening Google Cloud Console in your browser to create or enable a Maps JavaScript API key...' -Color 'yellow'
-        GenXdev\Write-SpectreLine
-        try {
-            GenXdev\Open-Webbrowser -Url $docsUrl | Out-Null
-        }
-        catch {
-            Write-Warning ("Could not open browser: {0}" -f $_.Exception.Message)
-        }
+    if ($ConfirmAvailability -and -not $available) {
+        Write-DeploymentInfo 'The site uses the Google Maps JavaScript API for the map. A referrer-restricted browser API key is needed for production and staging deployments.'
         $hasKeyDefault = $false
+        while (-not (Read-DeploymentConfirm -Title 'Do you have a Google Maps API key?' -Default $hasKeyDefault)) {
+            Write-DeploymentInfo 'Opening Google Cloud Console in your browser to create or enable a Maps JavaScript API key...' -Color 'yellow'
+            GenXdev\Write-SpectreLine
+            try {
+                GenXdev\Open-Webbrowser -Url 'https://console.cloud.google.com/apis/library/maps-backend.googleapis.com' | Out-Null
+            }
+            catch {
+                Write-Warning ("Could not open browser: {0}" -f $_.Exception.Message)
+            }
+            $hasKeyDefault = $false
+        }
     }
 
-    $mapsSource = Get-DeploymentValue $RepeatersSection 'GoogleMapsApiKey' $null
-    $mapsDefault = ''
-    if ($mapsSource -is [System.Collections.IDictionary]) {
-        $mapsDefault = 'env:' + [string](Get-DeploymentValue $mapsSource 'EnvVar' '')
+    if ($available) {
+        Write-DeploymentInfo ("A stored Google Maps API key secret '{0}' exists. Enter a new key to replace it, or leave empty to keep it." -f $secretName)
+        $title = ("Google Maps API key ({0}; leave empty to keep stored key)" -f $secretName)
     }
-    elseif ($mapsSource -is [string]) {
-        $mapsDefault = $mapsSource
+    else {
+        Write-DeploymentInfo ("No usable stored Google Maps API key secret '{0}' exists (missing, unreadable, or not decryptable for this user/machine). Enter the key to store it encrypted, or leave empty to skip." -f $secretName)
+        $title = ("Google Maps API key ({0}; leave empty to skip)" -f $secretName)
     }
 
-    Write-DeploymentInfo 'Enter the API key source:'
-    Write-DeploymentBullet -Label 'env:NAME' -Text 'Read the API key from environment variable NAME.'
-    Write-DeploymentBullet -Label 'Literal key' -Text 'Store the API key directly in the profile (avoid sharing such profiles).' -LabelColor 'yellow'
-    Write-DeploymentInfo 'Leave empty to keep the registry template value.'
-    return Read-DeploymentTextPrompt -Title 'Google Maps API key (env:NAME or literal)' -Default $mapsDefault -AllowClear -MaskDefault:($mapsDefault -notmatch '^env:')
+    $value = Read-DeploymentTextPrompt -Title $title -Secret
+    if ([string]::IsNullOrWhiteSpace($value)) { return }
+
+    $trimmed = $value.Trim()
+    $secretPath = Save-DeploymentSecret -SecretName $secretName -Password (ConvertTo-DeploymentSecureString -Text $trimmed)
+    GenXdev\Write-SpectreMarkupLine -Message ("[green]Stored encrypted Google Maps API key secret '{0}' at {1}[/]" -f (ConvertTo-DeploymentMarkup $secretName), (ConvertTo-DeploymentMarkup $secretPath))
 }
 
 function Test-DeploymentProductionSiteHost {
@@ -3319,7 +3362,7 @@ function Invoke-DeploymentProfileAllSettingsWizard {
     $ProfileData['SiteUrl'] = Read-DeploymentSiteUrlPrompt -Default ([string](Get-DeploymentValue $ProfileData 'SiteUrl' ''))
     $ProfileData['Robots'] = Read-DeploymentRobotsSetting -SiteUrl $ProfileData['SiteUrl']
 
-    Invoke-DeploymentRepeatersWizardSettings -ProfileData $ProfileData -ProjectRoot $projectRoot
+    Invoke-DeploymentRepeatersWizardSettings -ProfileData $ProfileData -ProjectRoot $projectRoot -ProfileName $Name
 
     Write-DeploymentHeader 'Web app site settings (repeaters PWA)'
     Write-DeploymentInfo 'The following settings apply to the generated static repeaters website (build output, web.config/.htaccess, service worker, PWA manifest), not to the APRS server.'
@@ -3370,6 +3413,10 @@ function Save-DeploymentProfileFromEditor {
 
     $validationFailed = $false
     if (Test-DeploymentHasKey $ProfileData 'Repeaters' -and $null -ne $ProfileData['Repeaters']) {
+        $legacyRepeatersSection = $ProfileData['Repeaters']
+        if ($legacyRepeatersSection -is [System.Collections.IDictionary] -and (Test-DeploymentHasKey $legacyRepeatersSection 'GoogleMapsApiKey')) {
+            $legacyRepeatersSection.Remove('GoogleMapsApiKey')
+        }
         try {
             $registryPath = Get-DeploymentDefaultRepeatersRegistryPath -ProjectRoot $ProjectRoot
             $registryTemplate = Read-RepeatersRegistry -Path $registryPath
@@ -3394,10 +3441,10 @@ function Save-DeploymentProfileFromEditor {
                 $deploySettings = Get-DeploymentValue $ProfileData['Repeaters'] 'Deploy' $null
                 $transport = [string](Get-DeploymentValue $deploySettings 'Transport' 'None')
                 if ([string]::IsNullOrWhiteSpace($transport) -or $transport -ieq 'None') {
-                    GenXdev\Write-SpectreMarkupLine -Message ('[yellow]Warning: repeater(s) {0} use the placeholder Google Maps API key; deployment will require a real key.[/]' -f (ConvertTo-DeploymentMarkup ($placeholderIds -join ', ')))
+                    GenXdev\Write-SpectreMarkupLine -Message ('[yellow]Warning: repeater(s) {0} have no stored Google Maps API key; deployment will require a real key.[/]' -f (ConvertTo-DeploymentMarkup ($placeholderIds -join ', ')))
                 }
                 else {
-                    GenXdev\Write-SpectreMarkupLine -Message ('[red]Repeater(s) {0} have no Google Maps API key. Set Repeaters.GoogleMapsApiKey or its environment variable before deploying.[/]' -f (ConvertTo-DeploymentMarkup ($placeholderIds -join ', ')))
+                    GenXdev\Write-SpectreMarkupLine -Message ('[red]Repeater(s) {0} have no stored Google Maps API key. Enter the key in the profile editor so it is stored encrypted for this user/machine before deploying.[/]' -f (ConvertTo-DeploymentMarkup ($placeholderIds -join ', ')))
                     $validationFailed = $true
                 }
             }
@@ -3513,14 +3560,13 @@ function Invoke-DeploymentProfileEditor {
     if ($RepeatersOnly) {
         if (-not (Test-DeploymentHasKey $profileData 'Repeaters') -or $null -eq $profileData['Repeaters']) {
             $profileData['Repeaters'] = [ordered]@{
-                ApiMode          = 'Proxy'
-                GoogleMapsApiKey = [ordered]@{ EnvVar = 'REPEATERS_GOOGLE_MAPS_API_KEY' }
-                Entries          = [ordered]@{}
-                ExtraRepeaters   = @()
-                Deploy           = [ordered]@{ Transport = 'None' }
+                ApiMode        = 'Proxy'
+                Entries        = [ordered]@{}
+                ExtraRepeaters = @()
+                Deploy         = [ordered]@{ Transport = 'None' }
             }
         }
-        Invoke-RepeatersEditor -RepeatersSection $profileData['Repeaters'] -ProjectRoot $projectRoot -PwaConfigurationPath $pwaPath -NonInteractive:$NonInteractive
+        Invoke-RepeatersEditor -RepeatersSection $profileData['Repeaters'] -ProjectRoot $projectRoot -PwaConfigurationPath $pwaPath -ProfileName $Name -NonInteractive:$NonInteractive
         [void](Save-DeploymentProfileFile -Name $Name -ProfileData $profileData)
         Remove-DeploymentProfileDraft -Name $Name
         GenXdev\Write-SpectreMarkupLine -Message ("[green]Saved repeaters settings for profile '{0}'.[/]" -f (ConvertTo-DeploymentMarkup $Name))
@@ -3634,7 +3680,7 @@ function Invoke-DeploymentProfileEditor {
                 $defaults = New-DeploymentProfileDefaults -WorkspaceRoot $WorkspaceRoot
                 $profileData['Repeaters'] = $defaults['Repeaters']
             }
-            Invoke-RepeatersEditor -RepeatersSection $profileData['Repeaters'] -ProjectRoot $projectRoot -PwaConfigurationPath $pwaPath -NonInteractive:$NonInteractive
+            Invoke-RepeatersEditor -RepeatersSection $profileData['Repeaters'] -ProjectRoot $projectRoot -PwaConfigurationPath $pwaPath -ProfileName $Name -NonInteractive:$NonInteractive
             continue
         }
         if ($choice -like 'Repeaters deployment transport:*') {
@@ -3681,7 +3727,7 @@ function Remove-DeploymentSecretKeys {
     if ($null -eq $Value) { return }
     if ($Value -is [System.Collections.IDictionary]) {
         foreach ($key in @($Value.Keys)) {
-            if ([string]$key -match '^(Password|PlainPassword|PasswordPlain)$') {
+            if ([string]$key -match '^(Password|PlainPassword|PasswordPlain|GoogleMapsApiKey)$') {
                 $Value.Remove($key)
             }
             else {
@@ -3871,7 +3917,12 @@ function Invoke-DeploymentProfileMenu {
                         if ([string]::IsNullOrWhiteSpace($passwordSecret)) {
                             $passwordSecret = Get-DeploymentDefaultSecretName -ProfileName $profileName
                         }
+                        $mapsSecret = Get-DeploymentMapsKeySecretName -ProfileName $profileName
                         $clearPassword = Read-DeploymentConfirm -Title ("Also delete stored password secret '{0}'?" -f $passwordSecret) -Default $false
+                        $clearMapsKey = $false
+                        if (Test-Path -LiteralPath (Get-DeploymentSecretFilePath -SecretName $mapsSecret) -PathType Leaf) {
+                            $clearMapsKey = Read-DeploymentConfirm -Title ("Also delete stored Google Maps API key secret '{0}'?" -f $mapsSecret) -Default $false
+                        }
                         Remove-DeploymentProfileFile -Name $profileName
                         Remove-DeploymentProfileDraft -Name $profileName
                         $settings = Read-DeploymentSettings
@@ -3883,6 +3934,9 @@ function Invoke-DeploymentProfileMenu {
                         [void](Save-DeploymentSettings -Settings ([ordered]@{ DefaultProfile = $defaultProfile }))
                         if ($clearPassword -and -not [string]::IsNullOrWhiteSpace($passwordSecret)) {
                             Remove-DeploymentSecret -SecretName $passwordSecret
+                        }
+                        if ($clearMapsKey) {
+                            Remove-DeploymentSecret -SecretName $mapsSecret
                         }
                         GenXdev\Write-SpectreMarkupLine -Message ("[green]Deleted deployment profile '{0}'.[/]" -f (ConvertTo-DeploymentMarkup $profileName))
                     }
