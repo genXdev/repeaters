@@ -9,13 +9,13 @@ changes domain or after context compression.
 
 | Subject guide | Read it when the task or question touches |
 |---|---|
-| [docs/agents-documentation-editing.md](docs/agents-documentation-editing.md) | Documentation, README files, links/indexes, source comments, or behavior that docs describe |
+| [docs/agents-architecture-mindset.md](docs/agents-architecture-mindset.md) | For every task or question |
+| [docs/agents-coding-rules.md](docs/agents-coding-rules.md) | Writing or changing source code, refactoring, naming, and code comments |
 | [docs/agents-build-and-validation.md](docs/agents-build-and-validation.md) | Building, deployment, toolchains, generated files, validation, verification, or root-cause fixes |
-| [docs/agents-architecture-mindset.md](docs/agents-architecture-mindset.md) | Project layout, components, SharedWorker events, map plugins, and data-flow architecture |
 | [docs/agents-google-maps.md](docs/agents-google-maps.md) | Google Maps, map context, markers, shapes, overlays, and map options |
 | [docs/agents-theming.md](docs/agents-theming.md) | Colors, styles, themes, CSS custom properties, and canvas/Google Maps restyling |
 | [docs/agents-user-interaction.md](docs/agents-user-interaction.md) | App UX and interactions, platform behavior, and CLI prompts |
-| [docs/agents-coding-rules.md](docs/agents-coding-rules.md) | Writing or changing source code, refactoring, naming, and code comments |
+| [docs/agents-documentation-editing.md](docs/agents-documentation-editing.md) | Documentation, README files, links/indexes, source comments, or behavior that docs describe |
 
 For feature and coding work, always check the `docs/` folder for guides about
 the relevant feature domains of the application (`docs/feature-*.md` and the

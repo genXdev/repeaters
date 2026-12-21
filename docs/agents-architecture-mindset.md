@@ -1,9 +1,7 @@
 # Agent guide — Architecture mindset
 
-Read this guide when the task or question touches project structure,
-components, SharedWorker events, map plugins, cross-cutting configuration and
-data-flow architecture, or feasibility questions about what the technology
-stack can do.
+Use this guide as yout mantra and attitude towards finding technical
+solution for every question or design decission.
 
 ## Mindset
 This is a modern, dependency-less, local-first architected webcomponents
@@ -19,14 +17,14 @@ to upkeep code quality and maintainability of the codebase.
   from what the platform can achieve; never present an implementation
   limitation as a technical impossibility.
 
-- When find technical solutions we prefer our own solid implementation above
-  introducing new dependencies to external libraries or frameworks,
-  everything we add we try to make so reusable as possible.
-  Following from that we try to reuse already present dependencies as
-  much as possible, this includes for tooling, PowerShell and the GenXdev
-  PowerShell module, see docs/reference-genXdev.cmdlets.json to lookup
-  possible usefull cmdlets that you then can query using -? and test
-  for usefullness.
+- When finding technical solutions, we prefer our own solid implementation
+  over introducing new dependencies to external libraries or frameworks;
+  everything we add, we try to make as reusable as possible.
+  Following from that, we try to reuse already present dependencies as
+  much as possible; this includes, for tooling, PowerShell and the
+  GenXdev PowerShell module. See docs/reference-genXdev.cmdlets.json
+  to look up possible useful cmdlets that you can then query using -?
+  and test for usefulness.
 
 ## Project layout
 
