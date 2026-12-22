@@ -92,8 +92,8 @@ when present (explicit build switches win).
 `Transports.PostDeploy.OpenSsh` recipe in
 `projects/aprsserver/.PWA-configuration.json` then:
 
-1. Uploads the configured folders and root files, preserving existing remote
-   `config/banned*.json` files.
+1. Uploads the configured folders and root files, including the tracked
+   `config/banned*.json` ban lists, overwriting the remote copies.
 2. Runs the post-deploy commands that create `var/`, create
    `config/config.php` from `config/config.sample.php` when missing, tune the
    APRS filters/ring buffer, and fix execute/read permissions.

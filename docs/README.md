@@ -186,9 +186,9 @@ includes it, and existing profile `Optimized` values are applied when present
 declarative `Transports.PostDeploy.OpenSsh` recipe in
 `projects/aprsserver/.PWA-configuration.json` uploads the PHP source, `bin`,
 `public`, Apache/systemd samples, and config files (excluding
-`config/config.php` and logs), preserves existing `config/banned*.json`,
-creates `var/` and `config/config.php` from the sample when missing, and fixes
-permissions. It always attempts to restart `genxdev-aprs-ingest`
+`config/config.php` and logs), including the tracked `config/banned*.json` ban
+lists, creates `var/` and `config/config.php` from the sample when missing, and
+fixes permissions. It always attempts to restart `genxdev-aprs-ingest`
 (`sudo -n systemctl restart genxdev-aprs-ingest`; passwordless sudo required;
 failure is reported as a warning because files are already deployed). It does
 not mirror the remote directory and does not install Apache/systemd by itself.

@@ -533,7 +533,7 @@ APRS OpenSSH deployment uses declarative `Transports.PostDeploy.OpenSsh` in
 - upload only `src`, `bin`, `public`, `apache`, `systemd`, `config` and root
   `README.md`/`install-apache-php.sh`;
 - exclude `config/config.php` and `*.log`;
-- preserve existing `config/banned*.json`;
+- upload and overwrite `config/banned*.json` from the tracked ban lists;
 - run the post-deploy commands that create `var/`, create
   `config/config.php` from the sample when missing, tune ring buffer/source
   filters, and fix permissions;
