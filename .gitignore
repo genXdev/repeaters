@@ -6,6 +6,7 @@ build/*
 .private/deployment/profiles/
 .private/deployment/secrets/
 .private/deployment/drafts/
+projects/*/.private/
 deploy.settings.psd1
 projects/*/.powershell/deploy.settings.psd1
 projects/*/.powershell/local/

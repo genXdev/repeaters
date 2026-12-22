@@ -4,7 +4,7 @@
     Unattended bootstrap for the Repeaters build.
 .DESCRIPTION
     Runs under PowerShell 7.7.0+. Ensures the execution policy is RemoteSigned,
-    makes GenXdev.PWA 3.42.0+ available, and imports it.
+    makes GenXdev.PWA 3.43.0 available, and imports it.
 #>
 param (
 )
@@ -18,7 +18,8 @@ begin {
 
     $MinimumPSVersion = [version]'7.7.0'
     $RequiredModuleName = 'GenXdev.PWA'
-    $RequiredModuleVersion = [version]'3.42.0'
+    $RequiredModuleVersion = [version]'3.43.0'
+    $referencePath = Join-Path $PSScriptRoot '..\docs\reference-genXdev.cmdlets.json'
 
     if ($PSVersionTable.PSVersion -lt $MinimumPSVersion) {
         throw "PowerShell $MinimumPSVersion or newer is required. Current version: $($PSVersionTable.PSVersion)."
@@ -39,9 +40,23 @@ begin {
 
     function Get-BuildModule {
         Get-Module -ListAvailable -Name $RequiredModuleName |
-            Where-Object { $_.Version -ge $RequiredModuleVersion } |
-            Sort-Object -Property Version -Descending |
+            Where-Object { $_.Version -eq $RequiredModuleVersion } |
             Select-Object -First 1
+    }
+
+    function Test-LegacyDeploymentMigrationNeeded {
+        param([Parameter(Mandatory = $true)][string]$LegacyRoot)
+
+        if (-not [System.IO.Directory]::Exists($LegacyRoot)) { return $false }
+        if ([System.IO.File]::Exists((Join-Path $LegacyRoot 'deploy.settings.psd1'))) { return $true }
+        foreach ($folderName in @('profiles', 'secrets', 'drafts')) {
+            $folder = Join-Path $LegacyRoot $folderName
+            if (-not [System.IO.Directory]::Exists($folder)) { continue }
+            foreach ($file in [System.IO.Directory]::EnumerateFiles($folder, '*', [System.IO.SearchOption]::AllDirectories)) {
+                return $true
+            }
+        }
+        return $false
     }
 
     function Install-BuildModule {
@@ -55,9 +70,20 @@ begin {
 
         Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
         Install-Module -Name $RequiredModuleName -RequiredVersion $RequiredModuleVersion -Scope CurrentUser -Force -AcceptLicense -AllowClobber
+
+        if (Test-Path -LiteralPath $referencePath -PathType Leaf) {
+            Remove-Item -LiteralPath $referencePath -Force
+        }
     }
 
     Set-BuildExecutionPolicy
+
+    $solutionRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+    $legacyDeploymentRoot = Join-Path $solutionRoot '.private/deployment'
+    if (Test-LegacyDeploymentMigrationNeeded -LegacyRoot $legacyDeploymentRoot) {
+        Write-Host '[build.ps1] Migrating legacy deployment profiles to project-local stores...'
+        & (Join-Path $PSScriptRoot 'migrate-legacy-deployment.ps1') -SolutionRoot $solutionRoot
+    }
 
     $module = Get-BuildModule
     if (-not $module) {
@@ -70,9 +96,8 @@ begin {
     }
 
     Write-Host "[build.ps1] Loading module $RequiredModuleName $($module.Version)..."
-    Import-Module -Name $RequiredModuleName -MinimumVersion $RequiredModuleVersion -Force -Global
+    Import-Module -Name $RequiredModuleName -RequiredVersion $RequiredModuleVersion -Force -Global
 
-    $referencePath = Join-Path $PSScriptRoot '..\docs\reference-genXdev.cmdlets.json'
     if (-not (Test-Path -LiteralPath $referencePath -PathType Leaf)) {
         $genXdevModule = Get-Module -Name 'GenXdev'
         $cmdletsMetaPath = Join-Path $genXdevModule.ModuleBase 'cmdlets-meta.json'

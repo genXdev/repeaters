@@ -5,7 +5,6 @@
 #>
 & "$PSScriptRoot\ensuretoolchain.ps1"
 
-Import-Module -Name "$PSScriptRoot\deployment.psm1" -Force -DisableNameChecking
 Import-Module -Name "$PSScriptRoot\build.psm1" -Force -DisableNameChecking
 
 $arguments = $args | Microsoft.PowerShell.Core\ForEach-Object {

@@ -1,4 +1,4 @@
-param($State, $PluginConfiguration)
+param($State, $PluginConfiguration, $Deployment)
 
 $solutionRoot = $State.ProjectConfiguration.SolutionRootFolder
 $projectRoot = $State.ProjectConfiguration.ProjectRootFolder

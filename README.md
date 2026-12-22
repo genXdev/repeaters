@@ -38,8 +38,8 @@ modern PWA shell, offline support, and an own APRS backend.
 
 | Instance | URL | Notes |
 |---|---|---|
-| PI2NOS | <https://pi2nos.hamnet.nl/> | Production |
-| PI3UTR | <https://pi3utr.hamnet.nl/> | Production |
+| PI2NOS | <https://pi2nos.ampr.org/> | Production |
+| PI3UTR | <https://pi3utr.ampr.org/> | Production |
 | Prototype | <https://repeaters.genxdev.net/> | René/[genXdev](https://genxdev.net/)/PA1KOS (fka PC7X) |
 
 
@@ -100,10 +100,10 @@ commands in detail.
 | [`projects/repeaters/src/apiworker/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/apiworker) | SharedWorker: sessions, live SSE, APRS feed, history, IndexedDB cache |
 | [`projects/repeaters/src/serviceworker/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/serviceworker) | Service worker |
 | [`projects/repeaters/assets/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/assets) | Images, styles, data |
-| [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json) | Tracked GenXdev.PWA build, CSP, MIME, and proxy defaults; `build` generates the working `.PWA-configuration.json` |
-| [`projects/aprsserver/`](https://github.com/genXdev/repeaters/tree/main/projects/aprsserver) | PHP 8 APRS ingest daemon and SSE/HTTP API |
+| [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json) | Tracked GenXdev.PWA build, CSP, MIME, proxy defaults, and project-specific `DeploymentPlugin` questions (standard `Transport`/`Cloudflare` are module built-ins); `build` copies the working `.PWA-configuration.json` from it |
+| [`projects/aprsserver/`](https://github.com/genXdev/repeaters/tree/main/projects/aprsserver) | PHP 8 APRS ingest daemon and SSE/HTTP API; uses standard `DeploymentPlugin` questions plus its OpenSSH `PostDeploy` recipe |
 | [`shared/typescript/`](https://github.com/genXdev/repeaters/tree/main/shared/typescript) | Shared Web Component and theme code |
-| [`buildscripts/`](https://github.com/genXdev/repeaters/tree/main/buildscripts) | Build bootstrap, `build` wrapper, and `deployment.psm1` profile system |
+| [`buildscripts/`](https://github.com/genXdev/repeaters/tree/main/buildscripts) | Build bootstrap and `build` wrapper |
 | [`.github/workflows/`](https://github.com/genXdev/repeaters/tree/main/.github/workflows) | CI build on windows-2025 |
 
 ## Documentation
@@ -111,31 +111,38 @@ commands in detail.
 | Document | Contents |
 |---|---|
 | [docs/README.md](docs/README.md) | Runtime configuration, reverse-proxy rules, feature guide index, deployment checklist, and verification steps |
+| [docs/changelog.md](docs/changelog.md) | Changelog of the current branch changes |
 | [docs/feature-aprsserver.md](docs/feature-aprsserver.md) | APRS server requirements, runtime behavior, deployment, configuration, and Linux installation |
-| [docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md) | Build configuration reference for `.PWA-configuration.json` and the GenXdev.PWA plugins (the repeater defaults live in `.defaults-config/.PWA-configuration.json`) |
+| [docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) | General GenXdev.PWA reference: toolchain bootstrap, build pipeline, configuration, and plugin index |
+| [docs/GenXdev.PWA-custom-powershell-plugin.md](docs/GenXdev.PWA-custom-powershell-plugin.md) | CustomPowerShellPlugin hook configuration and repository hooks |
+| [docs/GenXdev.PWA-typescript-compile-plugin.md](docs/GenXdev.PWA-typescript-compile-plugin.md) | TypescriptCompile targets, options, shared-source modes, and behavior |
+| [docs/GenXdev.PWA-pwa-style-bundler-plugin.md](docs/GenXdev.PWA-pwa-style-bundler-plugin.md) | PWAStyleBundlerPlugin CSS bundles and formatting |
+| [docs/GenXdev.PWA-pwa-meta-plugin.md](docs/GenXdev.PWA-pwa-meta-plugin.md) | PWAMetaPlugin images, manifest, metadata, robots, sitemap, and server files |
+| [docs/GenXdev.PWA-pwa-assets-deployment-plugin.md](docs/GenXdev.PWA-pwa-assets-deployment-plugin.md) | PWAAssetsDeployment copying, hashing, and reference rewriting |
+| [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md) | DeploymentPlugin standard and project questions, profiles, Cloudflare handling, secrets, transports, and repeater API topology |
 | [docs/feature-repeater-profile-data.md](docs/feature-repeater-profile-data.md) | Runtime profile data, profile resolution, and `profileOverrides` |
 | [docs/feature-repeater-timeline.md](docs/feature-repeater-timeline.md) | History sources, telemetry reconstruction, timeline events and audio, and parrot mode |
 | [docs/feature-site-info-and-audio.md](docs/feature-site-info-and-audio.md) | Site-info sidebar images, transmitter selection, and audio level meters |
 | [docs/feature-signal-presenters.md](docs/feature-signal-presenters.md) | Signal bars/circles, offsets, duplicate-site handling, and receiver interaction events |
 | [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) | Image resolver, image manifest, missing coverage images, and SVG-map icons |
-| [docs/feature-deployment-system.md](docs/feature-deployment-system.md) | Deployment profile design, profile UI, repeater API topology, and transports |
 | [AGENTS.md](AGENTS.md) | Agent reading protocol, subject guides, and documentation map for contributors and AI assistants |
 
 ## Getting started
 
 ### Prerequisites
 
-1. 64-bit Windows 10+. The build bootstrap installs all build tools seamlessly.
+1. 64-bit Windows 10+. The build bootstrap installs all build tools seamlessly;
+   see [docs/GenXdev.PWA.md#toolchain-bootstrap](docs/GenXdev.PWA.md#toolchain-bootstrap).
 2. A static web server, preferably with TLS (letsencrypt or otherwise)
 3. Apache with mod_rewrite + mod_headers or IIS with Application Request Routing (ARR) module
 4. A Google Maps JavaScript API key enabled for Maps JavaScript API. Get your key
    from [Google Cloud Console](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com),
-   store it through the profile editor (DPAPI-encrypted in
-   `.private/deployment/secrets/maps-<profile>.dpapi`), and restrict it by HTTP
-   referrer for the deployed origin.
-5. The companion APRS server in [`../projects/aprsserver`](../projects/aprsserver)
+   store it through the repeaters profile editor (DPAPI-encrypted in
+   `projects/repeaters/.private/deployment/secrets/<profile>-mapsapikey.dpapi`),
+   and restrict it by HTTP referrer for the deployed origin.
+5. The companion APRS server in [`projects/aprsserver`](projects/aprsserver)
    (PHP 8 + Apache + systemd or an equivalent service manager). See
-   [feature-aprsserver.md](./feature-aprsserver.md).
+   [docs/feature-aprsserver.md](docs/feature-aprsserver.md).
 
 ### Quick start
 
@@ -155,24 +162,34 @@ commands in detail.
    flavor):
 
    ```powershell
-   build -ChangeDeployProfile
+   build -Project repeaters -ChangeDeployProfile
    ```
 
-   Choose `+ New profile`, enter a file-name-safe profile name, and follow the
-   wizard. It covers build mode, site URL, robots, repeaters and API topology,
-   Maps key, deployment transport, optional APRS deployment, and site options.
-   Use the `OpenSsh` transport: it uses your existing OpenSSH configuration,
-   ssh-agent, keys, and certificates, and can optionally use a stored password
-   secret supplied through the OpenSSH askpass helper. Leaving `PasswordSecret`
-   blank requires that non-interactive SSH config, ssh-agent, key, or
-   certificate authentication works. Passwords are stored DPAPI-encrypted in
-   ignored `.private/deployment/secrets/`. The Google Maps API key is stored
-   the same way in `maps-<profile>.dpapi` and prompted once if missing or not
-   decryptable for this user/machine. Profiles live in ignored
-   `.private/deployment/profiles/<name>.psd1`; drafts are saved while editing.
+   Profile management runs per selected project when no `-Project` filter is
+   given, or for the targeted project(s). The profile editor first
+   asks whether to configure `All settings` with the guided wizard or `Select a
+   setting` in the manual menu; questions and groups show their configured
+   descriptions above them with a colored project header. From there you can
+   edit settings, clone or start from scratch, save, set the default, or delete
+   a profile. A missing profile or first `-Deploy` opens the question-tree
+   wizard; the `-Deploy` profile
+   selection menu lists existing profiles plus `+ New profile`, which prompts
+   for a new name and runs the wizard. The repeaters tree covers
+   build mode, site URL, robots, virtual directory, service worker scope,
+   redirects, Maps key, repeater API topology, and deployment transport. Use
+   `OpenSsh` with your existing OpenSSH configuration, ssh-agent, keys, and
+   certificates, optionally with a stored `Password` secret supplied through the
+   plugin's ephemeral askpass helper. Leaving `Password` empty requires
+   non-interactive SSH config, ssh-agent, key, or certificate authentication; an
+   unset optional password is not prompted again during deployment. Profiles
+   and DPAPI-encrypted secrets live in
+   the project's ignored `.private/deployment/` folder
+   (`projects/repeaters/.private/deployment/`); drafts are saved while editing.
    Profile files contain no passwords or API keys. The wizard prompts for the
-   Maps key when no stored secret is available.
-   See [docs/feature-deployment-system.md](docs/feature-deployment-system.md) for all options.
+   Maps key when no stored secret is available. On the first
+   `ensuretoolchain.ps1` run, legacy solution-root `.private/deployment`
+   profiles, drafts, and secrets are migrated into the project stores.
+   See [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md) for all options.
 
 3. **Build and deploy with a profile:**
 
@@ -180,11 +197,22 @@ commands in detail.
    build -Project repeaters -DeployProfile '<profile>' -Deploy
    ```
 
-   With `-Deploy`, the profile's `Optimized` boolean selects optimized or
-   unoptimized build; non-deploy builds are always optimized, so use separate
-   profiles for optimized and unoptimized targets. `build -Deploy` without a
-   profile name opens the profile menu. Add `-Verbose` to show deployment
-   details.
+   With `-Deploy`, build mode comes from `-Optimized`/`-Unoptimized` or the
+   `.PWA-configuration.json` `Optimize` default; the deploy wizard does not ask
+   `Optimized`. An existing profile `Optimized` value is applied when present
+   (explicit switches win), and `-ChangeDeployProfile` includes it in the
+   editor. Non-deploy builds are always optimized.
+   `-Deploy` without a profile name opens the profile menu for each selected
+   project. `-DeployProfile <name>` applies the same profile name to every
+   selected target; use separate targeted commands or per-project defaults for
+   different names. Add `-Verbose` to show build and deployment details.
+
+   The APRS server has its own project profiles and deploy command:
+
+   ```powershell
+   build -Project aprsserver -ChangeDeployProfile
+   build -Project aprsserver -DeployProfile '<profile>' -Deploy
+   ```
 
 4. **Optional APRS server.** For local use, copy
    [`projects/aprsserver/config/config.sample.php`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/config/config.sample.php)
@@ -200,22 +228,25 @@ commands in detail.
 - [`projects/repeaters/.defaults-config/repeaters.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/repeaters.json)
   — tracked repeater registry template. Profiles enable repeaters and set
   `LocalApiProxyPrefix`, `UpstreamOrigin`, and `AprsBaseUrl`; the Maps key is
-  resolved from the profile's DPAPI-encrypted secret. `build` writes the
-  working `projects/repeaters/repeaters.json` and the PWA build content-hashes
-  it; do not edit it by hand.
+  resolved from the repeaters project's DPAPI-encrypted secret. For `-Deploy`
+  the project `0.5` hook writes the working
+  `projects/repeaters/repeaters.json`; for plain builds the wrapper copies the
+  template. The PWA build content-hashes it; do not edit it by hand.
 - [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json)
-  — tracked PWA build defaults. Profiles override site URL, robots, virtual
-  dir, service worker scope, HTTPS redirect, CSP origins, proxy rules, and
-  manifest shortcuts in the generated working
-  `projects/repeaters/.PWA-configuration.json`. The default is
-  `noindex`/`nofollow`; production repeater hosts use `index`/`follow`. Never
-  hand-edit generated files.
-- Deployment uses the selected profile's transport (`None`, `Local`,
-  `OpenSsh`, or `Custom`); the optional APRS server uses `AprsServer.Deploy`.
-  Built-in `OpenSsh` APRS deployments always restart
-  `genxdev-aprs-ingest`. See
-  [docs/feature-deployment-system.md](docs/feature-deployment-system.md) and
-  [feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md#robots).
+  — tracked PWA build defaults including the repeaters project-specific `DeploymentPlugin` questions (standard `Transport`/`Cloudflare` are module built-ins).
+  The `build` wrapper copies it to the working
+  `projects/repeaters/.PWA-configuration.json`; during `-Deploy`, the project
+  `0.5` hook applies profile settings (site URL, robots, virtual dir, service
+  worker scope, redirects, CSP origins, proxy rules, manifest shortcuts) to the
+  live `PWAMetaPlugin` configuration. The default is `noindex`/`nofollow`;
+  production repeater hosts use `index`/`follow` when selected in the profile.
+  Never hand-edit generated files.
+- Deployment uses the project profile's transport (`None`, `Local`, `OpenSsh`,
+  or `Custom`). The APRS server is a separate project with its own profiles and
+  declarative `PostDeploy` OpenSSH recipe; APRS OpenSSH deployments attempt to
+  restart `genxdev-aprs-ingest` after upload. See
+  [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md) and
+  [GenXdev.PWA-pwa-meta-plugin.md](docs/GenXdev.PWA-pwa-meta-plugin.md#robots).
 
 ## Building
 
@@ -223,7 +254,7 @@ The build is driven by the
 [GenXdev.PWA](https://www.powershellgallery.com/packages/GenXdev.PWA/) PowerShell
 module, which turns the raw TypeScript sources and assets into a clean static
 PWA website. The toolchain runs on **Windows** with **PowerShell 7.7+**; the
-bootstrap script makes PowerShell, the GenXdev.PWA module and all build tools available automatically. See [docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md) for the build configuration reference and plugin behavior.
+bootstrap script makes PowerShell, the GenXdev.PWA module and all build tools available automatically. See [docs/GenXdev.PWA.md#toolchain-bootstrap](docs/GenXdev.PWA.md#toolchain-bootstrap) for the toolchain bootstrap and [docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) for the build configuration reference and plugin behavior.
 
 Normal build (also used by CI):
 
@@ -244,8 +275,9 @@ available. From there, for example:
 build -Project repeaters
 build -Project repeaters -DeployProfile production -Deploy
 build -Project repeaters -DeployProfile source -Deploy
-build -ChangeDeployProfile
-build -Deploy
+build -Project repeaters -ChangeDeployProfile
+build -Project aprsserver -ChangeDeployProfile
+build -Project aprsserver -DeployProfile aprs -Deploy
 ```
 
 Use `build -?` for all parameters and options.
@@ -253,11 +285,12 @@ Use `build -?` for all parameters and options.
 | Option | Description |
 | --- | --- |
 | `-Project <name>` | Limits the build to the named project under `projects/`. When omitted, all projects are processed, including `aprsserver`. |
-| `-DeployProfile <name>` | Selects a profile. Without `-Deploy`, applies its metadata to an optimized build without publishing. An unknown profile name reports `can't find deployment "NAME"` and starts the profile wizard. |
-| `-Deploy` | Publishes after a successful build using the selected profile. The profile's `Optimized` boolean chooses optimized or unoptimized compilation; non-deploy builds are always optimized and use the tracked configuration. Without `-DeployProfile`, a menu lists existing profiles plus `+ New profile`. |
-| `-ChangeDeployProfile` | Opens the profile editor menu (`Edit profile`, `Manage repeaters`, `Set as default`, `Delete profile`, `+ New profile`). Used alone it saves and exits; combined with `-Deploy` it continues with the selected profile. |
-| `-NonInteractive` | Disables all prompts. Use `-DeployProfile` or `REPEATERS_DEPLOY_PROFILE` in CI. |
-| `-Verbose` | Shows deployment details: selected profile, transport target, uploaded file count, mirror removals, and service restarts. |
+| `-DeployProfile <name>` | Selects a project-local profile for `-Deploy`; with multiple selected projects the same name is applied in each project's own store. Without `-Deploy` it is ignored for a plain optimized build. An unknown profile name in an interactive deploy reports `can't find deployment "NAME"` and starts the profile wizard. |
+| `-Deploy` | Publishes after a successful build using the selected profile. Build mode comes from `-Optimized`/`-Unoptimized` or the `.PWA-configuration.json` `Optimize` default; an existing profile `Optimized` value is applied when present (explicit switches win), and non-deploy builds are always optimized and use the tracked configuration. The deploy wizard does not ask `Optimized`. Without `-DeployProfile`, each selected project with profiles opens its own profile menu (existing profiles plus `+ New profile`). |
+| `-ChangeDeployProfile` | Opens the profile manager for each selected project (`-Project repeaters`, `-Project aprsserver`, or both). Used alone it saves/exits without building; combined with `-Deploy` it continues with the selected profile. |
+| `-NonInteractive` | Disables all prompts. Use `-DeployProfile <name>` in CI. |
+| `-KeepProjectsBased` | Keeps the project path below the output root (`/projects/<ProjectName>/`) as the application base and service worker scope instead of `/`. |
+| `-Verbose` | Shows build and deployment details: selected profile, transport target, uploaded file count, mirror removals, and service restarts. |
 
 **Errors** — raised without exiting an interactive PowerShell session;
 `make.cmd` and other child-process runs still return a non-zero exit code.
@@ -283,20 +316,20 @@ the heavy lifting, so the repository stays plain source code:
 | **Style bundling** | Collects and bundles CSS from the project and shared sources. |
 | **Asset processing** | Copies images, scripts, and data, rewrites asset references, and content-hashes files to unique cache-busting names. |
 | **Reference rewriting** | Updates HTML, JavaScript, CSS, and manifest references to the hashed filenames. |
-| **PWA metadata** | Generates the web manifest, icons and screenshots, `index.html` metadata, Open Graph / structured data, oEmbed JSON, and `.well-known` origin associations. |
+| **PWA metadata** | Generates the web manifest, icons and screenshots, `index.html` metadata, Open Graph / structured data, oEmbed JSON, `.well-known` origin associations, `robots.txt` (deny-all when `Robots.Index` is false, otherwise flavor-specific lines with project-root fallback), and `sitemap.xml` (flavor-specific custom entries with project-root fallback). |
 | **Service worker support** | Produces the service worker precache file list and registers the worker scope. |
-| **Web server configuration** | Generates `web.config` (IIS) and `.htaccess` (Apache) with MIME types (including `.kml`), cache headers, HTTPS redirects, security headers, CSP, and reverse-proxy rules from `.PWA-configuration.json`, overridden per profile (including proxy rules derived from the profile's `Repeaters` topology). |
+| **Web server configuration** | Generates `web.config` (IIS) and `.htaccess` (Apache) with MIME types (including `.kml`), cache headers, HTTPS redirects, security headers, CSP, and reverse-proxy rules from the live `PWAMetaPlugin` configuration, including profile settings applied by the project `0.5` hook (such as proxy rules derived from the profile's `Repeaters` topology). |
 | **Image manifest** | Generates `assets/images/image-manifest.json` mapping historical image names from the live profile to content-hashed files. This runs in the pre-deployment phase (`-Deploy`) through [`projects/repeaters/.powershell/7_PreDeployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/7_PreDeployment.ps1); see [docs/README.md](docs/README.md#project-files). |
 | **Optimization** | Minification and optional obfuscation for production builds, long-lived caching for hashed assets, and short cache headers for entry files. |
-| **Profile configuration and runtime registry** | Before calling `Build-PWAProject`, the `build` wrapper generates the working `projects/repeaters/.PWA-configuration.json` from `.defaults-config`, merging the selected profile (site URL, robots, CSP origins, virtual dir, service worker scope, HTTPS redirect, proxy rules, manifest shortcuts). It also generates the working `projects/repeaters/repeaters.json` from `.defaults-config/repeaters.json` and the profile topology. Both are generated, ignored working files, so local builds and deployments do not modify tracked defaults. |
-| **Deployment hooks** | `8_Deployment.ps1` deploys the build output with the profile's transport (`None`, `Local`, `OpenSsh`, or `Custom`). APRS server deployment uses the profile's `AprsServer.Deploy` section (`None`, `OpenSsh`, or `Custom`); the built-in `OpenSsh` transport always restarts `genxdev-aprs-ingest` after upload, while `Custom` scripts handle their own restart behavior. See [CustomPowerShellPlugin](docs/feature-GenXdev.PWA-build-module.md#custompowershellplugin) and [docs/feature-deployment-system.md](docs/feature-deployment-system.md). |
+| **Profile settings and runtime registry** | Before calling `Build-PWAProject`, the `build` wrapper copies tracked `.defaults-config/.PWA-configuration.json` and `repeaters.json` to ignored working files. With `-Deploy`, the `GenXdev.PWA` `DeploymentPlugin` asks standard `Transport`/`Cloudflare` questions before project questions, resolves the project-local profile, applies a profile `Optimized` setting when present, and runs `projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`; that hook applies the remaining profile metadata to the live `PWAMetaPlugin` configuration/state and writes the effective `repeaters.json` with the resolved Maps API key. APRS also applies a profile `Optimized` value when present and needs no `0.5` hook. |
+| **Deployment hooks** | The `GenXdev.PWA` `DeploymentPlugin` executes the configured transport (`None`, `Local`, `OpenSsh`, or `Custom`) after a successful build, then standard Cloudflare cache purge and URL warming when enabled (warming sends the profile `UserAgent` secret or a random `GenXDevWarmBot<10 uppercase letters>/1.0` value so parallel requests are not treated as a DDoS source). There is no project `8_Deployment.ps1`. The APRS project uses the standard questions and declarative `PostDeploy` OpenSSH recipe, which attempts to restart `genxdev-aprs-ingest` after upload; `Custom` scripts handle their own restart behavior. See [CustomPowerShellPlugin](docs/GenXdev.PWA-custom-powershell-plugin.md) and [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md). |
 | **Incremental builds** | Caches build results and rebuilds only what changed unless `-Force` is given. |
 
 Never hand-edit generated files such as `image-manifest.json`,
 `WorkerLocations.ts`, `ApplicationConfiguration.ts`, `.htaccess`, `web.config`,
 or module manifests. [AGENTS.md](AGENTS.md) and its subject guides document the
 architecture and coding rules for contributors and AI assistants, and
-[docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md) describes the build plugins and
+[docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) describes the build plugins and
 generated files in detail.
 
 ## Developer setup vs live deployment
@@ -308,11 +341,12 @@ deployments, but the build flavor, hosting, origins, and secrets differ.
 
 The proxy path mapping is also summarized in
 [docs/README.md](docs/README.md#api-endpoints-and-reverse-proxy). In `Proxy`
-mode the build derives it from the active profile's `Repeaters` topology (or
-from the tracked `.defaults-config/.PWA-configuration.json` when no profile is configured) and
-generates the rules through the GenXdev.PWA build (see
-[docs/feature-deployment-system.md](docs/feature-deployment-system.md) and
-[docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md#webserver)).
+mode the repeaters `0.5` hook derives it from the active profile's `Repeaters`
+topology (or the tracked `.defaults-config/.PWA-configuration.json` default
+when no profile is configured) and applies it to the live `PWAMetaPlugin`
+configuration before the GenXdev.PWA build generates the rules (see
+[docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md) and
+[docs/GenXdev.PWA.md](docs/GenXdev.PWA-pwa-meta-plugin.md#webserver)).
 
 ### The problem
 
@@ -328,7 +362,7 @@ live-audio endpoint with its CORS preflight.
 The current configuration hides the cross-origin calls from the browser:
 
 - Both upstream services expose the same paths at their own host root:
-  `https://pi2nos.hamnet.nl/` and `https://pi3utr.hamnet.nl/` each serve
+  `https://pi2nos.ampr.org/` and `https://pi3utr.ampr.org/` each serve
   `repeater-info.json`, `api/...`, and `history/...`. There is no `/pi2nos/` or
   `/pi3utr/` prefix on the upstream services.
 - The tracked registry template
@@ -341,17 +375,18 @@ The current configuration hides the cross-origin calls from the browser:
   mode. This lets one deployment serve both repeaters through same-origin
   paths. Do not add a `/pi2nos/` prefix to the default endpoints; it does not
   exist upstream.
-- A deployment profile's `Repeaters` section owns the effective topology:
+- A deployment profile's `Repeaters` settings own the effective topology:
   `ApiMode`, enabled repeaters, `LocalApiProxyPrefix`, `UpstreamOrigin`,
-  `AprsBaseUrl`, and endpoint overrides. The Google Maps API key is resolved
-  from the profile's stored DPAPI secret. Before compilation, `build` writes
-  the resulting `projects/repeaters/repeaters.json`, which the PWA build
-  copies and content-hashes like a normal client asset.
-- In `Proxy` mode, the build wrapper merges profile-derived
-  `ReverseProxyEndpoints` and manifest shortcuts into the generated working
-  `.PWA-configuration.json`, and the build generates the matching rules in
-  `web.config` (IIS) and `.htaccess` (Apache). When no profile defines
-  `Repeaters`, the default proxy map from `.defaults-config` is used.
+  `AprsBaseUrl`, and optional manual endpoint overrides. The Google Maps API
+  key is resolved from the profile's stored DPAPI secret. Before compilation,
+  the repeaters `0.5` hook writes the resulting
+  `projects/repeaters/repeaters.json`, which the PWA build copies and
+  content-hashes like a normal client asset.
+- In `Proxy` mode, the repeaters `0.5` hook applies profile-derived
+  `ReverseProxyEndpoints` and manifest shortcuts to the live `PWAMetaPlugin`
+  configuration, and the build generates the matching rules in `web.config`
+  (IIS) and `.htaccess` (Apache). When no profile defines `Repeaters`, the
+  default proxy map from `.defaults-config` is used.
 - Because the browser sees one origin, no CORS headers are needed. The
   development deployments `repeaters.genxdev.net` and
   `source-repeaters.genxdev.net` use this setup while the project is not yet
@@ -390,8 +425,8 @@ policy:
   hobbyscoop organisation to collect the staging and prototype origins from every
   contributor and keep the upstream allowlists in sync as contributors join or
   change hosts.
-- The APRS server can be hosted on both `pi2nos.hamnet.nl` and
-  `pi3utr.hamnet.nl`, or on only one server with CORS enabled for the other
+- The APRS server can be hosted on both `pi2nos.ampr.org` and
+  `pi3utr.ampr.org`, or on only one server with CORS enabled for the other
   app's origin. It already supports CORS through `allowedOrigins` in
   `projects/aprsserver/config/config.php`: an array of allowed origins (or
   `*`), returning `Access-Control-Allow-Origin` and `Vary: Origin`.
@@ -400,16 +435,17 @@ policy:
   in the generated runtime registry) allow each repeater to point at a
   different origin.
 
-When switching to direct CORS access, set the profile's `Repeaters.ApiMode` to
-`Direct` (with each repeater's `UpstreamOrigin` and `AprsBaseUrl`). The
-generated registry then uses the upstream origin as `apiBase` (for example
-`https://pi2nos.hamnet.nl/`) and absolute APRS endpoints, proxy rules are
-omitted, and the generated working `.PWA-configuration.json` adds the upstream
-origins to the CSP `connect-src` and `media-src` directives. Additional
-origins can be added with the profile file's `CspOrigins` (advanced manual
-profile edit; `Direct` mode already adds its upstream/APRS origins
-automatically). Streaming and WHEP endpoints must send CORS headers as well,
-including handling the `OPTIONS` preflight for `POST /api/live/whep`.
+When switching to direct CORS access, set `Repeaters.ApiMode` to `Direct` in
+the repeaters profile (with each repeater's `UpstreamOrigin` and
+`AprsBaseUrl`). The generated registry then uses the upstream origin as
+`apiBase` (for example `https://pi2nos.ampr.org/`) and absolute APRS
+endpoints, proxy rules are omitted, and the repeaters `0.5` hook adds the
+upstream origins to the live CSP `connect-src` and `media-src` directives.
+Additional origins can be added with the profile file's `CspOrigins`
+(advanced manual profile edit; `Direct` mode already adds its upstream/APRS
+origins automatically). Streaming and WHEP endpoints must send CORS headers
+as well, including handling the `OPTIONS` preflight for `POST
+/api/live/whep`.
 
 ### Local development until CORS is available
 

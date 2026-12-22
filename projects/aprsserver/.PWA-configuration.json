@@ -9,6 +9,48 @@
       "PluginConfiguration": {
         "ProjectScriptFolder": ".powershell"
       }
+    },
+    {
+      "PluginName": "DeploymentPlugin",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "Transports": {
+          "PostDeploy": {
+            "OpenSsh": {
+              "FileSelection": {
+                "Folders": [
+                  "src",
+                  "bin",
+                  "public",
+                  "apache",
+                  "systemd",
+                  "config"
+                ],
+                "Exclude": [
+                  "config/config.php",
+                  "*.log"
+                ],
+                "RootFiles": [
+                  "README.md",
+                  "install-apache-php.sh"
+                ]
+              },
+              "Preserve": [
+                "config/banned*.json"
+              ],
+              "PostCommands": [
+                "cd {remoteRoot} && mkdir -p var",
+                "cd {remoteRoot} && if [ ! -f config/config.php ]; then cp config/config.sample.php config/config.php; fi",
+                "cd {remoteRoot} && sed -i -E 's#(r/52/05/300)[[:space:]]+-t/oimqstunw#\\1#g; s#(r/12/-69/165)[[:space:]]+-t/oimqstunw#\\1#g; s#ringBufferSize(.*)=>[[:space:]]*[0-9]+#ringBufferSize\\1=> 500#g' config/config.php",
+                "cd {remoteRoot} && chmod +x bin/aprs-ingest.php install-apache-php.sh",
+                "cd {remoteRoot} && (chmod 640 config/config.php 2>/dev/null || true)"
+              ],
+              "RestartServiceCommand": "sudo -n systemctl restart genxdev-aprs-ingest"
+            }
+          }
+        }
+      }
     }
   ],
   "ProjectRelativeOutputPath": "..\\..\\build"

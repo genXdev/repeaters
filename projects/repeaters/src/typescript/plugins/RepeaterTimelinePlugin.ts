@@ -2052,7 +2052,14 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   }
 
   private gotoStop(): void {
-    if (this.playState === "stopped") return;
+    if (this.playState === "stopped") {
+      if (this.parrotActivated) return;
+      const atEnd: boolean = this.cursorTime === null ||
+        Math.abs(this.cursorTime - this.windowEnd) < 1000;
+      this.setCursorTime(atEnd ? this.windowStart : this.windowEnd);
+      this.centerCursor(0);
+      return;
+    }
     if (this.parrotActivated) {
       this.deactivateParrot();
       return;
