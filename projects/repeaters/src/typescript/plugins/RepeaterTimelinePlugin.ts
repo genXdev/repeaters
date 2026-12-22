@@ -14,6 +14,7 @@ import { reconstructTelemetryState, RepeaterHistoryStateEventName } from "../sha
 import type { RepeaterHistoryAudioSource, RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { buildRepeaterEndpointUrl } from "../shared/RepeaterUrlBuilder.js";
 import { RepeaterAudioService } from "../RepeaterAudioService.js";
+import { setRepeaterClientEndpointOffline } from "../RepeaterEndpointStatus.js";
 import { RepeaterParrotPlayer, parsePersistedParrotSessionState } from "./RepeaterParrotPlayer.js";
 import type { PersistedParrotSessionState } from "./RepeaterParrotPlayer.js";
 import { IScrollView, NativeScrollView } from "../IScrollView.js";
@@ -1891,8 +1892,14 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     }
 
     const url: string = this.getAudioUrl(recording);
-    void this.audioService.playRecording(url, position.offsetSeconds).catch((): void => {
-      if (this.currentRecording?.id === recording.id) this.onPlaybackFailed();
+    const usesRecordingsEndpoint: boolean = !recording.audioUrl || recording.audioUrl.length === 0;
+    void this.audioService.playRecording(url, position.offsetSeconds).then((): void => {
+      if (usesRecordingsEndpoint && this.currentRecording?.id === recording.id) {
+        setRepeaterClientEndpointOffline(this.repeaterEntry.id, "recordings", false);
+      }
+    }).catch((): void => {
+      if (this.currentRecording?.id !== recording.id) return;
+      this.onPlaybackFailed();
     });
     this.scheduleHistoryState();
   }
@@ -1900,6 +1907,9 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   private onAudioPlaybackError = (): void => {
     if (!this.audioService) return;
     if (!this.audioService.getAudioElement().error) return;
+    if (this.currentRecording && (!this.currentRecording.audioUrl || this.currentRecording.audioUrl.length === 0)) {
+      setRepeaterClientEndpointOffline(this.repeaterEntry.id, "recordings", true);
+    }
     this.onPlaybackFailed();
   };
 

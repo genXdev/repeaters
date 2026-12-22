@@ -1,6 +1,7 @@
 import type {
   RepeaterCachedState,
   RepeaterConnectionState,
+  RepeaterEndpointKey,
   RepeaterRegistryFile
 } from "./RepeaterModels.js";
 
@@ -46,6 +47,7 @@ export type WorkerResponse =
       error?: string;
     }
   | { kind: "connection-state"; repeaterId: string; state: RepeaterConnectionState }
+  | { kind: "endpoint-status"; repeaterId: string; offlineEndpoints: RepeaterEndpointKey[] }
   | { kind: "error"; repeaterId: string; error: string };
 
 export const AllTopics: string = "*";

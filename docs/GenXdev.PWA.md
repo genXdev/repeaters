@@ -270,6 +270,7 @@ package-lock.json
 .vs\*
 .copilot\*
 .claude\*
+.private\*
 node_modules\*
 Thumbs.db
 *.no
@@ -278,6 +279,8 @@ tslint.json
 ```
 
 `PWAAssetsDeployment` adds `.gitignore` and `.PWA-configuration.json`.
+The build baseline and `PWAAssetsDeployment` also hardcode `.private\*` and
+`*\.private\*` exclusions for project-local private deployment state.
 `CustomPowerShellPlugin` excludes its configured hook folders. TypeScript
 plugins add exclusions for compiled output and source-map files as needed. The
 metadata plugin excludes its generated image template files.

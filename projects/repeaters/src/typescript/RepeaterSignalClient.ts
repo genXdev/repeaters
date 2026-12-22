@@ -1,4 +1,5 @@
 import { WorkerLocations } from "./WorkerLocations.js";
+import { setRepeaterServerOfflineEndpoints } from "./RepeaterEndpointStatus.js";
 import type {
   RepeaterCachedState,
   RepeaterConfigEntry,
@@ -245,6 +246,7 @@ export class RepeaterSignalClient {
 
       case "snapshot":
         this.cachedStates.set(message.repeaterId, message.state);
+        setRepeaterServerOfflineEndpoints(message.repeaterId, message.state.offlineEndpoints ?? []);
         this.dispatchToRepeater(message.repeaterId, message);
         return;
 
@@ -256,6 +258,17 @@ export class RepeaterSignalClient {
         }
 
         this.dispatchToRepeater(message.repeaterId, message);
+        return;
+      }
+
+      case "endpoint-status": {
+        const state: RepeaterCachedState | undefined = this.cachedStates.get(message.repeaterId);
+
+        if (state) {
+          state.offlineEndpoints = message.offlineEndpoints;
+        }
+
+        setRepeaterServerOfflineEndpoints(message.repeaterId, message.offlineEndpoints);
         return;
       }
 

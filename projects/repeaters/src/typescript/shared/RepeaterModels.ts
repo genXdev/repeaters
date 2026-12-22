@@ -1,3 +1,5 @@
+export type RepeaterEndpointKey = keyof RepeaterEndpoints;
+
 export interface RepeaterEndpoints {
   config: string;
   info: string;
@@ -251,6 +253,7 @@ export interface RepeaterCachedState {
   live?: LiveSnapshotFrame;
   aprs?: AprsStationListEvent;
   connection: RepeaterConnectionState;
+  offlineEndpoints?: RepeaterEndpointKey[];
 }
 
 export interface RecordingSegment {

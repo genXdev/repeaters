@@ -2,6 +2,7 @@ import type { RepeaterConfigEntry } from "./shared/RepeaterModels.js";
 import { getApplicationRoot } from "./shared/RepeaterProfileService.js";
 import { buildRepeaterEndpointUrl } from "./shared/RepeaterUrlBuilder.js";
 import { prepareRepeaterAudioLevelMeter, registerRepeaterAudioElement } from "./RepeaterAudioLevelMeter.js";
+import { setRepeaterClientEndpointOffline } from "./RepeaterEndpointStatus.js";
 
 export type AudioStateListener = (state: string) => void;
 
@@ -37,6 +38,7 @@ export class RepeaterAudioService {
           this.startFlv(flvFactory, onState);
           return;
         } catch (flvError) {
+          setRepeaterClientEndpointOffline(this.entry.id, "flv", true);
           onState("Live audio unavailable");
           throw flvError;
         }
@@ -134,12 +136,7 @@ export class RepeaterAudioService {
     }
 
     if (this.peerConnection) {
-      try {
-        this.peerConnection.close();
-      } catch (error) {
-        // ignore teardown errors
-      }
-      this.peerConnection = null;
+      this.closePeerConnection(this.peerConnection);
     }
 
     try {
@@ -171,12 +168,19 @@ export class RepeaterAudioService {
       if (stream) {
         this.audio.srcObject = stream;
         void this.audio.play().catch((): void => undefined);
+        setRepeaterClientEndpointOffline(this.entry.id, "whep", false);
         onState("Connected (WebRTC)");
       }
     };
     peerConnection.oniceconnectionstatechange = (): void => {
+      if (this.peerConnection !== peerConnection) return;
+
       if (peerConnection.iceConnectionState === "failed" || peerConnection.iceConnectionState === "disconnected") {
+        setRepeaterClientEndpointOffline(this.entry.id, "whep", true);
         onState("Live audio disconnected");
+      } else if (peerConnection.iceConnectionState === "connected" ||
+          peerConnection.iceConnectionState === "completed") {
+        setRepeaterClientEndpointOffline(this.entry.id, "whep", false);
       }
     };
 
@@ -186,19 +190,49 @@ export class RepeaterAudioService {
     const abortController = new AbortController();
     this.abortController = abortController;
     const whepUrl: string = buildRepeaterEndpointUrl(getApplicationRoot(), this.entry, "whep");
-    const response: Response = await fetch(whepUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/sdp" },
-      body: offer.sdp ?? "",
-      signal: abortController.signal
-    });
+    let response: Response;
+    try {
+      response = await fetch(whepUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/sdp" },
+        body: offer.sdp ?? "",
+        signal: abortController.signal
+      });
+    } catch (error) {
+      this.closePeerConnection(peerConnection);
+      if (!abortController.signal.aborted) {
+        setRepeaterClientEndpointOffline(this.entry.id, "whep", true);
+      }
+      throw error;
+    }
 
     if (!response.ok) {
+      this.closePeerConnection(peerConnection);
+      setRepeaterClientEndpointOffline(this.entry.id, "whep", true);
       throw new Error("WHEP request failed (" + response.status + ")");
     }
 
-    const answerSdp: string = await response.text();
-    await peerConnection.setRemoteDescription({ type: "answer", sdp: answerSdp });
+    try {
+      const answerSdp: string = await response.text();
+      await peerConnection.setRemoteDescription({ type: "answer", sdp: answerSdp });
+      setRepeaterClientEndpointOffline(this.entry.id, "whep", false);
+    } catch (error) {
+      this.closePeerConnection(peerConnection);
+      setRepeaterClientEndpointOffline(this.entry.id, "whep", true);
+      throw error;
+    }
+  }
+
+  private closePeerConnection(peerConnection: RTCPeerConnection): void {
+    try {
+      peerConnection.close();
+    } catch (error) {
+      // ignore teardown errors
+    }
+
+    if (this.peerConnection === peerConnection) {
+      this.peerConnection = null;
+    }
   }
 
   private startFlv(flvFactory: any, onState: AudioStateListener): void {
@@ -215,7 +249,13 @@ export class RepeaterAudioService {
     this.flvPlayer = player;
     player.attachMediaElement(this.audio);
     player.load();
-    void Promise.resolve(player.play()).then((): void => onState("Connected (HTTP-FLV)")).catch((): void => {
+    void Promise.resolve(player.play()).then((): void => {
+      setRepeaterClientEndpointOffline(this.entry.id, "flv", false);
+      onState("Connected (HTTP-FLV)");
+    }).catch((error?: any): void => {
+      if (error?.name !== "NotAllowedError") {
+        setRepeaterClientEndpointOffline(this.entry.id, "flv", true);
+      }
       onState("HTTP-FLV playback blocked");
     });
   }

@@ -89,8 +89,10 @@ if (str_ends_with($path, '/api/aprs/events')) {
     }
 
     sendCors($origins);
-    header('Content-Type: text/event-stream; charset=UTF-8');
-    header('Cache-Control: no-cache');
+    // Prevent PHP from appending default_charset to the SSE content type.
+    @ini_set('default_charset', '');
+    header('Content-Type: text/event-stream');
+    header('Cache-Control: no-cache, no-transform');
     header('X-Accel-Buffering: no');
     @ini_set('zlib.output_compression', '0');
     @ini_set('output_buffering', '0');

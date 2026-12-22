@@ -74,6 +74,11 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-map-error-bg: rgba(33, 33, 33, 0.94);
     --repeater-color-map-error-border: #cf6679;
     --repeater-color-map-error-text: #cf6679;
+    --repeater-color-status-bg: rgba(33, 33, 33, 0.92);
+    --repeater-color-status-border: #424242;
+    --repeater-color-status-text: #e0e0e0;
+    --repeater-color-status-updating-accent: #64b5f6;
+    --repeater-color-status-offline-accent: #ffb74d;
     --repeater-color-sql-active: #b00020;
     --repeater-color-sql-open: #1867c0;
     --repeater-color-sql-off: #9e9e9e;
@@ -153,6 +158,11 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-map-error-bg: rgba(255, 255, 255, 0.94);
     --repeater-color-map-error-border: #c0392b;
     --repeater-color-map-error-text: #c0392b;
+    --repeater-color-status-bg: rgba(21, 94, 168, 0.94);
+    --repeater-color-status-border: rgba(255, 255, 255, 0.45);
+    --repeater-color-status-text: #ffffff;
+    --repeater-color-status-updating-accent: #bbdefb;
+    --repeater-color-status-offline-accent: #ffe082;
     --repeater-color-sql-active: #00e000;
     --repeater-color-sql-open: #ffc400;
     --repeater-color-sql-off: #555555;

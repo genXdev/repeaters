@@ -86,6 +86,10 @@ toolchain setup, generated files, type checks, validation, or root-cause fixes.
 - Never store API keys or other secrets in the repository or in logs. Do not
   print values from `repeaters.json`, stored secrets, or profile settings that
   contain API keys.
+- Project-local `projects/*/.private/` is deployment state, not deployable
+  content. `GenXdev.PWA` hardcodes `.private\*` / `*\.private\*` exclusions;
+  keep those wildcards in build configurations and verify build output does not
+  contain `.private` before deploying or warming URLs.
 - For OpenSsh deployments with a `Password` secret, test
   readability/decryptability of the stored secret, not just file existence.
   Optional secrets with no file are skipped; stored undecryptable optional
@@ -120,3 +124,34 @@ the installed GenXdev module), generated `.psd1` data files, or build output.
 - PowerShell: test readability/decryptability, not just existence.
 - Hard rule: after a code or documentation fix is implemented, suggest checking
   the rest of the solution for similar problems.
+
+## Browser investigation with GenXdev Playwright
+
+- Use the installed `GenXdev` module's Playwright support for browser-level
+  investigation (DOM state, EventSource/fetch behavior, SharedWorker traffic).
+  Do not call `EnsureGenXdev` or `EnsurePlaywright` from agent work.
+- Launch the bundled headless browser with:
+  `Open-PlayWrightBrowser -BrowserType ChromiumPlaywright -Headless -Width 1280 -Height 900`.
+  `Get-PlaywrightSessionReference -Chromium` returns the session hashtable with
+  the Playwright `Page`, `BrowserContext`, and `Browser`.
+- The GenXdev Playwright session lives in the current PowerShell process. Open,
+  navigate, evaluate, and inspect in the same PowerShell invocation; a separate
+  `pwsh` invocation does not see the previous session.
+- In a real console the cmdlets `Set-WebbrowserTabLocation` and
+  `Invoke-WebbrowserEvaluation` work. In non-interactive agent shells
+  `Invoke-WebbrowserEvaluation` can fail on `[Console]::KeyAvailable`; use the
+  session's Playwright .NET `Page` directly instead:
+  - `$page = (Get-PlaywrightSessionReference -Chromium).Page`
+  - `$page.GotoAsync($url).GetAwaiter().GetResult()`
+  - `$page.AddInitScriptAsync($script, $null).GetAwaiter().GetResult()`
+  - `$page.EvaluateAsync($expression, $null).GetAwaiter().GetResult().ToString()`
+  Pass `$null` as the second `EvaluateAsync` argument to select the
+  non-generic overload; call `ToString()` on the returned `JsonElement`.
+- Add an init script before `GotoAsync` when instrumentation must wrap
+  `EventSource`, `fetch`, or other browser APIs before application code runs.
+  Remember that `SharedWorker` code has its own JavaScript context, so page
+  instrumentation does not capture its network objects; probe the endpoint
+  directly with `curl -N`/timed requests as well.
+- Pair browser observation with direct endpoint probes (headers, TTFB, chunk
+  timing, and streaming body) to separate client, proxy, and server behavior
+  before changing code.

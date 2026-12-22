@@ -96,10 +96,10 @@
               "Disallow: /src/*"
             ]
           },
-          "SiteUrlOptimized": "https://pi2nos.ampr.org/",
-          "SiteUrlUnoptimized": "https://source-pi2nos.ampr.org/",
-          "ContentSecurityPolicyOptimized": "default-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl; script-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https: wss://pi2nos.ampr.org wss://source-pi2nos.ampr.org  wss://pi3utr.ampr.org wss://source-pi3utr.ampr.org wss://hobbyscoop.nl; media-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
-          "ContentSecurityPolicyUnoptimized": "default-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl; script-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https: wss://pi2nos.ampr.org wss://source-pi2nos.ampr.org  wss://pi3utr.ampr.org wss://source-pi3utr.ampr.org wss://hobbyscoop.nl; media-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.ampr.org https://source-pi2nos.ampr.org https://pi3utr.ampr.org https://source-pi3utr.ampr.org https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
+          "SiteUrlOptimized": "https://pi2nos.hamnet.nl/",
+          "SiteUrlUnoptimized": "https://source-pi2nos.hamnet.nl/",
+          "ContentSecurityPolicyOptimized": "default-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https: wss://pi2nos.hamnet.nl wss://source-pi2nos.hamnet.nl  wss://pi3utr.hamnet.nl wss://source-pi3utr.hamnet.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
+          "ContentSecurityPolicyUnoptimized": "default-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https: wss://pi2nos.hamnet.nl wss://source-pi2nos.hamnet.nl  wss://pi3utr.hamnet.nl wss://source-pi3utr.hamnet.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
           "AppFileName": "repeaters",
           "OgType": "website",
           "Author": "genXdev",
@@ -140,22 +140,22 @@
         },
         "AdditionalPages": [],
         "AssociatedWebAppsOptimized": [
-          "https://pi2nos.ampr.org/",
-          "https://pi3utr.ampr.org/",
+          "https://pi2nos.hamnet.nl/",
+          "https://pi3utr.hamnet.nl/",
           "https://catalog.genxdev.net/",
           "https://hobbyscoop.nl/"
         ],
         "AssociatedWebAppsUnoptimized": [
-          "https://source-pi2nos.ampr.org",
-          "https://source-pi3utr.ampr.org",
-          "https://source-catalog.pi2nos.ampr.org",
+          "https://source-pi2nos.hamnet.nl",
+          "https://source-pi3utr.hamnet.nl",
+          "https://source-catalog.pi2nos.hamnet.nl",
           "https://source-catalog.genxdev.net/",
           "https://hobbyscoop.nl/"
         ],
         "ManifestExtensions": {
           "Enabled": true,
-          "IdOptimized": "https://pi2nos.ampr.org",
-          "IdUnoptimized": "https://source-pi2nos.ampr.org",
+          "IdOptimized": "https://pi2nos.hamnet.nl",
+          "IdUnoptimized": "https://source-pi2nos.hamnet.nl",
           "Display": "fullscreen",
           "DisplayOverride": [
             "fullscreen",
@@ -178,19 +178,19 @@
           {
             "Enabled": true,
             "EndpointPath": "oembed/index.json",
-            "Endpoint": "https://pi2nos.ampr.org/oembed/",
+            "Endpoint": "https://pi2nos.hamnet.nl/oembed/",
             "Format": "json",
             "Type": "rich",
             "Version": "1.0",
             "Title": "statuspage for dutch amateur radio repeaters",
             "AuthorName": "GenXdev",
-            "AuthorUrl": "https://pi2nos.ampr.org",
+            "AuthorUrl": "https://pi2nos.hamnet.nl",
             "ProviderName": "GenXdev",
-            "ProviderUrl": "https://pi2nos.ampr.org",
+            "ProviderUrl": "https://pi2nos.hamnet.nl",
             "CacheAge": 3600,
             "Width": 720,
             "Height": 1280,
-            "ThumbnailUrl": "https://pi2nos.ampr.org/assets/images/oembed/720x1280.png",
+            "ThumbnailUrl": "https://pi2nos.hamnet.nl/assets/images/oembed/720x1280.png",
             "ThumbnailWidth": 720,
             "ThumbnailHeight": 1280,
             "AllowDirectives": [
@@ -225,6 +225,10 @@
             {
               "FileExtension": ".wat",
               "MimeType": "text/plain"
+            },
+            {
+              "FileExtension": ".map",
+              "MimeType": "application/json"
             },
             {
               "FileExtension": ".js",
@@ -281,35 +285,35 @@
           "ReverseProxyEndpoints": [
             {
               "Path": "api/aprs/",
-              "TargetUrl": "https://pi2nos.ampr.org/api/aprs/{R:1}"
+              "TargetUrl": "https://pi2nos.hamnet.nl/api/aprs/{R:1}"
             },
             {
               "Path": "pi3utr/api/aprs/",
-              "TargetUrl": "https://pi2nos.ampr.org/api/aprs/{R:1}"
+              "TargetUrl": "https://pi2nos.hamnet.nl/api/aprs/{R:1}"
             },
             {
               "Path": "api/",
-              "TargetUrl": "https://pi2nos.ampr.org/api/{R:1}"
+              "TargetUrl": "https://pi2nos.hamnet.nl/api/{R:1}"
             },
             {
               "Path": "history/",
-              "TargetUrl": "https://pi2nos.ampr.org/history/{R:1}"
+              "TargetUrl": "https://pi2nos.hamnet.nl/history/{R:1}"
             },
             {
               "Path": "repeater-info.json",
-              "TargetUrl": "https://pi2nos.ampr.org/repeater-info.json"
+              "TargetUrl": "https://pi2nos.hamnet.nl/repeater-info.json"
             },
             {
               "Path": "pi3utr/api/",
-              "TargetUrl": "https://pi3utr.ampr.org/api/{R:1}"
+              "TargetUrl": "https://pi3utr.hamnet.nl/api/{R:1}"
             },
             {
               "Path": "pi3utr/history/",
-              "TargetUrl": "https://pi3utr.ampr.org/history/{R:1}"
+              "TargetUrl": "https://pi3utr.hamnet.nl/history/{R:1}"
             },
             {
               "Path": "pi3utr/repeater-info.json",
-              "TargetUrl": "https://pi3utr.ampr.org/repeater-info.json"
+              "TargetUrl": "https://pi3utr.hamnet.nl/repeater-info.json"
             }
           ],
           "CacheableMaxAgeSeconds": 31536000,
@@ -333,7 +337,9 @@
         "FileIncludes": [],
         "FileExcludes": [
           "README.md",
-          ".defaults-config\\*"
+          ".defaults-config\\*",
+          ".private\\*",
+          "*\\.private\\*"
         ],
         "ExtraFileExcludesOptimized": []
       }
@@ -453,15 +459,15 @@
                           "type": "string",
                           "key": "UpstreamOrigin",
                           "label": "Upstream origin",
-                          "description": "Upstream origin is the base URL of this repeater backend API, e.g. https://pi2nos.ampr.org/",
-                          "default": "https://pi2nos.ampr.org/"
+                          "description": "Upstream origin is the base URL of this repeater backend API, e.g. https://pi2nos.hamnet.nl/",
+                          "default": "https://pi2nos.hamnet.nl/"
                         },
                         {
                           "type": "string",
                           "key": "AprsBaseUrl",
                           "label": "APRS base URL",
-                          "description": "APRS base URL points at the APRS server API (events/stations), e.g. https://pi2nos.ampr.org/api/aprs/ or a local APRS server such as https://192.168.1.14:8099/api/aprs/. Leave empty to disable APRS for this repeater.",
-                          "default": "https://pi2nos.ampr.org/api/aprs/",
+                          "description": "APRS base URL points at the APRS server API (events/stations), e.g. https://pi2nos.hamnet.nl/api/aprs/ or a local APRS server such as https://192.168.1.14:8099/api/aprs/. Leave empty to disable APRS for this repeater.",
+                          "default": "https://pi2nos.hamnet.nl/api/aprs/",
                           "optional": true
                         }
                       ]
@@ -488,15 +494,15 @@
                           "type": "string",
                           "key": "UpstreamOrigin",
                           "label": "Upstream origin",
-                          "description": "Upstream origin is the base URL of this repeater backend API, e.g. https://pi3utr.ampr.org/",
-                          "default": "https://pi3utr.ampr.org/"
+                          "description": "Upstream origin is the base URL of this repeater backend API, e.g. https://pi3utr.hamnet.nl/",
+                          "default": "https://pi3utr.hamnet.nl/"
                         },
                         {
                           "type": "string",
                           "key": "AprsBaseUrl",
                           "label": "APRS base URL",
-                          "description": "APRS base URL points at the APRS server API (events/stations), e.g. https://pi2nos.ampr.org/api/aprs/ or a local APRS server such as https://192.168.1.14:8099/api/aprs/. Leave empty to disable APRS for this repeater.",
-                          "default": "https://pi2nos.ampr.org/api/aprs/",
+                          "description": "APRS base URL points at the APRS server API (events/stations), e.g. https://pi2nos.hamnet.nl/api/aprs/ or a local APRS server such as https://192.168.1.14:8099/api/aprs/. Leave empty to disable APRS for this repeater.",
+                          "default": "https://pi2nos.hamnet.nl/api/aprs/",
                           "optional": true
                         }
                       ]
@@ -530,7 +536,9 @@
     "*.pdn",
     "repeaters.config.schema.json",
     "AGENTS.md",
-    ".defaults-config\\*"
+    ".defaults-config\\*",
+    ".private\\*",
+    "*\\.private\\*"
   ],
   "ExtraFileExcludesOptimized": []
 }

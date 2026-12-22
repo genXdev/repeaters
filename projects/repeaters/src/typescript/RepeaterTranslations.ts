@@ -108,7 +108,16 @@ const translations: Record<string, Record<string, string>> = {
     "hourBack": "-1 hour",
     "hourForward": "+1 hour",
     "noRecordingAtMoment": "No recording at this moment",
-    "recordedTelemetryUnavailable": "Recorded telemetry unavailable for this moment"
+    "recordedTelemetryUnavailable": "Recorded telemetry unavailable for this moment",
+    "status.updatingApplication": "Updating application..",
+    "status.servicesOffline": "Some services are currently offline",
+    "status.service.aprs": "aprs",
+    "status.service.signal": "signal",
+    "status.service.timeline": "timeline",
+    "status.service.audio": "audio",
+    "status.service.profile": "profile",
+    "status.service.info": "info",
+    "status.service.config": "config"
   },
   nl: {
     "menu": "Menu",
@@ -216,7 +225,16 @@ const translations: Record<string, Record<string, string>> = {
     "hourBack": "-1 uur",
     "hourForward": "+1 uur",
     "noRecordingAtMoment": "Geen opname op dit moment",
-    "recordedTelemetryUnavailable": "Opgenomen telemetrie niet beschikbaar voor dit moment"
+    "recordedTelemetryUnavailable": "Opgenomen telemetrie niet beschikbaar voor dit moment",
+    "status.updatingApplication": "Applicatie bijwerken..",
+    "status.servicesOffline": "Sommige diensten zijn momenteel offline",
+    "status.service.aprs": "aprs",
+    "status.service.signal": "signaal",
+    "status.service.timeline": "tijdlijn",
+    "status.service.audio": "audio",
+    "status.service.profile": "profiel",
+    "status.service.info": "info",
+    "status.service.config": "config"
   },
   de: {
     "menu": "Menü",
@@ -324,7 +342,16 @@ const translations: Record<string, Record<string, string>> = {
     "hourBack": "-1 Stunde",
     "hourForward": "+1 Stunde",
     "noRecordingAtMoment": "Keine Aufnahme zu diesem Zeitpunkt",
-    "recordedTelemetryUnavailable": "Aufgezeichnete Telemetrie nicht verfügbar"
+    "recordedTelemetryUnavailable": "Aufgezeichnete Telemetrie nicht verfügbar",
+    "status.updatingApplication": "Anwendung wird aktualisiert..",
+    "status.servicesOffline": "Einige Dienste sind derzeit offline",
+    "status.service.aprs": "aprs",
+    "status.service.signal": "signal",
+    "status.service.timeline": "zeitachse",
+    "status.service.audio": "audio",
+    "status.service.profile": "profil",
+    "status.service.info": "info",
+    "status.service.config": "konfiguration"
   }
 };
 

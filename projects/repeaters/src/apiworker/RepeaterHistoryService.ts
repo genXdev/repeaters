@@ -5,6 +5,7 @@ import type {
   Recording,
   RecordingsBucket,
   RepeaterConfigEntry,
+  RepeaterEndpointKey,
   TelemetryBucket,
   TelemetryEntry,
   TelemetryHistoryResponse
@@ -12,6 +13,7 @@ import type {
 import { buildRepeaterEndpointUrl } from "../typescript/shared/RepeaterUrlBuilder.js";
 import { sharedHistoryCache } from "./RepeaterHistoryCache.js";
 import type { HistoryCacheEntry } from "./RepeaterHistoryCache.js";
+import type { RepeaterEndpointStatusTracker } from "./RepeaterEndpointStatusTracker.js";
 
 const BucketMilliseconds: number = 5 * 60 * 1000;
 const MaxApiHistoryRangeMilliseconds: number = 6 * 60 * 60 * 1000;
@@ -30,14 +32,15 @@ export class RepeaterHistoryService {
 
   constructor(
     private readonly applicationRoot: string,
-    private readonly repeater: RepeaterConfigEntry
+    private readonly repeater: RepeaterConfigEntry,
+    private readonly endpointStatus?: RepeaterEndpointStatusTracker
   ) {
   }
 
   public async getConfig(): Promise<ApiConfig | null> {
     if (this.configPromise === null) {
       const url = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "config");
-      this.configPromise = this.fetchJson<ApiConfig>(url).catch((): null => null);
+      this.configPromise = this.fetchJson<ApiConfig>(url, 30 * 1000, "config").catch((): null => null);
     }
 
     return this.configPromise;
@@ -113,7 +116,7 @@ export class RepeaterHistoryService {
 
     try {
       const url: string = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "historyIndex");
-      const index: HistoryIndex = await this.fetchJson<HistoryIndex>(url, 10 * 1000);
+      const index: HistoryIndex = await this.fetchJson<HistoryIndex>(url, 10 * 1000, "historyIndex");
       await sharedHistoryCache.set(cacheKey, index);
       return index;
     } catch (error) {
@@ -159,7 +162,7 @@ export class RepeaterHistoryService {
       const url: string = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "history") +
         "?from=" + encodeURIComponent(new Date(chunkStart).toISOString()) +
         "&to=" + encodeURIComponent(new Date(chunkEnd).toISOString());
-      const response: HistoryResponse = await this.fetchJson<HistoryResponse>(url, ApiTimeoutMilliseconds);
+      const response: HistoryResponse = await this.fetchJson<HistoryResponse>(url, ApiTimeoutMilliseconds, "history");
       recordings.push(...(response.recordings ?? []));
     }
 
@@ -211,7 +214,8 @@ export class RepeaterHistoryService {
       const url: string = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "telemetryHistory") +
         "?from=" + encodeURIComponent(new Date(chunkStart).toISOString()) +
         "&to=" + encodeURIComponent(new Date(chunkEnd).toISOString());
-      const response: TelemetryHistoryResponse = await this.fetchJson<TelemetryHistoryResponse>(url, ApiTimeoutMilliseconds);
+      const response: TelemetryHistoryResponse = await this.fetchJson<TelemetryHistoryResponse>(
+        url, ApiTimeoutMilliseconds, "telemetryHistory");
       entries.push(...(response.entries ?? []));
     }
 
@@ -246,24 +250,29 @@ export class RepeaterHistoryService {
         const response: Response = await fetch(bucketUrl, { cache: "no-store", signal: controller.signal });
 
         if (response.status === 403 || response.status === 404) {
+          this.endpointStatus?.reportSuccess("historyRoot");
           await sharedHistoryCache.set<TResult>(cacheKey, null);
           return null;
         }
 
         if (!response.ok) {
+          this.endpointStatus?.reportFailure("historyRoot");
           return cached?.data ?? null;
         }
 
         const contentType: string = response.headers.get("content-type") ?? "";
         if (contentType.includes("html")) {
+          this.endpointStatus?.reportSuccess("historyRoot");
           await sharedHistoryCache.set<TResult>(cacheKey, null);
           return null;
         }
 
         const data: TResult = await response.json() as TResult;
+        this.endpointStatus?.reportSuccess("historyRoot");
         await sharedHistoryCache.set(cacheKey, data);
         return data;
       } catch (error) {
+        this.endpointStatus?.reportFailure("historyRoot");
         return cached?.data ?? null;
       } finally {
         clearTimeout(timeoutHandle);
@@ -321,18 +330,36 @@ export class RepeaterHistoryService {
     return start < toMs && end > fromMs;
   }
 
-  private async fetchJson<TResult>(url: string, timeoutMilliseconds: number = 30 * 1000): Promise<TResult> {
+  private async fetchJson<TResult>(
+    url: string,
+    timeoutMilliseconds: number,
+    endpointKey: RepeaterEndpointKey
+  ): Promise<TResult> {
     const controller: AbortController = new AbortController();
     const timeoutHandle: ReturnType<typeof setTimeout> = setTimeout((): void => controller.abort(), timeoutMilliseconds);
 
     try {
-      const response: Response = await fetch(url, { cache: "no-store", signal: controller.signal });
+      let response: Response;
+      try {
+        response = await fetch(url, { cache: "no-store", signal: controller.signal });
+      } catch (error) {
+        this.endpointStatus?.reportFailure(endpointKey);
+        throw error;
+      }
 
       if (!response.ok) {
+        this.endpointStatus?.reportFailure(endpointKey);
         throw new Error("Request failed (" + response.status + "): " + url);
       }
 
-      return await response.json() as TResult;
+      try {
+        const data: TResult = await response.json() as TResult;
+        this.endpointStatus?.reportSuccess(endpointKey);
+        return data;
+      } catch (error) {
+        this.endpointStatus?.reportFailure(endpointKey);
+        throw error;
+      }
     } finally {
       clearTimeout(timeoutHandle);
     }

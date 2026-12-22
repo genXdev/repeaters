@@ -27,6 +27,7 @@ Related documents:
 | [feature-site-info-and-audio.md](./feature-site-info-and-audio.md) | Site-info sidebar images, transmitter selection, and audio level meters. |
 | [feature-signal-presenters.md](./feature-signal-presenters.md) | Signal bars/circles, offsets, duplicate-site handling, and receiver interaction events. |
 | [feature-images-and-assets.md](./feature-images-and-assets.md) | Image resolver, image manifest, missing coverage images, and SVG-map icons. |
+| [feature-map-status.md](./feature-map-status.md) | Map status label for service worker updates and offline endpoints. |
 | [git-reference-contributers-first-time.md](./git-reference-contributers-first-time.md) | First-time Git setup and first pull request for collaborators with write access. |
 | [git-reference-contributers-workflow.md](./git-reference-contributers-workflow.md) | Recurring branch, pull request, conflict, and recovery workflow for collaborators with write access. |
 | [git-reference-no-writeaccess-users-first-time.md](./git-reference-no-writeaccess-users-first-time.md) | First-time fork setup and first pull request for contributors without write access. |
@@ -94,7 +95,7 @@ Related documents:
   `.powershell/0.5_Process_DeploymentSettings.ps1` hook applies profile
   settings to the live plugins/state and writes the effective
   `repeaters.json`. See [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md).
-- Production sites (`pi2nos.ampr.org`, `pi3utr.ampr.org`) use profile
+- Production sites (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`) use profile
   `Robots.Index = true` and `Robots.Follow = true`; contributor staging and
   prototype sites use `false`/`false`. The question-tree defaults are
   `false`/`false`. All deployments serve the same status map, so an indexed
@@ -131,14 +132,14 @@ when no profile is configured. The paths are:
 
 | Public path (relative to app root) | Upstream target | Notes |
 |---|---|---|
-| `repeater-info.json` | `https://pi2nos.ampr.org/repeater-info.json` | Profile/UI configuration |
-| `api/` | `https://pi2nos.ampr.org/api/` | Includes `api/info`, `api/events` (SSE), `api/history`, `api/telemetry/history`, `api/recordings/{id}`, `api/live/whep`, `api/live/flv` |
-| `history/` | `https://pi2nos.ampr.org/history/` | Static history index and buckets |
-| `pi3utr/repeater-info.json` | `https://pi3utr.ampr.org/repeater-info.json` | PI3UTR profile |
-| `pi3utr/api/` | `https://pi3utr.ampr.org/api/` | PI3UTR live/history/live-audio API |
-| `pi3utr/history/` | `https://pi3utr.ampr.org/history/` | PI3UTR history files |
-| `api/aprs/` | `https://pi2nos.ampr.org/api/aprs/` | APRS server |
-| `pi3utr/api/aprs/` | `https://pi2nos.ampr.org/api/aprs/` | Same APRS server, PI3UTR base prefix |
+| `repeater-info.json` | `https://pi2nos.hamnet.nl/repeater-info.json` | Profile/UI configuration |
+| `api/` | `https://pi2nos.hamnet.nl/api/` | Includes `api/info`, `api/events` (SSE), `api/history`, `api/telemetry/history`, `api/recordings/{id}`, `api/live/whep`, `api/live/flv` |
+| `history/` | `https://pi2nos.hamnet.nl/history/` | Static history index and buckets |
+| `pi3utr/repeater-info.json` | `https://pi3utr.hamnet.nl/repeater-info.json` | PI3UTR profile |
+| `pi3utr/api/` | `https://pi3utr.hamnet.nl/api/` | PI3UTR live/history/live-audio API |
+| `pi3utr/history/` | `https://pi3utr.hamnet.nl/history/` | PI3UTR history files |
+| `api/aprs/` | `https://pi2nos.hamnet.nl/api/aprs/` | APRS server |
+| `pi3utr/api/aprs/` | `https://pi2nos.hamnet.nl/api/aprs/` | Same APRS server, PI3UTR base prefix |
 
 ## APRS server
 

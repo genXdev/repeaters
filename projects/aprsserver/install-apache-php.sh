@@ -130,6 +130,7 @@ cat > /etc/apache2/sites-available/genxdev-aprs.conf <<EOF
         Options -Indexes +FollowSymLinks
         AllowOverride All
         Require all granted
+        AddDefaultCharset Off
     </Directory>
 
     SetEnv no-gzip 1

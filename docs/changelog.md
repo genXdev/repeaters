@@ -2,6 +2,40 @@
 
 </hr>
 
+## APRS SSE streaming compatibility + Application status indicator
+
+| Date | Author |
+|---|---|
+| 2026-12-22 | genXdev |
+
+- Changed the APRS SSE response to exact `Content-Type: text/event-stream` and
+  `Cache-Control: no-cache, no-transform`, cleared PHP `default_charset` for the
+  SSE path, and set Apache `AddDefaultCharset Off` in the APRS `.htaccess`,
+  vhost sample, and installer. Reverse proxies then stream chunks instead of
+  buffering the response and adding `Content-Length`.
+- Added a themed status label in the top-left corner of the map for service
+  worker updates/caching (`Updating application..`) and failing endpoints
+  (`Some services are currently offline`), with English, Dutch, and German
+  translations.
+- Added per-repeater endpoint health tracking in the SharedWorker for API,
+  live, history, and APRS endpoints, sent to clients through
+  `endpoint-status` worker messages and subscribe snapshots. Media endpoints
+  (`whep`, `flv`, `recordings`) report from the renderer through
+  `RepeaterEndpointStatus`.
+- Added `ServiceWorkerHelper` update-state events for the service worker
+  install/caching lifecycle.
+- Added the `.map` (`application/json`) MIME mapping to the repeaters
+  `WebServer.MimeTypes` configuration.
+- Showed the failing endpoint groups below the offline message, for example
+  `[aprs, signal]`, and restyled the `pc7x-blue` label with a blue background.
+- Added a status label: it stays hidden during map initialization, stream
+  failures require sustained disconnection, request/media failures require
+  consecutive failures, statuses reset on map teardown, and first-time service
+  worker installation does not show the updating message.
+- Documented the feature in `docs/feature-map-status.md`.
+
+</hr>
+
 ## Generalized Deployment functionality into GenXdev.PWA
 
 | Date | Author |
@@ -43,6 +77,10 @@
 - Simplified `build.psm1` to prepare working project files and delegate to the
   module `DeploymentPlugin`, including `-KeepProjectsBased`. `build.ps1` and
   `cli.ps1` no longer import the removed deployment module.
+- Hardcoded `.private\*` and `*\.private\*` exclusions in `GenXdev.PWA` build
+  and `PWAAssetsDeployment` baseline rules, and kept the same wildcards in
+  repeaters and APRS configurations so deployment profiles, drafts, and DPAPI
+  secret files cannot enter build output or public URL warming lists.
 - Updated project and module documentation for the new deployment profiles,
   question tree, Cloudflare handling, secrets, transports, repeaters runtime
   registry, and APRS deployment.

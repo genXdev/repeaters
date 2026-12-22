@@ -1,6 +1,7 @@
 import type {
   RepeaterCachedState,
-  RepeaterConnectionState
+  RepeaterConnectionState,
+  RepeaterEndpointKey
 } from "../typescript/shared/RepeaterModels.js";
 import type {
   WorkerRequest,
@@ -69,6 +70,10 @@ export class RepeaterWorkerSession {
 
   public sendConnectionState(repeaterId: string, state: RepeaterConnectionState): void {
     this.send({ kind: "connection-state", repeaterId: repeaterId, state: state });
+  }
+
+  public sendEndpointStatus(repeaterId: string, offlineEndpoints: RepeaterEndpointKey[]): void {
+    this.send({ kind: "endpoint-status", repeaterId: repeaterId, offlineEndpoints: offlineEndpoints });
   }
 
   private async processMessage(message: WorkerRequest): Promise<void> {

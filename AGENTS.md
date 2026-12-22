@@ -88,6 +88,8 @@ Agent subject guides are listed in the routing table above.
   interaction events.
 - [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) —
   image resolver, manifest rules, missing coverage images, and SVG-map icons.
+- [docs/feature-map-status.md](docs/feature-map-status.md) — map status label,
+  service worker update state, and endpoint health tracking.
 
 ### Domain and repository guides
 
