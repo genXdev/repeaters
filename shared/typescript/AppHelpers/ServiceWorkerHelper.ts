@@ -33,6 +33,23 @@ interface BeforeInstallPromptEvent extends Event {
 
 export let serviceWorkerRegistration: ServiceWorkerRegistration | null = null;
 
+export const ServiceWorkerUpdateStateEventName: string = "serviceworker-update-state";
+
+let serviceWorkerUpdating: boolean = false;
+
+export function ServiceWorkerIsUpdating(): boolean {
+  return serviceWorkerUpdating;
+}
+
+function setServiceWorkerUpdating(updating: boolean): void {
+  if (serviceWorkerUpdating === updating) return;
+
+  serviceWorkerUpdating = updating;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ServiceWorkerUpdateStateEventName, { detail: { updating: updating } }));
+  }
+}
+
 declare global {
   interface WindowEventHandlersEventMap {
     'beforeinstallprompt': BeforeInstallPromptEvent;
@@ -324,6 +341,34 @@ export function RegisterServiceWorker(
     window.removeEventListener("click", onInstallPromptClick, true);
   }
 
+  let trackedInstallingWorker: ServiceWorker | null = null;
+
+  function applyInstallingWorkerState(installingWorker: ServiceWorker, isUpdate: boolean): void {
+    if (trackedInstallingWorker !== installingWorker) return;
+
+    setServiceWorkerUpdating(
+      isUpdate && (
+        installingWorker.state === "installing" ||
+        installingWorker.state === "installed" ||
+        installingWorker.state === "activating"));
+
+    if (installingWorker.state === "installed" && navigator.serviceWorker.controller && autoReload) {
+      // @ts-ignore - window only exists in browser context
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => window.location.reload(), 5000);
+      }
+    }
+  }
+
+  function trackInstallingWorker(installingWorker: ServiceWorker): void {
+    if (trackedInstallingWorker === installingWorker) return;
+
+    trackedInstallingWorker = installingWorker;
+    const isUpdate: boolean = navigator.serviceWorker.controller !== null;
+    installingWorker.addEventListener('statechange', () => applyInstallingWorkerState(installingWorker, isUpdate));
+    applyInstallingWorkerState(installingWorker, isUpdate);
+  }
+
   // @ts-ignore - window only exists in browser context
   if (typeof window !== 'undefined') {
     (window as any).addEventListener("appinstalled", () => {
@@ -360,6 +405,10 @@ export function RegisterServiceWorker(
 
         serviceWorkerRegistration = registration;
 
+        if (registration.installing) {
+          trackInstallingWorker(registration.installing);
+        }
+
         // Check for updates after registration
         checkForServiceWorkerUpdates();
 
@@ -368,29 +417,7 @@ export function RegisterServiceWorker(
           if (!installingWorker) return;
 
           if (keepWakelock) installWakelockHolder();
-          installingWorker.addEventListener('statechange', () => {
-            switch (installingWorker.state) {
-              case "installed":
-                if (navigator.serviceWorker.controller) {
-                  //  console.debug(this.constructor.namedebug("New or updated content is available.");
-                  if (autoReload) {
-                    // @ts-ignore - window only exists in browser context
-                    if (typeof window !== 'undefined') {
-                      window.setTimeout(() => window.location.reload(), 5000);
-                    }
-                  }
-                } else {
-                  //  console.debug(this.constructor.namedebug("Content is now available offline!");
-                }
-                break;
-              case "activated":
-                //  console.debug(this.constructor.namedebug("Service worker activated.");
-                break;
-              case "redundant":
-                //  console.debug(this.constructor.namedebug("The installing service worker became redundant.");
-                break;
-            }
-          });
+          trackInstallingWorker(installingWorker);
 
           registration.update();
         });

@@ -123,8 +123,8 @@ flowchart LR
 The same sources are published in several distinct flavors:
 
 - Official live repeater sites, optimized and unoptimized
-  (`pi2nos.ampr.org`, `pi3utr.ampr.org`,
-  `source-pi2nos.ampr.org`, `source-pi3utr.ampr.org`).
+  (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`,
+  `source-pi2nos.hamnet.nl`, `source-pi3utr.hamnet.nl`).
 - Contributor personal staging and prototype sites, optimized and unoptimized
   (for example `repeaters.genxdev.net`,
   `source-repeaters.genxdev.net`), each on a different host.
@@ -187,6 +187,12 @@ tracked generic configuration and hooks.
 contributor files), project-local `projects/*/.private/`, and the generated
 working files. The root `.private` folder itself is kept; only
 `.private/deployment` is removed after migration.
+
+Project-local deployment state sits inside the project root, so `GenXdev.PWA`
+hardcodes `.private\*` and `*\.private\*` baseline exclusions so profiles and
+DPAPI secret files cannot enter build output. The repeaters defaults keep the
+same wildcards in both root and `PWAAssetsDeployment` `FileExcludes` as a
+defense in depth when reusing this configuration.
 
 On the first `ensuretoolchain.ps1` invocation,
 `buildscripts/migrate-legacy-deployment.ps1` converts legacy solution-root

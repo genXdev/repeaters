@@ -53,5 +53,11 @@
       }
     }
   ],
-  "ProjectRelativeOutputPath": "..\\..\\build"
+  "ProjectRelativeOutputPath": "..\\..\\build",
+  "FileIncludes": [],
+  "FileExcludes": [
+    ".private\\*",
+    "*\\.private\\*"
+  ],
+  "ExtraFileExcludesOptimized": []
 }

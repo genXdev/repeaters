@@ -254,7 +254,7 @@ unless their thumbnail is an external URL on another host.
 In this repository the tracked defaults set `Index` and `Follow` to `false`.
 During `-Deploy`, the repeaters `0.5` hook applies the selected profile's
 `Robots` answers to the live `PWAMetaPlugin` configuration. Production sites
-(`pi2nos.ampr.org`, `pi3utr.ampr.org`) use `true`/`true`; contributor
+(`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`) use `true`/`true`; contributor
 staging and prototype sites use `false`/`false` so duplicate copies are not
 indexed. The question-tree defaults are `false`/`false`; set `Index`/`Follow`
 to true in profiles for production sites.

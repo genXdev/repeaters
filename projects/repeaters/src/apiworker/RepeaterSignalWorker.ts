@@ -4,6 +4,7 @@ import type {
   RepeaterCachedState,
   RepeaterConfigEntry,
   RepeaterConnectionState,
+  RepeaterEndpointKey,
   RepeaterInfoResponse,
   RepeaterProfile,
   RepeaterRegistryFile
@@ -13,6 +14,7 @@ import { RepeaterConfigSource } from "../typescript/shared/RepeaterConfigLoader.
 import { buildRepeaterEndpointUrl } from "../typescript/shared/RepeaterUrlBuilder.js";
 import { AprsFeedConnection } from "./AprsFeedConnection.js";
 import { RepeaterApiClient } from "./RepeaterApiClient.js";
+import { RepeaterEndpointStatusTracker } from "./RepeaterEndpointStatusTracker.js";
 import { RepeaterHistoryService } from "./RepeaterHistoryService.js";
 import { RepeaterLiveConnection } from "./RepeaterLiveConnection.js";
 import { RepeaterWorkerSession } from "./RepeaterWorkerSession.js";
@@ -26,6 +28,7 @@ interface RepeaterRuntime {
   historyService: RepeaterHistoryService;
   liveConnection: RepeaterLiveConnection;
   aprsConnection: AprsFeedConnection | null;
+  endpointStatus: RepeaterEndpointStatusTracker;
   state: RepeaterCachedState;
 }
 
@@ -166,6 +169,7 @@ export class RepeaterSignalWorker {
       runtime.aprsConnection.stop();
       runtime.aprsConnection = null;
     }
+    runtime.endpointStatus.reset();
   }
 
   private pruneExpiredSessions(): void {
@@ -189,6 +193,13 @@ export class RepeaterSignalWorker {
       onEvent: (topic: string, payload: any, timestamp: number): void => {
         this.applyAprsEventToState(state, topic, payload);
         this.broadcastEvent(entry.id, topic, payload, timestamp);
+      },
+      onConnectionChanged: (connected: boolean): void => {
+        if (connected) {
+          runtime.endpointStatus.reportSuccess("aprsEvents");
+        } else {
+          runtime.endpointStatus.reportFailure("aprsEvents");
+        }
       }
     });
 
@@ -197,7 +208,7 @@ export class RepeaterSignalWorker {
 
     if (entry.endpoints.aprsStations) {
       const snapshotUrl: string = buildRepeaterEndpointUrl(this.applicationRoot, entry, "aprsStations");
-      void this.loadAprsSnapshot(state, snapshotUrl);
+      void this.loadAprsSnapshot(runtime, snapshotUrl);
     }
   }
 
@@ -212,11 +223,18 @@ export class RepeaterSignalWorker {
     for (const entry of registry.repeaters) {
       const state: RepeaterCachedState = {
         repeaterId: entry.id,
-        connection: { live: "connecting" }
+        connection: { live: "connecting" },
+        offlineEndpoints: []
       };
+      const endpointStatus = new RepeaterEndpointStatusTracker(
+        (offlineEndpoints: RepeaterEndpointKey[]): void => {
+          state.offlineEndpoints = offlineEndpoints;
+          this.broadcastEndpointStatus(entry.id, offlineEndpoints);
+        }
+      );
 
-      const apiClient = new RepeaterApiClient(applicationRoot, entry);
-      const historyService = new RepeaterHistoryService(applicationRoot, entry);
+      const apiClient = new RepeaterApiClient(applicationRoot, entry, endpointStatus);
+      const historyService = new RepeaterHistoryService(applicationRoot, entry, endpointStatus);
       const liveConnection = new RepeaterLiveConnection(
         buildRepeaterEndpointUrl(applicationRoot, entry, "events"),
         {
@@ -229,6 +247,14 @@ export class RepeaterSignalWorker {
           },
           onStateChanged: (connectionState: RepeaterConnectionState): void => {
             state.connection = connectionState;
+            if (connectionState.live === "connected") {
+              endpointStatus.reportSuccess("events");
+            } else if (
+              (connectionState.live === "disconnected" || connectionState.live === "error") &&
+              this.hasRepeaterSubscription(entry.id)
+            ) {
+              endpointStatus.reportFailure("events");
+            }
             this.broadcastConnectionState(entry.id, connectionState);
           }
         }
@@ -240,6 +266,7 @@ export class RepeaterSignalWorker {
         historyService: historyService,
         liveConnection: liveConnection,
         aprsConnection: null,
+        endpointStatus: endpointStatus,
         state: state
       });
     }
@@ -259,26 +286,31 @@ export class RepeaterSignalWorker {
     };
   }
 
-  private async loadAprsSnapshot(state: RepeaterCachedState, url: string): Promise<void> {
+  private async loadAprsSnapshot(runtime: RepeaterRuntime, url: string): Promise<void> {
     const abortController: AbortController = new AbortController();
     const timeoutHandle: ReturnType<typeof setTimeout> = setTimeout((): void => {
       abortController.abort();
     }, AprsSnapshotTimeoutMilliseconds);
+    const state: RepeaterCachedState = runtime.state;
 
     try {
       const response: Response = await fetch(url, {
         cache: "no-store",
         signal: abortController.signal
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        runtime.endpointStatus.reportFailure("aprsStations");
+        return;
+      }
 
       const payload: any = await response.json();
+      runtime.endpointStatus.reportSuccess("aprsStations");
       if (!payload || typeof payload.event !== "string") return;
 
       this.applyAprsEventToState(state, payload.event, payload);
       this.broadcastEvent(state.repeaterId, payload.event, payload, Date.now());
     } catch (error) {
-      // the SSE feed remains the primary source
+      runtime.endpointStatus.reportFailure("aprsStations");
     } finally {
       clearTimeout(timeoutHandle);
     }
@@ -360,10 +392,26 @@ export class RepeaterSignalWorker {
     }
   }
 
+  private hasRepeaterSubscription(repeaterId: string): boolean {
+    for (const session of this.sessions) {
+      if (session.hasRepeaterSubscription(repeaterId)) return true;
+    }
+
+    return false;
+  }
+
   private broadcastConnectionState(repeaterId: string, state: RepeaterConnectionState): void {
     for (const session of this.sessions) {
       if (session.hasRepeaterSubscription(repeaterId)) {
         session.sendConnectionState(repeaterId, state);
+      }
+    }
+  }
+
+  private broadcastEndpointStatus(repeaterId: string, offlineEndpoints: RepeaterEndpointKey[]): void {
+    for (const session of this.sessions) {
+      if (session.hasRepeaterSubscription(repeaterId)) {
+        session.sendEndpointStatus(repeaterId, offlineEndpoints);
       }
     }
   }

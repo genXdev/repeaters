@@ -21,6 +21,13 @@ in [`../projects/aprsserver`](../projects/aprsserver).
   `EventSource` (`projects/repeaters/src/apiworker/SseStream.ts`), which
   reconnects automatically and sends `Last-Event-ID`; keep event ID tracking
   working.
+- The SSE response must use exact `Content-Type: text/event-stream` without a
+  charset parameter and `Cache-Control: no-cache, no-transform`. Some reverse
+  proxies (including IIS/ARR) buffer responses with the charset form until the
+  connection closes instead of streaming chunks. The SSE path clears PHP
+  `default_charset` with `ini_set('default_charset', '')` before sending the
+  header, and the APRS Apache configuration sets `AddDefaultCharset Off` so
+  Apache does not append `charset=UTF-8` to `text/*` responses.
 
 ## Configuration
 

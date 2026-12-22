@@ -33,13 +33,14 @@ modern PWA shell, offline support, and an own APRS backend.
 - Themes: default dark and the opt-in `pc7x-blue` theme.
 - Installable PWA with service worker caching, mobile layout, and native
   scrolling behavior on Android and iOS.
+- Map status label for service worker updates and offline services.
 
 ## Deployments
 
 | Instance | URL | Notes |
 |---|---|---|
-| PI2NOS | <https://pi2nos.ampr.org/> | Production |
-| PI3UTR | <https://pi3utr.ampr.org/> | Production |
+| PI2NOS | <https://pi2nos.hamnet.nl/> | Production |
+| PI3UTR | <https://pi3utr.hamnet.nl/> | Production |
 | Prototype | <https://repeaters.genxdev.net/> | René/[genXdev](https://genxdev.net/)/PA1KOS (fka PC7X) |
 
 
@@ -125,6 +126,7 @@ commands in detail.
 | [docs/feature-site-info-and-audio.md](docs/feature-site-info-and-audio.md) | Site-info sidebar images, transmitter selection, and audio level meters |
 | [docs/feature-signal-presenters.md](docs/feature-signal-presenters.md) | Signal bars/circles, offsets, duplicate-site handling, and receiver interaction events |
 | [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) | Image resolver, image manifest, missing coverage images, and SVG-map icons |
+| [docs/feature-map-status.md](docs/feature-map-status.md) | Map status label for service worker updates and offline endpoints |
 | [AGENTS.md](AGENTS.md) | Agent reading protocol, subject guides, and documentation map for contributors and AI assistants |
 
 ## Getting started
@@ -362,7 +364,7 @@ live-audio endpoint with its CORS preflight.
 The current configuration hides the cross-origin calls from the browser:
 
 - Both upstream services expose the same paths at their own host root:
-  `https://pi2nos.ampr.org/` and `https://pi3utr.ampr.org/` each serve
+  `https://pi2nos.hamnet.nl/` and `https://pi3utr.hamnet.nl/` each serve
   `repeater-info.json`, `api/...`, and `history/...`. There is no `/pi2nos/` or
   `/pi3utr/` prefix on the upstream services.
 - The tracked registry template
@@ -425,8 +427,8 @@ policy:
   hobbyscoop organisation to collect the staging and prototype origins from every
   contributor and keep the upstream allowlists in sync as contributors join or
   change hosts.
-- The APRS server can be hosted on both `pi2nos.ampr.org` and
-  `pi3utr.ampr.org`, or on only one server with CORS enabled for the other
+- The APRS server can be hosted on both `pi2nos.hamnet.nl` and
+  `pi3utr.hamnet.nl`, or on only one server with CORS enabled for the other
   app's origin. It already supports CORS through `allowedOrigins` in
   `projects/aprsserver/config/config.php`: an array of allowed origins (or
   `*`), returning `Access-Control-Allow-Origin` and `Vary: Origin`.
@@ -438,7 +440,7 @@ policy:
 When switching to direct CORS access, set `Repeaters.ApiMode` to `Direct` in
 the repeaters profile (with each repeater's `UpstreamOrigin` and
 `AprsBaseUrl`). The generated registry then uses the upstream origin as
-`apiBase` (for example `https://pi2nos.ampr.org/`) and absolute APRS
+`apiBase` (for example `https://pi2nos.hamnet.nl/`) and absolute APRS
 endpoints, proxy rules are omitted, and the repeaters `0.5` hook adds the
 upstream origins to the live CSP `connect-src` and `media-src` directives.
 Additional origins can be added with the profile file's `CspOrigins`

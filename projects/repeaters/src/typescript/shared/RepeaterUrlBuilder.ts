@@ -1,6 +1,6 @@
-import type { RepeaterConfigEntry, RepeaterEndpoints } from "./RepeaterModels.js";
+import type { RepeaterConfigEntry, RepeaterEndpointKey } from "./RepeaterModels.js";
 
-export type RepeaterEndpointKey = keyof RepeaterEndpoints;
+export type { RepeaterEndpointKey } from "./RepeaterModels.js";
 
 export function buildRepeaterEndpointUrl(
   applicationRoot: string,

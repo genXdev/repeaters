@@ -5,6 +5,7 @@ import type {
   RepeaterProfile
 } from "../typescript/shared/RepeaterModels.js";
 import { buildRepeaterEndpointUrl } from "../typescript/shared/RepeaterUrlBuilder.js";
+import type { RepeaterEndpointStatusTracker } from "./RepeaterEndpointStatusTracker.js";
 
 export class RepeaterApiClient {
 
@@ -12,7 +13,8 @@ export class RepeaterApiClient {
 
   constructor(
     private readonly applicationRoot: string,
-    private readonly repeater: RepeaterConfigEntry
+    private readonly repeater: RepeaterConfigEntry,
+    private readonly endpointStatus?: RepeaterEndpointStatusTracker
   ) {
   }
 
@@ -37,10 +39,17 @@ export class RepeaterApiClient {
     if (existing) return existing;
 
     const url = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, endpointKey);
-    const promise = this.fetchJson<TResult>(url).catch((error: unknown): never => {
-      this.cache.delete(cacheKey);
-      throw error;
-    });
+    const promise = this.fetchJson<TResult>(url).then(
+      (result: TResult): TResult => {
+        this.endpointStatus?.reportSuccess(endpointKey);
+        return result;
+      },
+      (error: unknown): never => {
+        this.endpointStatus?.reportFailure(endpointKey);
+        this.cache.delete(cacheKey);
+        throw error;
+      }
+    );
 
     this.cache.set(cacheKey, promise);
     return promise;

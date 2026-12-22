@@ -12,6 +12,9 @@ Deploys project files to output and rewrites asset names and references.
 | `FileExcludes` | string[] | `[]` | Plugin-level exclude globs. |
 | `ExtraFileExcludesOptimized` | string[] | `[]` | Additional plugin-level exclusions applied only in optimized builds. |
 
+The build baseline and `PWAAssetsDeployment` always exclude `.private\*` and
+`*\.private\*` so project-local deployment state is never copied to output.
+
 ## Behavior
 
 1. **CopyToOutput**: copies every included file from the project root to the

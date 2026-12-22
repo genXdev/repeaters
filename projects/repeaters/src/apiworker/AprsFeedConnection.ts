@@ -2,6 +2,7 @@ import { SseStream } from "./SseStream.js";
 
 export interface AprsFeedConnectionCallbacks {
   onEvent(topic: string, payload: any, timestamp: number): void;
+  onConnectionChanged?(connected: boolean): void;
 }
 
 export class AprsFeedConnection {
@@ -13,7 +14,8 @@ export class AprsFeedConnection {
     private readonly callbacks: AprsFeedConnectionCallbacks
   ) {
     this.stream = new SseStream(eventsUrl, {
-      onMessage: (data: string): void => this.onMessage(data)
+      onMessage: (data: string): void => this.onMessage(data),
+      onConnectionChanged: (connected: boolean): void => this.callbacks.onConnectionChanged?.(connected)
     });
   }
 

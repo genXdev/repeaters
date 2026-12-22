@@ -1,10 +1,21 @@
 import { h } from "../../../../shared/typescript/AppComponents/jsxRuntime.js";
+import {
+  ServiceWorkerIsUpdating,
+  ServiceWorkerUpdateStateEventName
+} from "../../../../shared/typescript/AppHelpers/ServiceWorkerHelper.js";
 import { GoogleMapContext } from "./GoogleMapContext.js";
 import { loadGoogleMapsApi } from "./GoogleMapsLoader.js";
 import { getRepeaterLayoutOrientation, isRepeaterMobileStandalone } from "./RepeaterPlatform.js";
 import type { RepeaterLayoutOrientation } from "./RepeaterPlatform.js";
 import { RepeaterSignalComponentBase } from "./RepeaterSignalComponentBase.js";
 import { RepeaterAudioService } from "./RepeaterAudioService.js";
+import {
+  getRepeaterOfflineServices,
+  RepeaterEndpointStatusChangedEventName,
+  resetRepeaterClientEndpointStatuses
+} from "./RepeaterEndpointStatus.js";
+import type { RepeaterServiceKey } from "./RepeaterEndpointStatus.js";
+import { translateRepeater } from "./RepeaterTranslations.js";
 import {
   isRepeaterPluginEnabled,
   RepeaterMapPlugins,
@@ -162,6 +173,51 @@ const mapViewStyles: string = `
     object-fit: contain;
     display: block;
 }
+
+.map-status-label {
+    position: absolute;
+    left: calc(var(--repeater-site-info-width, 0em) + 0.6em);
+    top: 0.6em;
+    z-index: 3800;
+    max-width: calc(100% - 10.8em);
+    padding: 0.35em 0.65em;
+    box-sizing: border-box;
+    border: 1px solid var(--repeater-color-status-border);
+    border-left: 0.2em solid var(--repeater-color-status-border);
+    border-radius: 0.35em;
+    background-color: var(--repeater-color-status-bg);
+    color: var(--repeater-color-status-text);
+    box-shadow: 0 1px 4px var(--repeater-color-panel-shadow);
+    font-family: var(--repeater-font-family);
+    font-size: 0.8em;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: break-word;
+    pointer-events: none;
+    user-select: none;
+}
+
+.map-status-label.updating {
+    border-color: var(--repeater-color-status-updating-accent);
+    color: var(--repeater-color-status-updating-accent);
+}
+
+.map-status-label.offline {
+    border-color: var(--repeater-color-status-offline-accent);
+    color: var(--repeater-color-status-offline-accent);
+}
+
+.map-status-services {
+    margin-top: 0.2em;
+    color: var(--repeater-color-status-text);
+    font-size: 0.9em;
+    opacity: 0.85;
+}
+
+.map-status-label.hidden,
+.map-status-services.hidden {
+    display: none;
+}
 `;
 
 export class RepeaterMapView extends RepeaterSignalComponentBase {
@@ -173,11 +229,15 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
   private mapElement: HTMLElement | null = null;
   private pluginLayer: HTMLElement | null = null;
   private loadingElement: HTMLElement | null = null;
+  private statusElement: HTMLElement | null = null;
+  private statusMessageElement: HTMLElement | null = null;
+  private statusServicesElement: HTMLElement | null = null;
   private fullscreenImage: HTMLImageElement | null = null;
   private centerImage: HTMLImageElement | null = null;
   private audioService: RepeaterAudioService | null = null;
   private audioLive: boolean = false;
 
+  private initializationComplete: boolean = false;
   private mapContextValue: IMapContext | null = null;
   private googleMapContext: GoogleMapContext | null = null;
   private resolvedProfileValue: ResolvedRepeaterProfile | null = null;
@@ -198,6 +258,9 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     window.addEventListener("repeater-highlight-country-toggle", this.onHighlightCountryToggle);
     window.addEventListener("repeater-fullscreen-toggle", this.onFullscreenToggle);
     window.addEventListener("repeater-theme-changed", this.onThemeChanged);
+    window.addEventListener("repeater-language-changed", this.onLanguageChanged);
+    window.addEventListener(ServiceWorkerUpdateStateEventName, this.onServiceWorkerUpdateState);
+    window.addEventListener(RepeaterEndpointStatusChangedEventName, this.onEndpointStatusChanged);
     window.addEventListener("resize", this.onWindowResize);
     window.addEventListener("orientationchange", this.onWindowResize);
     void this.setupMap();
@@ -211,6 +274,9 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     window.removeEventListener("repeater-highlight-country-toggle", this.onHighlightCountryToggle);
     window.removeEventListener("repeater-fullscreen-toggle", this.onFullscreenToggle);
     window.removeEventListener("repeater-theme-changed", this.onThemeChanged);
+    window.removeEventListener("repeater-language-changed", this.onLanguageChanged);
+    window.removeEventListener(ServiceWorkerUpdateStateEventName, this.onServiceWorkerUpdateState);
+    window.removeEventListener(RepeaterEndpointStatusChangedEventName, this.onEndpointStatusChanged);
     window.removeEventListener("resize", this.onWindowResize);
     window.removeEventListener("orientationchange", this.onWindowResize);
     this.teardownMap();
@@ -233,6 +299,13 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       role: "status",
       "aria-label": "Loading map"
     }, "⌛︎");
+    const statusMessageElement: HTMLElement = h("div", { className: "map-status-message" });
+    const statusServicesElement: HTMLElement = h("div", { className: "map-status-services hidden" });
+    const statusElement: HTMLElement = h("div", {
+      className: "map-status-label hidden",
+      role: "status",
+      "aria-live": "polite"
+    }, statusMessageElement, statusServicesElement);
     const centerImage: HTMLImageElement = h("img", { alt: "" }) as HTMLImageElement;
     const centerButton: HTMLElement = h("button", {
       type: "button",
@@ -255,10 +328,15 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     this.mapElement = mapElement;
     this.pluginLayer = pluginLayer;
     this.loadingElement = loadingElement;
+    this.statusElement = statusElement;
+    this.statusMessageElement = statusMessageElement;
+    this.statusServicesElement = statusServicesElement;
     this.centerImage = centerImage;
     this.fullscreenImage = fullscreenImage;
 
-    this.Shadow.replaceChildren(mapElement, pluginLayer, loadingElement, centerButton, fullscreenButton);
+    this.Shadow.replaceChildren(
+      mapElement, pluginLayer, loadingElement, centerButton, fullscreenButton, statusElement);
+    this.updateStatusLabel();
   }
 
   private showLoading(): void {
@@ -273,6 +351,8 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     const repeaterId: string | null = this.repeaterId;
     if (repeaterId === null) return;
 
+    this.initializationComplete = false;
+    this.updateStatusLabel();
     this.showLoading();
     const generation: number = ++this.generation;
 
@@ -368,6 +448,8 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       this.persistMapViewOnIdle(repeaterId, context);
       this.hideLoading();
       this.mountEnabledPlugins(entry);
+      this.initializationComplete = true;
+      this.updateStatusLabel();
 
       await Promise.all([profileTask, infoTask]);
     } catch (error) {
@@ -384,6 +466,9 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
   private teardownMap(): void {
     this.generation++;
+    this.initializationComplete = false;
+    resetRepeaterClientEndpointStatuses();
+    this.updateStatusLabel();
 
     if (this.viewportRestoreTimer) {
       window.clearTimeout(this.viewportRestoreTimer);
@@ -603,6 +688,58 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
   private onThemeChanged = (): void => {
     this.googleMapContext?.refreshTheme();
   };
+
+  private onLanguageChanged = (): void => {
+    this.updateStatusLabel();
+  };
+
+  private onServiceWorkerUpdateState = (): void => {
+    this.updateStatusLabel();
+  };
+
+  private onEndpointStatusChanged = (event: Event): void => {
+    const detail: any = (event as CustomEvent).detail;
+    if (!detail || detail.repeaterId !== this.repeaterId) return;
+    this.updateStatusLabel();
+  };
+
+  private updateStatusLabel(): void {
+    const statusElement: HTMLElement | null = this.statusElement;
+    const statusMessageElement: HTMLElement | null = this.statusMessageElement;
+    const statusServicesElement: HTMLElement | null = this.statusServicesElement;
+    if (!statusElement || !statusMessageElement || !statusServicesElement) return;
+
+    if (!this.initializationComplete) {
+      statusMessageElement.textContent = "";
+      statusServicesElement.textContent = "";
+      statusServicesElement.classList.add("hidden");
+      statusElement.classList.add("hidden");
+      statusElement.classList.remove("updating", "offline");
+      return;
+    }
+
+    const repeaterId: string | null = this.repeaterId;
+    const offlineServices: RepeaterServiceKey[] = repeaterId === null ? [] : getRepeaterOfflineServices(repeaterId);
+    const updating: boolean = ServiceWorkerIsUpdating();
+    let message: string = "";
+    let services: string = "";
+
+    if (updating) {
+      message = translateRepeater("status.updatingApplication", "Updating application..");
+    } else if (offlineServices.length > 0) {
+      message = translateRepeater("status.servicesOffline", "Some services are currently offline");
+      services = "[" + offlineServices
+        .map((service: RepeaterServiceKey): string => translateRepeater("status.service." + service, service))
+        .join(", ") + "]";
+    }
+
+    statusMessageElement.textContent = message;
+    statusServicesElement.textContent = services;
+    statusServicesElement.classList.toggle("hidden", services.length === 0);
+    statusElement.classList.toggle("hidden", message.length === 0);
+    statusElement.classList.toggle("updating", updating);
+    statusElement.classList.toggle("offline", !updating && message.length > 0);
+  }
 
   private onWindowResize = (): void => {
     const orientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();

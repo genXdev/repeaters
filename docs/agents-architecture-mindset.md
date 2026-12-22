@@ -87,6 +87,9 @@ Never hand-edit generated files; the generated-file list is in
   `EchoLink:is_receiving`, `Audio:level`, and `digital:session`. APRS topics
   are `Proxy:stationList`, `Proxy:qrvStation`, `Proxy:qrtStation`, and
   `Proxy:trackUpdate`. `EchoLink:clients` is handled if a backend emits it.
+- Endpoint health is reported per repeater through `offlineEndpoints` in
+  snapshots and `endpoint-status` worker messages; see
+  [feature-map-status.md](./feature-map-status.md).
 
 ## Configuration and data architecture
 
