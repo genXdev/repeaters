@@ -39,8 +39,8 @@ These rules apply even before a subject guide is loaded:
 - Never store API keys or other secrets in the repository or in logs. Never
   print values from `repeaters.json`, stored secrets, or profile settings that
   contain API keys. Passwords and the Google Maps API key are stored
-  DPAPI-encrypted in ignored `.private/deployment/secrets/`, never in tracked
-  files, profile files, environment variables, or logs.
+  DPAPI-encrypted in ignored per-project `projects/*/.private/deployment/secrets/`,
+  never in tracked files, profile files, environment variables, or logs.
 - Never post on the user's behalf (no PR comments, reviews, issues, or API
   writes).
 - Verify every claim in the actual source before relying on it; read the code
@@ -95,11 +95,25 @@ Agent subject guides are listed in the routing table above.
   contribution flow.
 - [docs/README.md](docs/README.md) — runtime configuration, reverse-proxy rules,
   feature guide index, and deployment/verification checklist.
+- [docs/changelog.md](docs/changelog.md) — changelog of the current branch
+  changes.
 - [docs/feature-aprsserver.md](docs/feature-aprsserver.md) — APRS server.
-- [docs/feature-GenXdev.PWA-build-module.md](docs/feature-GenXdev.PWA-build-module.md) — `GenXdev.PWA` build
-  configuration reference.
-- [docs/feature-deployment-system.md](docs/feature-deployment-system.md) — deployment profile
-  design, profile UI, repeater API topology, and transports.
+- [docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) — general `GenXdev.PWA`
+  reference: toolchain bootstrap, build pipeline, configuration, and plugin
+  index.
+- [docs/GenXdev.PWA-custom-powershell-plugin.md](docs/GenXdev.PWA-custom-powershell-plugin.md)
+  — CustomPowerShellPlugin.
+- [docs/GenXdev.PWA-typescript-compile-plugin.md](docs/GenXdev.PWA-typescript-compile-plugin.md)
+  — TypescriptCompile.
+- [docs/GenXdev.PWA-pwa-style-bundler-plugin.md](docs/GenXdev.PWA-pwa-style-bundler-plugin.md)
+  — PWAStyleBundlerPlugin.
+- [docs/GenXdev.PWA-pwa-meta-plugin.md](docs/GenXdev.PWA-pwa-meta-plugin.md)
+  — PWAMetaPlugin.
+- [docs/GenXdev.PWA-pwa-assets-deployment-plugin.md](docs/GenXdev.PWA-pwa-assets-deployment-plugin.md)
+  — PWAAssetsDeployment.
+- [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md)
+  — DeploymentPlugin profiles, secrets, transports, and repeater API
+  topology.
 - [docs/git-reference-contributers-first-time.md](docs/git-reference-contributers-first-time.md)
   — first-time Git setup and first pull request for collaborators with write
   access.

@@ -3,7 +3,7 @@
 Runtime repeater profile data describes sites, receivers, overlays, and
 translations for the PWA. It is separate from the deployment profile system,
 which configures how the app is built and deployed
-([feature-deployment-system.md](./feature-deployment-system.md)).
+([GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md)).
 
 ## Source and resolution
 
@@ -21,4 +21,4 @@ which configures how the app is built and deployed
   [feature-images-and-assets.md](./feature-images-and-assets.md).
 - The tracked registry template and generated runtime registry are described in
   [README.md](./README.md#project-files) and
-  [feature-deployment-system.md](./feature-deployment-system.md#49-runtime-api-definitions-repeatersjson).
+  [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md#48-runtime-api-definitions-repeatersjson).

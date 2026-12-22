@@ -1,0 +1,93 @@
+# GenXdev.PWA — CustomPowerShellPlugin
+
+Part of the [GenXdev.PWA reference](./GenXdev.PWA.md).
+
+Runs PowerShell hook scripts at every build phase.
+
+## Configuration
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `SolutionScriptFolder` | string | `"buildscripts"` | Hook folder relative to `SolutionRootFolder`. |
+| `ProjectScriptFolder` | string | `".powershell"` | Hook folder relative to `ProjectRootFolder`. |
+
+Set both folders to non-empty values when project hooks are used. The build
+checks the project hook folder first for each step. If a matching project hook
+exists, it runs and the solution hook for that step is skipped.
+`DeploymentPlugin` is hoisted before other plugins when configured; it runs
+`0.5_Process_DeploymentSettings.ps1` during its `EnsureToolChain` phase, its
+transport during `Deployment`, and standard Cloudflare cache handling during
+`PostDeployment`. Projects using `DeploymentPlugin` do not need an
+`8_Deployment.ps1` hook; see
+[DeploymentPlugin](./GenXdev.PWA-deployment-plugin.md).
+
+Solution hooks that are missing are created as empty scaffold files on first
+run. An untouched scaffold is skipped. Project hook files are not scaffolded.
+Both hook folders are excluded from the copied output.
+
+## Hook files
+
+Hook scripts are found by fixed file name:
+
+| File | Build phase | Execution |
+|---|---|---|
+| `0_EnsureToolChain.ps1` | `EnsureToolChain` | In process |
+| `1_PreProcessing.ps1` | `PreProcessing` | In process |
+| `2_Compilation.ps1` | `Compilation` | Out of process |
+| `3_PostCompilation.ps1` | `PostCompilation` | Out of process |
+| `4_CopyToOutput.ps1` | `CopyToOutput` | Out of process |
+| `5_PostCopy.ps1` | `PostCopy` | Out of process |
+| `6_PostProcessing.ps1` | `PostProcessing` | Out of process |
+| `7_PreDeployment.ps1` | `PreDeployment` | In process |
+| `8_Deployment.ps1` | `Deployment` | In process |
+| `9_PostDeployment.ps1` | `PostDeployment` | In process |
+
+In-process hooks receive:
+
+```powershell
+param($State, $PluginConfiguration)
+```
+
+`$State` is the typed build state and `$PluginConfiguration` is the typed
+`CustomPowerShellPluginConfiguration` object.
+
+Out-of-process hooks run in a new `pwsh -NoProfile` process with these named
+parameters:
+
+- `SolutionRootFolder`, `ProjectRootFolder`, `ProjectRelativeOutputPath`
+- `SourceFolderName`
+- `AssetsFolderName`, `ImageAssetsFolderName`, `StyleAssetsFolderName`,
+  `AudioAssetsFolderName`, `DataAssetsFolderName`, `ScriptAssetsFolderName`,
+  `ScriptBundleAssetsFolderName`
+- `ProjectName`, `Optimize`, `Obfuscate`
+
+A non-zero exit code from an out-of-process hook fails the build. Load the full
+configuration inside the hook if it needs settings beyond these parameters.
+
+When `DeploymentPlugin` is active with `-Deploy`, `1_PreProcessing.ps1`,
+`7_PreDeployment.ps1`, and `9_PostDeployment.ps1` receive `$Deployment` as a
+third parameter alongside `$State` and `$PluginConfiguration`. See
+[DeploymentPlugin](./GenXdev.PWA-deployment-plugin.md) for the hook contract and
+the `0.5_Process_DeploymentSettings.ps1` settings hook.
+
+## Repeaters repository hooks
+
+- [`projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1)
+  and `RepeaterDeploymentSettings.ps1` apply deployment profile settings to the
+  live `PWAMetaPlugin` configuration/state and generate `repeaters.json`.
+- [`projects/repeaters/.powershell/7_PreDeployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/7_PreDeployment.ps1)
+  generates the image manifest.
+- `projects/aprsserver/.powershell/4_CopyToOutput.ps1` packages the APRS files
+  into the build output; a profile `Optimized` value is applied generically by
+  `DeploymentPlugin` when present, so APRS has no `0.5` hook.
+
+See [feature-images-and-assets.md](./feature-images-and-assets.md) for the
+image manifest and [docs/README.md](./README.md#important-points-for-any-deployment)
+for deployment behavior.
+
+## See Also
+
+- [GenXdev.PWA](./GenXdev.PWA.md) — module overview, toolchain, and build pipeline
+- [DeploymentPlugin](./GenXdev.PWA-deployment-plugin.md) — profile and transport plugin
+- [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md) — repeaters deployment profiles and topology
+- [docs/README.md](./README.md) — runtime and deployment guide

@@ -37,7 +37,9 @@ before retrying.
     ```
     This creates the generated build files and can show UAC prompts. It only
     needs to run once before you start; you run it again after your changes in
-    the build step.
+    the build step. See
+    [GenXdev.PWA.md#toolchain-bootstrap](./GenXdev.PWA.md#toolchain-bootstrap) for
+    details.
 
 4. **Update `main`.**
     ```powershell

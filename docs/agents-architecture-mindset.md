@@ -26,6 +26,13 @@ to upkeep code quality and maintainability of the codebase.
   to look up possible useful cmdlets that you can then query using -?
   and test for usefulness.
 
+- Design from first principles: use the smallest set of concepts that
+  actually covers the need. Prefer simple typed data structures and ordered
+  trees over rule strings, mini-DSLs, or speculative abstractions. When
+  weighing a new design, ask whether the consuming project can be simplified
+  instead of preserving accidental legacy complexity, and stop adding
+  abstractions once the real cases are covered.
+
 ## Project layout
 
 Project paths in the guides are relative to `projects/repeaters/` unless noted.
@@ -46,15 +53,18 @@ Project paths in the guides are relative to `projects/repeaters/` unless noted.
   [feature-images-and-assets.md](./feature-images-and-assets.md).
 - [`projects/repeaters/.defaults-config/repeaters.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/repeaters.json)
   — tracked repeater registry template: ids, callsigns, names, endpoint shapes,
-  and optional `profileOverrides`. Before compilation the build wrapper
-  generates the working `projects/repeaters/repeaters.json` from this default
-  plus the active deployment profile; the PWA build copies and content-hashes it
-  and rewrites client references.
+  and optional `profileOverrides`. For plain builds the build wrapper copies it
+  to the working `projects/repeaters/repeaters.json`; for `-Deploy` the
+  repeaters `.powershell/0.5_Process_DeploymentSettings.ps1` hook writes the
+  working registry from the active deployment profile plus the resolved Maps
+  key. The PWA build copies and content-hashes it and rewrites client
+  references.
 - [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json)
-  — tracked defaults for build plugins, MIME types, reverse proxy rules, CSP,
-  and output filename lists. Before compilation the build wrapper generates the
-  working `projects/repeaters/.PWA-configuration.json` with profile overrides
-  merged.
+  — tracked defaults for build plugins, the project-specific `DeploymentPlugin` questions,
+  MIME types, reverse proxy rules, CSP, and output filename lists. The build
+  wrapper copies it to the working `projects/repeaters/.PWA-configuration.json`;
+  during `-Deploy` the project `0.5` hook applies profile settings to the live
+  plugin configuration/state.
 
 Never hand-edit generated files; the generated-file list is in
 [agents-build-and-validation.md](./agents-build-and-validation.md#generated-files).
@@ -83,9 +93,10 @@ Never hand-edit generated files; the generated-file list is in
 - Runtime repeater profile data is profile-driven and must not be hardcoded in
   TypeScript. Follow
   [feature-repeater-profile-data.md](./feature-repeater-profile-data.md).
-- Deployment profiles, API topology, and generated repeater configuration are
-  described in [feature-deployment-system.md](./feature-deployment-system.md). Reverse proxy
-  paths, CSP origins, and streaming rules are described in
+- Project-local deployment profiles, the `GenXdev.PWA` `DeploymentPlugin`
+  deployment questions, API topology, and generated repeater configuration are
+  described in [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md).
+  Reverse proxy paths, CSP origins, and streaming rules are described in
   [README.md](./README.md).
 - Resolve images through `RepeaterImageResolver` and the image manifest; follow
   [feature-images-and-assets.md](./feature-images-and-assets.md).

@@ -25,8 +25,8 @@ describes.
 - `docs/feature-*.md` files contain current application feature behavior,
   contracts, and invariants.
 - Domain guides (`docs/README.md`, `docs/feature-aprsserver.md`,
-  `docs/feature-GenXdev.PWA-build-module.md`, `docs/feature-deployment-system.md`) document runtime,
-  deployment, build, and server operation.
+  `docs/GenXdev.PWA.md`, `docs/GenXdev.PWA-*-plugin.md`) document runtime,
+  deployment, build, toolchain, and server operation.
 - One rule, one place: link to the canonical document instead of copying its
   content. When information moves, update consumers and remove the old copy.
 - Update documentation maps and cross-references when adding, renaming, or

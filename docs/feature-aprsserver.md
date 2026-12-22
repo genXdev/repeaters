@@ -28,7 +28,8 @@ in [`../projects/aprsserver`](../projects/aprsserver).
 deployment creates it from
 [`config/config.sample.php`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/config/config.sample.php)
 when missing; `Custom` scripts and manual deployments must create it
-themselves. Set at least:
+themselves. See [Deployment](#deployment) for the profile settings and
+post-deploy recipe. Set at least:
 
 | Key | Default / sample | Notes |
 | --- | --- | --- |
@@ -42,6 +43,61 @@ themselves. Set at least:
 
 The sample also holds heartbeat, polling, ring-buffer, timeout, and track-size
 defaults.
+
+## Deployment
+
+The APRS server is a separate `GenXdev.PWA` project with its own deployment
+profiles under `projects/aprsserver/.private/deployment/`. Config and secrets
+are never shared with the repeaters project. Legacy solution-root
+`.private/deployment` profiles are converted into both project stores on the
+first `ensuretoolchain.ps1` run. See
+[GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md) for the shared
+profile engine and migration.
+
+Create or edit an APRS profile:
+
+```powershell
+build -Project aprsserver -ChangeDeployProfile
+build -Project aprsserver -DeployProfile aprs -Deploy
+```
+
+`DeploymentPlugin` always asks its standard questions first: `Transport`
+(`None`, `Local`, `OpenSsh`, `Custom`) and `Cloudflare` (`Do you use
+Cloudflare?` → clear cache and warm urls? → `ApiToken` secret, `ZoneId`, and
+optional `UserAgent` secret). `OpenSsh` asks `Server`, `Port` (default 22),
+`UserName`, `RemotePath`, optional `IdentityFile`, optional `Password` (stored
+as a DPAPI secret in the APRS project's `.private/deployment/secrets/`), and
+`Mirror` (default false). Leaving `Password` empty uses non-interactive SSH
+config, ssh-agent, key, or certificate authentication (`BatchMode=yes`); an
+unset optional password is not prompted again during deployment. `Custom` asks
+for `Script`, optional `Arguments`, and `Mirror`; the script receives the
+packaged build output as `SourcePath`. The APRS project has no custom project
+questions and no `PWAMetaPlugin`, so Cloudflare cache purge can run when enabled
+while URL warming skips without a site URL.
+
+`Optimized` is not asked by the normal deploy wizard; it is included in
+`-ChangeDeployProfile`, and an existing profile `Optimized` value is applied
+when present (explicit build switches win).
+
+`4_CopyToOutput.ps1` packages `src`, `bin`, `public`, `apache`, `systemd`,
+`config` (excluding `config/config.php` and logs) plus `README.md` and
+`install-apache-php.sh` into `build/projects/aprsserver/`. The declarative
+`Transports.PostDeploy.OpenSsh` recipe in
+`projects/aprsserver/.PWA-configuration.json` then:
+
+1. Uploads the configured folders and root files, preserving existing remote
+   `config/banned*.json` files.
+2. Runs the post-deploy commands that create `var/`, create
+   `config/config.php` from `config/config.sample.php` when missing, tune the
+   APRS filters/ring buffer, and fix execute/read permissions.
+3. Attempts `sudo -n systemctl restart genxdev-aprs-ingest`; a restart failure
+   is reported as a warning because files are already deployed (passwordless
+   sudo is required for automatic restart).
+
+APRS OpenSSH deployment does not mirror the remote directory (the standard
+`Mirror` default is false and existing APRS profiles omit it), so server
+configuration and runtime state are kept. It does not install Apache/systemd
+by itself; run `install-apache-php.sh` on the server once when needed.
 
 ## Install on Linux (Debian/Raspbian)
 

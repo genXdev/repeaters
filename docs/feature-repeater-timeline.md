@@ -36,9 +36,11 @@ The timeline reconstructs historical repeater state and audio for playback.
   audiostream button while parrot is active deactivates parrot first, then
   toggles the stream based on the button state before deactivation.
 - Historic playback pauses an enabled live audiostream and resumes it when
-  playback stops. Stop does nothing when playback is already stopped. While
-  parrot is active and playing, Stop deactivates parrot like the parrot button;
-  while parrot is active without playback, Stop does nothing.
+  playback stops. When playback is already stopped and parrot is not active,
+  Stop moves the cursor to the end of the timeline, or to the start when the
+  cursor is already at the end. While parrot is active and playing, Stop
+  deactivates parrot like the parrot button; while parrot is active without
+  playback, Stop does nothing.
 - The repeater-menu Audiostream item is shown only while the timeline plugin is
   disabled, because the timeline toolbar provides the toggle otherwise.
 - Audio level rendering rules are in
