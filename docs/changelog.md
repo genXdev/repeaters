@@ -2,6 +2,18 @@
 
 </hr>
 
+## APRS ban list deployment
+
+| Date | Author |
+|---|---|
+| 2026-12-22 | genXdev |
+
+- Removed the `Preserve` rule for `config/banned*.json` from the APRS
+  OpenSSH post-deploy recipe so the tracked ban lists are uploaded and
+  overwrite the remote copies.
+
+</hr>
+
 ## APRS SSE streaming compatibility + Application status indicator
 
 | Date | Author |

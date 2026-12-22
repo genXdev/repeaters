@@ -36,9 +36,6 @@
                   "install-apache-php.sh"
                 ]
               },
-              "Preserve": [
-                "config/banned*.json"
-              ],
               "PostCommands": [
                 "cd {remoteRoot} && mkdir -p var",
                 "cd {remoteRoot} && if [ ! -f config/config.php ]; then cp config/config.sample.php config/config.php; fi",
