@@ -25,9 +25,18 @@ retrying.
 
 ## Recommended method: branch helpers
 
-After `.\make.cmd` has initialized the toolchain, the optional helpers
-`New-Branch`, `Publish-Branch`, and `Cleanup-Branch` provide the guided,
-recommended workflow. Each helper prepares Git and GitHub CLI through
+The optional helpers `New-Branch`, `Publish-Branch`, and `Cleanup-Branch` are
+loaded only in an interactive PowerShell session started with
+[`.\opencli.cmd`](../opencli.cmd), or in the VS Code integrated terminal after
+opening the workspace with [`.\openide.cmd`](../openide.cmd). Running
+`.\make.cmd` initializes the toolchain but does not load the helpers into an
+ordinary PowerShell window. Start one of those sessions from the repository
+root before running the helper commands below. In VS Code, the `New Branch`,
+`Publish Branch`, and `Cleanup Branch` tasks run the same helpers; see
+[docs/vscode.md](./vscode.md#workspace-tasks).
+
+After `.\make.cmd` has initialized the toolchain, the helpers provide the
+guided, recommended workflow. Each helper prepares Git and GitHub CLI through
 `GenXdev\EnsureGithubCLI` when invoked and checks repository state before
 changing anything.
 

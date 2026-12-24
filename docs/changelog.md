@@ -2,6 +2,38 @@
 
 </hr>
 
+## Map status label and site-info sidebar fixes
+
+| Date | Author |
+|---|---|
+| 2026-12-24 | genXdev |
+
+- Fixed the map status label overlapping the site-info sidebar. The label is
+  now positioned through a wrapper at the host font size so its offset matches
+  the reserved sidebar width, and its maximum width accounts for the sidebar
+  and the right-side map buttons.
+- Restored the legacy `pc7x-blue` site-info background tint
+  (`rgba(220, 220, 223, 0.23)`) from the old web client styling.
+- Scaled the site-info sidebar down by 0.6 on mobile platforms (22em to
+  13.2em) and made the map reserve the scaled width so it widens and starts at
+  the sidebar's right edge.
+- `Publish-Branch` opens the pull request page side by side without restoring
+  focus to the terminal. The GenXdev side-by-side window helper now keeps a
+  maximized host window restored while splitting and respects an explicit
+  `-RestoreFocus:$false`.
+- Added PI2NOS and PI3UTR profile data gap appendices to
+  `docs/feature-repeater-profile-data.md`: one for missing image assets in the
+  solution and one for missing data in `repeater-info.json` (limited to fields
+  read by the current code). Updated the feature guide table of contents,
+  linked both appendices from the root `README.md` Documentation table, and
+  moved `nymegen.jpg` into `projects/repeaters/assets/images/stations/`.
+- Added the `.vscode/tasks.json` tasks `New Branch`, `Publish Branch`, and
+  `Cleanup Branch`. Each bootstraps the toolchain, imports
+  `buildscripts/build.psm1`, and runs `New-Branch`, `Publish-Branch`, or
+  `Cleanup-Branch` in a dedicated interactive terminal. 
+
+</hr>
+
 ## Map plugin guides, branch wizards, and VS Code workspace
 
 | Date | Author |
@@ -69,7 +101,7 @@
   untouched; if that Program Files installation is in use during an upgrade,
   the launcher uses a temporary per-user copy for that run instead of
   disturbing the running installation. Updated `ensuretoolchain.ps1` to pin
-  `GenXdev.PWA` 3.44.0, place
+  `GenXdev.PWA` 3.45.0, place
   the running PowerShell directory first in the user `PATH`, put
   `$PSHOME\Modules` first in `PSModulePath`, import `build.psm1`, and maintain
   the VS Code terminal bootstrap profile hook at the top of the user profile.

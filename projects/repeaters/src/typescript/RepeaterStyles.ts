@@ -119,7 +119,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-language-border-light: rgba(255, 255, 255, 0.1);
     --repeater-color-language-active-shadow: rgba(255, 255, 255, 0.5);
     --repeater-color-site-info-bg: #DCDCDF;
-    --repeater-color-site-info-tint: rgba(220, 220, 223, 0.55);
+    --repeater-color-site-info-tint: rgba(220, 220, 223, 0.23);
     --repeater-color-site-info-column-bg: rgba(0, 0, 0, 0.15);
     --repeater-color-site-info-column-hover: rgba(0, 0, 0, 0.35);
     --repeater-color-site-info-column-selected: rgba(0, 0, 0, 0.35);

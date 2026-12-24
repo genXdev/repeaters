@@ -127,7 +127,9 @@ The header menu is built after icons load from the image manifest.
 ## Shared layout and plugin behavior
 
 - The map view reserves space for the site-info sidebar and timeline so mounted
-  plugins shrink the map rather than covering it.
+  plugins shrink the map rather than covering it. The reserved site-info width
+  is 22em on desktop and 13.2em on mobile, matching the sidebar's 0.6 mobile
+  scale, so the map starts at the sidebar's right edge.
 - When timeline and audio levels are both visible:
   - Audio levels normally appears as a full-width strip above the timeline.
   - In landscape, audio levels moves to a side layout beside the map and the

@@ -1,8 +1,10 @@
 # Feature — Map status label
 
 `RepeaterMapView` shows a small status label in the top-left corner of the map
-area, offset past the site-info sidebar. The label stays hidden while no status
-applies and remains hidden until the map finishes its initial setup.
+area, offset past the site-info sidebar. The offset and maximum width follow
+the reserved site-info width, including the mobile 0.6 sidebar scale, so the
+label stays clear of the sidebar and map buttons. The label stays hidden while
+no status applies and remains hidden until the map finishes its initial setup.
 
 ## Contents
 

@@ -28,6 +28,18 @@ deployment profile system, which configures how the app is built and deployed
   - [Coverage maps](#coverage-maps)
   - [Transmitter range rings](#transmitter-range-rings)
 - [Related documentation](#related-documentation)
+- [Appendix — missing image assets in the solution](#appendix--missing-image-assets-in-the-solution)
+  - [PI2NOS assets](#pi2nos-assets)
+  - [PI3UTR assets](#pi3utr-assets)
+- [Appendix — missing profile data in repeater-info.json](#appendix--missing-profile-data-in-repeater-infojson)
+  - [PI2NOS](#pi2nos)
+    - [PI2NOS receivers](#pi2nos-receivers)
+    - [PI2NOS antennas](#pi2nos-antennas)
+    - [PI2NOS locations](#pi2nos-locations)
+  - [PI3UTR](#pi3utr)
+    - [PI3UTR receivers](#pi3utr-receivers)
+    - [PI3UTR transmitters](#pi3utr-transmitters)
+    - [PI3UTR locations](#pi3utr-locations)
 
 ## Runtime profile in the PWA
 
@@ -408,3 +420,80 @@ transmitter.
   — runtime API definitions and generated `repeaters.json`.
 - [README.md](../README.md#what-you-configure-with-the-wizzard) — runtime
   configuration overview.
+
+## Appendix — missing image assets in the solution
+
+Images referenced by `repeater-info.json` but absent from
+`projects/repeaters/assets/images/`.
+
+### PI2NOS assets
+
+- Missing `stations` images: `Wormer` (`wormer.jpg`), `Portabel`
+  (`portabel.jpg`), `Den Bosch` (`denbosch.jpg`), `Tilburg` (`tilburg.jpg`),
+  `Vlissingen.UK` (`vlissingenuk.jpg`), `Riemst` (`riemst.jpg`).
+- Missing `coveragemaps` images:
+  - `Tx_Lls`: `pi2nos_3_lelystad_0.png`–`pi2nos_3_lelystad_8.png`.
+  - `Tx_Smd`, `Tx_PJ2`, `Tx_Stream`: `pi2nos_0_pi2nos_0.png`.
+- Ten of 37 distinct coverage images referenced by PI2NOS transmitters are
+  missing.
+
+### PI3UTR assets
+
+- Missing `stations` images: `Den Bosch` (`denbosch.jpg`), `Tilburg`
+  (`tilburg.jpg`), `Wormer` (`wormer.jpg`).
+- Missing `coveragemaps` image: `Tx_Smd` (`pi2nos_0_pi2nos_0.png`).
+
+## Appendix — missing profile data in repeater-info.json
+
+| Repeater | Locations | Antennas | Receiver entries in `rx` | Receivers in `rxlist` | Transmitters in `txlist` |
+| --- | --- | --- | --- | --- | --- |
+| PI2NOS | 27 | 28 | 60 | 46 | 7 |
+| PI3UTR | 19 | 19 | 49 | 42 | 5 |
+
+### PI2NOS
+
+#### PI2NOS receivers
+
+- `Rx_Rjv` is reported in live voter state but is absent from `rx` and
+  `location`/`antenna`.
+- Missing `antenna` field: `Rx_Lpk_DMR`, `Rx_Rsd_FM`, `Rx_Rsd_C4FM`,
+  `Rx_Rsd_DMR`, `70cm-C4FM`, `70cm-DMR`.
+- `GoesH` lacks `location` and `type` and is not in `rxlist`.
+- Not in `rxlist`: `Rx_Lpk`, `Rx_LpkD`, `Rx_Asd`, `Rx_Gnt`, `Rx_Wor`, `Rx_Lls`,
+  `Rx_Kp`, `Rx_Ems`, `Rx_Std`, `Rx_Rie`, `Rx_Nm`, `Rx_Bd`, `Rx_Porto`.
+
+#### PI2NOS antennas
+
+- Referenced but undefined: `TilburgM` (`Rx_Tbg_C4FM`; `Tilburg` exists),
+  `Amsterdam` (`Rx_Asd`), `Gent` (`Rx_Gnt`), `pi2nos` (`Tx_Stream`).
+
+#### PI2NOS locations
+
+- Placeholder `unknown.jpg`: `pi2nos`, `Almere`.
+- No `map.imageUrl`: `Geertruidenberg`, `Roosendaal`, `Test`.
+- Referenced but undefined locations: `Amsterdam` (`Rx_Asd`), `Gent` (`Rx_Gnt`).
+
+### PI3UTR
+
+#### PI3UTR receivers
+
+- `Rx_Rjv` is reported in live voter state but is absent from `rx` and
+  `location`/`antenna`.
+- Missing `antenna` field: `Rx_Lpk_DMR`, `Rx_Rsd_FM`, `Rx_Rsd_C4FM`,
+  `Rx_Rsd_DMR`, `Rx_Lls_FM`, `Rx_Lls_C4FM`, `Rx_Lls_DMR`, `70cm-C4FM`,
+  `70cm-DMR`, `70cm-F`, `70cm-D`.
+- Not in `rxlist`: `Rx_Lpk`, `Rx_Utr`, `Rx_Gs`, `Rx_Wor`, `Rx_Kp`, `70cm-F`,
+  `70cm-D`.
+
+#### PI3UTR transmitters
+
+- `Tx_Smd`: `coverage.setList` has `pi2nos` but `set` has only `pi3utr`, so no
+  coverage set matches.
+- `Tx_Gs`: `coverage` has `bounds` only; `setList` and `set` are absent.
+- `Tx_Stream` (`audiostream`): `antenna`, `location`, and `map` are absent.
+
+#### PI3UTR locations
+
+- Placeholder `unknown.jpg`: `Almere`.
+- No `map.imageUrl`: `PI4Z`, `Geertruidenberg`, `Test`, `Roosendaal`,
+  `Lelystad`.

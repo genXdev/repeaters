@@ -26,6 +26,17 @@ export function isRepeaterMobilePlatform(): boolean {
   return isAndroidPlatform() || isIOSPlatform();
 }
 
+export const RepeaterSiteInfoBaseWidthEm: number = 22;
+export const RepeaterMobileSiteInfoScale: number = 0.6;
+
+export function getRepeaterSiteInfoScale(): number {
+  return isRepeaterMobilePlatform() ? RepeaterMobileSiteInfoScale : 1;
+}
+
+export function getRepeaterSiteInfoWidthEm(): number {
+  return RepeaterSiteInfoBaseWidthEm * getRepeaterSiteInfoScale();
+}
+
 export function isInstalledPWA(): boolean {
   try {
     if ((window.navigator as any).standalone === true) return true;
