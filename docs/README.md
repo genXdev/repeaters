@@ -15,28 +15,47 @@ Related documents:
 | [AGENTS.md](../AGENTS.md) | Agent reading protocol, subject guides, and documentation map. Agent subject guides in this folder are `agents-*.md`. |
 | [changelog.md](./changelog.md) | Changelog of the current branch changes. |
 | [feature-aprsserver.md](./feature-aprsserver.md) | APRS server requirements, configuration, deployment, installation, and runtime behavior. |
-| [GenXdev.PWA.md](./GenXdev.PWA.md) | General GenXdev.PWA reference: toolchain bootstrap, build pipeline, configuration, and plugin index. |
-| [GenXdev.PWA-custom-powershell-plugin.md](./GenXdev.PWA-custom-powershell-plugin.md) | CustomPowerShellPlugin build hooks. |
-| [GenXdev.PWA-typescript-compile-plugin.md](./GenXdev.PWA-typescript-compile-plugin.md) | TypescriptCompile compilation reference. |
-| [GenXdev.PWA-pwa-style-bundler-plugin.md](./GenXdev.PWA-pwa-style-bundler-plugin.md) | PWAStyleBundlerPlugin reference. |
-| [GenXdev.PWA-pwa-meta-plugin.md](./GenXdev.PWA-pwa-meta-plugin.md) | PWAMetaPlugin reference. |
-| [GenXdev.PWA-pwa-assets-deployment-plugin.md](./GenXdev.PWA-pwa-assets-deployment-plugin.md) | PWAAssetsDeployment reference. |
-| [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md) | Standard and project deployment questions, profiles, Cloudflare handling, secrets, transports, and repeater API topology. |
-| [feature-repeater-profile-data.md](./feature-repeater-profile-data.md) | Runtime profile data, profile resolution, and `profileOverrides`. |
-| [feature-repeater-timeline.md](./feature-repeater-timeline.md) | History sources, telemetry reconstruction, timeline state events, timeline audio, and parrot mode. |
-| [feature-site-info-and-audio.md](./feature-site-info-and-audio.md) | Site-info sidebar images, transmitter selection, and audio level meters. |
-| [feature-signal-presenters.md](./feature-signal-presenters.md) | Signal bars/circles, offsets, duplicate-site handling, and receiver interaction events. |
+| [buildtools.md](./buildtools.md) | General GenXdev.PWA reference: toolchain bootstrap, build pipeline, configuration, and plugin index. |
+| [buildtools-plugins-custompowershell.md](./buildtools-plugins-custompowershell.md) | CustomPowerShellPlugin build hooks. |
+| [buildtools-plugins-typescriptcompile.md](./buildtools-plugins-typescriptcompile.md) | TypescriptCompile compilation reference. |
+| [buildtools-plugins-pwa-stylebundler.md](./buildtools-plugins-pwa-stylebundler.md) | PWAStyleBundlerPlugin reference. |
+| [buildtools-plugins-pwa-meta.md](./buildtools-plugins-pwa-meta.md) | PWAMetaPlugin reference. |
+| [buildtools-plugins-pwa-assetsdeployment.md](./buildtools-plugins-pwa-assetsdeployment.md) | PWAAssetsDeployment reference. |
+| [buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md) | Standard and project deployment questions, profiles, Cloudflare handling, secrets, transports, and repeater API topology. |
+| [feature-repeater-profile-data.md](./feature-repeater-profile-data.md) | Runtime profile data, `profileOverrides`, `pluginDefaults`, image resolution, and the full `repeater-info.json` schema and behavior. |
+| [feature-plugins.md](./feature-plugins.md) | Plugin framework, lifecycle, menu and layout behavior, and the plugin guide index. |
+| [feature-plugin-timeline.md](./feature-plugin-timeline.md) | Timeline playback, live audio coordination, and parrot mode plugin functionality. |
+| [feature-plugin-receiver-bars.md](./feature-plugin-receiver-bars.md) | Receiver bars plugin functionality. |
+| [feature-plugin-receiver-circles.md](./feature-plugin-receiver-circles.md) | Receiver circles plugin functionality. |
+| [feature-plugin-tx-circles.md](./feature-plugin-tx-circles.md) | TX circles plugin functionality. |
+| [feature-plugin-stations.md](./feature-plugin-stations.md) | Stations plugin functionality: APRS/EchoLink sidebar and tracks. |
+| [feature-plugin-site-info.md](./feature-plugin-site-info.md) | Site info plugin functionality. |
+| [feature-plugin-audio-levels.md](./feature-plugin-audio-levels.md) | Audio levels plugin functionality. |
+| [feature-plugin-multilateration.md](./feature-plugin-multilateration.md) | Multilateration plugin functionality. |
+| [feature-plugin-measure.md](./feature-plugin-measure.md) | Measure plugin functionality. |
+| [feature-plugin-search.md](./feature-plugin-search.md) | Search plugin functionality. |
 | [feature-images-and-assets.md](./feature-images-and-assets.md) | Image resolver, image manifest, missing coverage images, and SVG-map icons. |
 | [feature-map-status.md](./feature-map-status.md) | Map status label for service worker updates and offline endpoints. |
+| [vscode.md](./vscode.md) | Visual Studio Code launcher, workspace tasks, and terminal bootstrap. |
 | [git-reference-contributers-first-time.md](./git-reference-contributers-first-time.md) | First-time Git setup and first pull request for collaborators with write access. |
 | [git-reference-contributers-workflow.md](./git-reference-contributers-workflow.md) | Recurring branch, pull request, conflict, and recovery workflow for collaborators with write access. |
 | [git-reference-no-writeaccess-users-first-time.md](./git-reference-no-writeaccess-users-first-time.md) | First-time fork setup and first pull request for contributors without write access. |
 | [git-reference-no-writeaccess-users-workflow.md](./git-reference-no-writeaccess-users-workflow.md) | Recurring fork branch, pull request, conflict, and recovery workflow for contributors without write access. |
 
+## Contents
+
+- [What you need to get started](#what-you-need-to-get-started)
+- [Important points for any deployment:](#important-points-for-any-deployment)
+- [API endpoints and reverse proxy](#api-endpoints-and-reverse-proxy)
+- [APRS server](#aprs-server)
+  - [Deploy files](#deploy-files)
+- [Verification checklist](#verification-checklist)
+- [GenXdev.PWA build environment](#genxdevpwa-build-environment)
+
 ## What you need to get started
 
 1. 64-bit Windows 10+. The build bootstrap installs all build tools seamlessly;
-   see [GenXdev.PWA.md#toolchain-bootstrap](./GenXdev.PWA.md#toolchain-bootstrap).
+   see [buildtools.md#toolchain-bootstrap](./buildtools.md#toolchain-bootstrap).
 2. A static web server, preferably with TLS (letsencrypt or otherwise)
 3. Apache with mod_rewrite + mod_headers or IIS with Application Request Routing (ARR) module
 4. A Google Maps JavaScript API key enabled for Maps JavaScript API. Get your key
@@ -65,23 +84,27 @@ Related documents:
   replace them with your own server configuration, keep those settings.
 - Select the deployment flavor with a project deployment profile
   (`build -Project repeaters -DeployProfile <name> -Deploy` or
-  `build -Project repeaters -ChangeDeployProfile`). `-ChangeDeployProfile`
-  first offers `All settings` (seeded guided wizard) or `Select a setting`
-  (ordered manual menu); question descriptions are shown above prompts, and
-  profile selection menus include existing profiles plus `+ New profile`.
-  Profiles live per project under
-  `projects/<project>/.private/deployment/` and are managed by the
-  `GenXdev.PWA` `DeploymentPlugin`. The first `ensuretoolchain.ps1` run
-  migrates legacy solution-root `.private/deployment` profiles, drafts, and
-  secrets into the project stores. `DeploymentPlugin` always asks standard
-  `Transport` and `Cloudflare` questions before project questions; the project
-  questions set `SiteUrl`, robots (`Robots.Index`/`Follow`), CSP origins, API
-  topology, and redirects. During `-Deploy`, build mode comes from
-  `-Optimized`/`-Unoptimized` or the `.PWA-configuration.json` `Optimize`
-  default; the deploy wizard does not ask `Optimized`. An existing profile
-  `Optimized` value is applied when present (explicit switches win), and
-  `-ChangeDeployProfile` includes it in the profile editor. Non-deploy builds
-  are always optimized.
+  `build -Project repeaters -ChangeDeployProfile`):
+  - `-ChangeDeployProfile` first offers `All settings` (seeded guided wizard)
+    or `Select a setting` (ordered manual menu); question descriptions are shown
+    above prompts, and profile selection menus include existing profiles plus
+    `+ New profile`.
+  - Profiles live per project under
+    `projects/<project>/.private/deployment/` and are managed by the
+    `GenXdev.PWA` `DeploymentPlugin`.
+  - The first `ensuretoolchain.ps1` run migrates legacy solution-root
+    `.private/deployment` profiles, drafts, and secrets into the project stores.
+  - `DeploymentPlugin` always asks standard `Transport` and `Cloudflare`
+    questions before project questions; the project questions set `SiteUrl`,
+    robots (`Robots.Index`/`Follow`), CSP origins, API topology, and redirects.
+  - `-Optimized` and `-UnOptimized` override build mode and cannot be combined.
+    Interactive `-Deploy` runs use the selected profile's `Optimized` value
+    unless a switch overrides it; non-interactive runs without `-DeployProfile`
+    default to unoptimized unless `-Optimized` is passed. Non-deploy builds are
+    optimized unless `-UnOptimized` is passed. The deploy wizard does not ask
+    `Optimized`; `-ChangeDeployProfile` includes it.
+  - See [buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md)
+    for profile rules.
 - Standard Cloudflare handling clears the cache and warms URLs after
   deployment when enabled. The URL warming user-agent is asked as an optional
   masked DPAPI secret (`<profile>-useragent.dpapi`); always use an identifiable
@@ -94,14 +117,14 @@ Related documents:
   `Build-PWAProject`. For `-Deploy`, the repeaters
   `.powershell/0.5_Process_DeploymentSettings.ps1` hook applies profile
   settings to the live plugins/state and writes the effective
-  `repeaters.json`. See [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md).
+  `repeaters.json`. See [buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md).
 - Production sites (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`) use profile
   `Robots.Index = true` and `Robots.Follow = true`; contributor staging and
   prototype sites use `false`/`false`. The question-tree defaults are
   `false`/`false`. All deployments serve the same status map, so an indexed
   staging host competes with the official site and exposes test URLs and
   experimental data. Robots meta tags are generated at build time; see
-  [GenXdev.PWA-pwa-meta-plugin.md](./GenXdev.PWA-pwa-meta-plugin.md#robots).
+  [buildtools-plugins-pwa-meta.md](./buildtools-plugins-pwa-meta.md#robots).
 - `PWAMetaPlugin` generates `robots.txt` and `sitemap.xml` into the output.
   `robots.txt` is deny-all when `Robots.Index` is false and otherwise uses the
   optimized/unoptimized configured lines (falling back to the tracked
@@ -182,16 +205,22 @@ optional `UserAgent` secret). The APRS project has no custom questions:
 includes it, and existing profile `Optimized` values are applied when present
 (explicit build switches win).
 
-`4_CopyToOutput.ps1` packages the APRS server files into the build output. The
-declarative `Transports.PostDeploy.OpenSsh` recipe in
-`projects/aprsserver/.PWA-configuration.json` uploads the PHP source, `bin`,
-`public`, Apache/systemd samples, and config files (excluding
-`config/config.php` and logs), including the tracked `config/banned*.json` ban
-lists, creates `var/` and `config/config.php` from the sample when missing, and
-fixes permissions. It always attempts to restart `genxdev-aprs-ingest`
-(`sudo -n systemctl restart genxdev-aprs-ingest`; passwordless sudo required;
-failure is reported as a warning because files are already deployed). It does
-not mirror the remote directory and does not install Apache/systemd by itself.
+- [`4_CopyToOutput.ps1`](../projects/aprsserver/.powershell/4_CopyToOutput.ps1)
+  packages the APRS server files into the build output.
+- The declarative `Transports.PostDeploy.OpenSsh` recipe in
+  [`projects/aprsserver/.PWA-configuration.json`](../projects/aprsserver/.PWA-configuration.json)
+  uploads the PHP source, `bin`, `public`, Apache/systemd samples, and config
+  files (excluding `config/config.php` and logs), including the tracked
+  `config/banned*.json` ban lists.
+- Post-deploy commands create `var/` and `config/config.php` from the sample
+  when missing and fix permissions.
+- Deployment always attempts to restart `genxdev-aprs-ingest`
+  (`sudo -n systemctl restart genxdev-aprs-ingest`; passwordless sudo required).
+  A restart failure is reported as a warning because files are already
+  deployed.
+- APRS deployment does not mirror the remote directory and does not install
+  Apache/systemd by itself.
+
 See [feature-aprsserver.md](./feature-aprsserver.md#deployment).
 
 ## Verification checklist
@@ -218,10 +247,11 @@ See [feature-aprsserver.md](./feature-aprsserver.md#deployment).
 
 ## GenXdev.PWA build environment
 
-See the [root README](../README.md#building) for `make.cmd`, `opencli.cmd`,
-and the `build` wrapper,
-[GenXdev.PWA.md#toolchain-bootstrap](./GenXdev.PWA.md#toolchain-bootstrap) for the
+See the [root README](../README.md#building) for
+[make.cmd](../make.cmd), [opencli.cmd](../opencli.cmd), and the `build`
+wrapper,
+[buildtools.md#toolchain-bootstrap](./buildtools.md#toolchain-bootstrap) for the
 PowerShell/module/Node.js toolchain bootstrap, and
-[GenXdev.PWA.md](./GenXdev.PWA.md)
+[buildtools.md](./buildtools.md)
 for the build configuration reference. The APRS project uses its own
 configuration in [`../projects/aprsserver/.PWA-configuration.json`](../projects/aprsserver/.PWA-configuration.json).

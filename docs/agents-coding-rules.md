@@ -3,6 +3,12 @@
 Read this guide when writing or changing source code, refactoring, moving code,
 or editing configuration and UI code.
 
+## Contents
+
+- [Coding rules](#coding-rules)
+
+## Coding rules
+
 - Make minimal changes. Do not take unasked initiatives.
 - Before adding code, always ask: "Can I change something that already exists
   (the exact right minimal fix) to get the requested behavior, feature, or fix,
@@ -12,8 +18,8 @@ or editing configuration and UI code.
   the old implementation. No dead helpers or disabled originals.
 - Ask/report before working around a real bug; do not hide failures or add
   speculative fallbacks.
-- Do not write bug-fix explanation comments in source. Describe fixes in the
-  response/commit/changelog instead. Comment style is in
+- Comments describe current behavior; change history and rationale belong in
+  the response, commit message, or changelog. Comment style is in
   [agents-documentation-editing.md](./agents-documentation-editing.md).
 - One rule, one place. Look facts up from metadata/config rather than
   reconstructing them with string surgery.
@@ -25,10 +31,9 @@ or editing configuration and UI code.
 - Respect the requested scope. Do not add unasked backwards compatibility,
   legacy references, removed samples, or speculative cleanup. Remove
   superseded code/docs in the same pass.
-- Use editor file/search tools rather than terminal commands for reading files,
-  listings, or searches. Use the terminal for commands that do something (type
-  checks, git, etc.) and follow the workspace terminal command template.
-- PowerShell: parenthesize array items mixing `+` and commas.
-- Respect existing workspace rules from the root `AGENTS.md` when working in
-  the GenXdev workspace. See [README.md](../README.md) and `docs/` for build,
-  configuration, and deployment documentation.
+- Use purpose-built inspection tools for reading, searching, and listing files;
+  use the terminal for actions and verification.
+- Make PowerShell operator precedence explicit when composing arrays or
+  expressions; do not rely on implicit parsing.
+- Follow the workspace rules and linked documentation for build, configuration,
+  and deployment.

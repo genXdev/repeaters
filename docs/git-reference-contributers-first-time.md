@@ -15,6 +15,15 @@ command fails, see
 [If something goes wrong](./git-reference-contributers-workflow.md#if-something-goes-wrong)
 before retrying.
 
+## Contents
+
+- [First-time setup](#first-time-setup)
+- [Recommended method: branch helpers](#recommended-method-branch-helpers)
+- [Manual Git workflow (experienced users)](#manual-git-workflow-experienced-users)
+- [Next steps](#next-steps)
+
+## First-time setup
+
 1. **Clone the repository and open the folder.**
     ```powershell
     git clone https://github.com/genXdev/repeaters.git
@@ -32,22 +41,77 @@ before retrying.
     `git config user.email`.
 
 3. **Initialize the build toolchain once.**
-    ```powershell
+    ```bat
     .\make.cmd
     ```
     This creates the generated build files and can show UAC prompts. It only
     needs to run once before you start; you run it again after your changes in
     the build step. See
-    [GenXdev.PWA.md#toolchain-bootstrap](./GenXdev.PWA.md#toolchain-bootstrap) for
+    [buildtools.md#toolchain-bootstrap](./buildtools.md#toolchain-bootstrap) for
     details.
 
-4. **Update `main`.**
+## Recommended method: branch helpers
+
+After the first-time setup, use the guided branch helpers for your change:
+
+1. **Create a branch from updated `main`.** Replace `map-overlay` with a short
+   topic; the branch becomes `<owner>/map-overlay`.
+    ```powershell
+    New-Branch map-overlay
+    ```
+    With no topic, the helper prompts for one. It checks for uncommitted work,
+    branch collisions, and the current branch before changing anything, and
+    offers abort choices.
+
+2. **Make your changes.**
+
+3. **Build, review, commit, and push.**
+    ```powershell
+    Publish-Branch
+    ```
+    The helper runs `make.cmd`, shows the changed files, and lets you commit all
+    changes, commit only already staged changes, push existing commits only, or
+    abort. It backs up the Git index if committing fails and offers the pull
+    request page.
+
+4. **Wait for the Build check.** On the pull request page, fix any error, run
+   `.\make.cmd`, and run `Publish-Branch` again. The pull request updates and
+   the Build check reruns automatically.
+
+5. **Merge the pull request.** Once **Build** passes, click **Squash and merge**
+   and confirm, or enable auto-merge before the check finishes.
+
+6. **Clean up after the merge.**
+    ```powershell
+    Cleanup-Branch map-overlay
+    ```
+    The helper switches to updated `main` and deletes the local and remote
+    branch. It warns when the branch does not look merged and defaults the
+    confirmation to No unless `-Force` is passed.
+
+Set the branch owner once if your Git display name is not branch-safe:
+
+```powershell
+git config --global github.user <your-github-username>
+```
+
+See
+[Recommended method: branch helpers](./git-reference-contributers-workflow.md#recommended-method-branch-helpers)
+for helper parameters. If your pull request has conflicts or is out of date
+with `main`, follow
+[Resolve PR conflicts](./git-reference-contributers-workflow.md#resolve-pr-conflicts).
+
+## Manual Git workflow (experienced users)
+
+The steps below perform the same workflow with plain Git commands.
+
+1. **Update `main`.**
     ```powershell
     git switch main
     git pull --ff-only
     ```
 
-5. **Create a branch** named `yourname/feature`. Replace `yourname` with your
+2. **Create a branch** named `yourname/feature`. Replace `yourname` with your
    GitHub username or name and `feature` with a short topic (for example
    `yourname/map-overlay`).
     ```powershell
@@ -58,10 +122,10 @@ before retrying.
     choose a new name (for example `yourname/feature-2`); do not reuse a branch
     whose pull request was already merged.
 
-6. **Make your changes.**
+3. **Make your changes.**
 
-7. **Build and commit.**
-    ```powershell
+4. **Build and commit.**
+    ```bat
     .\make.cmd
     git add -A
     git status
@@ -71,7 +135,7 @@ before retrying.
     shows what will be committed; `git add -A` skips ignored files. Do not use
     `git add -f`.
 
-8. **Publish the branch.**
+5. **Publish the branch.**
     ```powershell
     git push -u origin yourname/feature
     ```
@@ -79,23 +143,23 @@ before retrying.
     it into your browser). The first push may open a browser sign-in; sign in
     with the account that has write access to `genXdev/repeaters`.
 
-9. **Create the pull request.** On GitHub, click **Create pull request**.
+6. **Create the pull request.** On GitHub, click **Create pull request**.
 
-10. **Wait for the Build check.** On the pull request page, the **Build** check
-    runs `make.cmd` on `windows-2025`. If it fails, open the failed check and
-    its **Summary** or **build-log** artifact, fix the error on the same
-    branch, run `.\make.cmd`, commit, and push again. The pull request updates
-    and the check reruns automatically.
+7. **Wait for the Build check.** On the pull request page, the **Build** check
+   runs `make.cmd` on `windows-2025`. If it fails, open the failed check and
+   its **Summary** or **build-log** artifact, fix the error on the same
+   branch, run `.\make.cmd`, commit, and push again. The pull request updates
+   and the check reruns automatically.
 
-11. **Merge the pull request.** Once **Build** passes, click **Squash and
-    merge** and confirm. You can also click **Enable auto-merge** (choose
-    **Squash and merge** if asked), then **Confirm auto-merge** while the check
-    is still running; GitHub merges automatically when **Build** passes. If
-    the pull request has conflicts or says it is out of date with `main`,
-    follow
-    [Resolve PR conflicts](./git-reference-contributers-workflow.md#resolve-pr-conflicts).
+8. **Merge the pull request.** Once **Build** passes, click **Squash and
+   merge** and confirm. You can also click **Enable auto-merge** (choose
+   **Squash and merge** if asked), then **Confirm auto-merge** while the check
+   is still running; GitHub merges automatically when **Build** passes. If
+   the pull request has conflicts or says it is out of date with `main`,
+   follow
+   [Resolve PR conflicts](./git-reference-contributers-workflow.md#resolve-pr-conflicts).
 
-12. **Clean up after the merge.**
+9. **Clean up after the merge.**
     ```powershell
     git switch main
     git pull --ff-only
@@ -109,7 +173,7 @@ before retrying.
 ## Next steps
 
 For every later change, follow
-[After the first time](./git-reference-contributers-workflow.md#after-the-first-time)
+[Recommended method: branch helpers](./git-reference-contributers-workflow.md#recommended-method-branch-helpers)
 in [git-reference-contributers-workflow.md](./git-reference-contributers-workflow.md).
 Keep the
 [rules and local files](./git-reference-contributers-workflow.md#rules-and-local-files)

@@ -1,8 +1,15 @@
 # GenXdev.PWA — CustomPowerShellPlugin
 
-Part of the [GenXdev.PWA reference](./GenXdev.PWA.md).
+Part of the [GenXdev.PWA reference](./buildtools.md).
 
 Runs PowerShell hook scripts at every build phase.
+
+## Contents
+
+- [Configuration](#configuration)
+- [Hook files](#hook-files)
+- [Repeaters repository hooks](#repeaters-repository-hooks)
+- [See Also](#see-also)
 
 ## Configuration
 
@@ -11,15 +18,16 @@ Runs PowerShell hook scripts at every build phase.
 | `SolutionScriptFolder` | string | `"buildscripts"` | Hook folder relative to `SolutionRootFolder`. |
 | `ProjectScriptFolder` | string | `".powershell"` | Hook folder relative to `ProjectRootFolder`. |
 
-Set both folders to non-empty values when project hooks are used. The build
-checks the project hook folder first for each step. If a matching project hook
-exists, it runs and the solution hook for that step is skipped.
-`DeploymentPlugin` is hoisted before other plugins when configured; it runs
-`0.5_Process_DeploymentSettings.ps1` during its `EnsureToolChain` phase, its
-transport during `Deployment`, and standard Cloudflare cache handling during
-`PostDeployment`. Projects using `DeploymentPlugin` do not need an
-`8_Deployment.ps1` hook; see
-[DeploymentPlugin](./GenXdev.PWA-deployment-plugin.md).
+- Set both folders to non-empty values when project hooks are used.
+- The build checks the project hook folder first for each step. If a matching
+  project hook exists, it runs and the solution hook for that step is skipped.
+- `DeploymentPlugin` is hoisted before other plugins when configured.
+  - It runs `0.5_Process_DeploymentSettings.ps1` during its `EnsureToolChain`
+    phase.
+  - It runs its transport during `Deployment`.
+  - It runs standard Cloudflare cache handling during `PostDeployment`.
+- Projects using `DeploymentPlugin` do not need an `8_Deployment.ps1` hook; see
+  [DeploymentPlugin](./buildtools-plugins-deployment.md).
 
 Solution hooks that are missing are created as empty scaffold files on first
 run. An untouched scaffold is skipped. Project hook files are not scaffolded.
@@ -67,19 +75,22 @@ configuration inside the hook if it needs settings beyond these parameters.
 When `DeploymentPlugin` is active with `-Deploy`, `1_PreProcessing.ps1`,
 `7_PreDeployment.ps1`, and `9_PostDeployment.ps1` receive `$Deployment` as a
 third parameter alongside `$State` and `$PluginConfiguration`. See
-[DeploymentPlugin](./GenXdev.PWA-deployment-plugin.md) for the hook contract and
+[DeploymentPlugin](./buildtools-plugins-deployment.md) for the hook contract and
 the `0.5_Process_DeploymentSettings.ps1` settings hook.
 
 ## Repeaters repository hooks
 
-- [`projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1)
-  and `RepeaterDeploymentSettings.ps1` apply deployment profile settings to the
-  live `PWAMetaPlugin` configuration/state and generate `repeaters.json`.
-- [`projects/repeaters/.powershell/7_PreDeployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/7_PreDeployment.ps1)
+- [`projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`](../projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1)
+  and
+  [`RepeaterDeploymentSettings.ps1`](../projects/repeaters/.powershell/RepeaterDeploymentSettings.ps1)
+  apply deployment profile settings to the live `PWAMetaPlugin`
+  configuration/state and generate `repeaters.json`.
+- [`projects/repeaters/.powershell/7_PreDeployment.ps1`](../projects/repeaters/.powershell/7_PreDeployment.ps1)
   generates the image manifest.
-- `projects/aprsserver/.powershell/4_CopyToOutput.ps1` packages the APRS files
-  into the build output; a profile `Optimized` value is applied generically by
-  `DeploymentPlugin` when present, so APRS has no `0.5` hook.
+- [`projects/aprsserver/.powershell/4_CopyToOutput.ps1`](../projects/aprsserver/.powershell/4_CopyToOutput.ps1)
+  packages the APRS files into the build output; a profile `Optimized` value is
+  applied generically by `DeploymentPlugin` when present, so APRS has no `0.5`
+  hook.
 
 See [feature-images-and-assets.md](./feature-images-and-assets.md) for the
 image manifest and [docs/README.md](./README.md#important-points-for-any-deployment)
@@ -87,7 +98,7 @@ for deployment behavior.
 
 ## See Also
 
-- [GenXdev.PWA](./GenXdev.PWA.md) — module overview, toolchain, and build pipeline
-- [DeploymentPlugin](./GenXdev.PWA-deployment-plugin.md) — profile and transport plugin
-- [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md) — repeaters deployment profiles and topology
+- [GenXdev.PWA](./buildtools.md) — module overview, toolchain, and build pipeline
+- [DeploymentPlugin](./buildtools-plugins-deployment.md) — profile and transport plugin
+- [buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md) — repeaters deployment profiles and topology
 - [docs/README.md](./README.md) — runtime and deployment guide

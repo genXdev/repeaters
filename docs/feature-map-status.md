@@ -4,11 +4,21 @@
 area, offset past the site-info sidebar. The label stays hidden while no status
 applies and remains hidden until the map finishes its initial setup.
 
+## Contents
+
+- [Status label and service worker updates](#status-label-and-service-worker-updates)
+- [Endpoint health](#endpoint-health)
+- [Styling](#styling)
+
+## Status label and service worker updates
+
 - While the service worker is updating (`installing`, `installed`, or
   `activating`) for an existing controller, the label shows the localized
   `status.updatingApplication` message: `Updating application..`. First-time
   service worker installation is treated as application initialization and
-  does not show the label.
+  does not show the label. Auto-reload on service worker update is likewise
+  limited to updates of an already-controlled page; the initial installation
+  does not reload the page.
 - Endpoint failures must be confirmed before they appear: stream endpoints
   (`events`, `aprsEvents`) must stay disconnected for 8 seconds without a
   successful connection, request endpoints report offline after two consecutive
@@ -21,11 +31,23 @@ applies and remains hidden until the map finishes its initial setup.
   shows the localized `status.servicesOffline` message:
   `Some services are currently offline`. Below the message, the affected
   service groups appear in brackets, for example `[aprs]` or
-  `[aprs, signal]`. Endpoint groups are `aprs` (`aprsEvents`, `aprsStations`),
+  `[aprs, signal]`. Service groups are `aprs` (`aprsEvents`, `aprsStations`),
   `signal` (`events`), `timeline` (`history`, `telemetryHistory`,
   `historyIndex`, `historyRoot`, `recordings`), `audio` (`whep`, `flv`),
-  `profile`, `info`, and `config`.
+  `audiolevel` (synthetic client-observed status), `profile`, `info`, and
+  `config`.
+- Each bracketed service is a translated `<span>` with a translated `title`
+  tooltip:
+  - The tooltip describes its technical endpoint keys and default paths
+    relative to the repeater `apiBase`.
+  - For example `signal` shows `Signal endpoint: api/events (SSE)` and
+    `audiolevel` shows
+    `Audio-level telemetry: Audio:level event on api/events (SSE)`.
+  - Service spans override the label's `pointer-events: none` so the browser
+    tooltip appears on mouseover, and use a help cursor.
 - When both conditions apply, the updating message takes precedence.
+
+## Endpoint health
 
 Endpoint health is tracked per repeater:
 
@@ -38,8 +60,26 @@ Endpoint health is tracked per repeater:
 - Renderer-observed media endpoints (`whep`, `flv`, `recordings`) report through
   `RepeaterEndpointStatus`. `RepeaterSignalClient` merges the worker statuses
   into the same per-repeater notification event.
+- `audiolevel` is a client-observed synthetic group, not an endpoint. The
+  audio-levels plugin reports it through `setRepeaterAudioLevelOffline` when:
+  - The plugin is attached to the active repeater.
+  - The effective live audiostream is disabled.
+  - No measured audio is active.
+  - Historical playback is not active.
+  - No live `Audio:level` event has been received for 8 seconds (including
+    never receiving one).
+  A zero level is valid data and does not trigger this status. Receiving an
+  `Audio:level`, enabling the stream, measured audio becoming active, entering
+  historical playback, detaching the plugin, or tearing down/changing the
+  repeater clears it. The status is always enabled; it has no `repeaters.json`
+  switch.
 - Successful responses or reconnects clear the corresponding offline endpoint.
+  Resetting client endpoint statuses on map teardown/repeater change also
+  clears the synthetic `audiolevel` status.
 
-The label uses the `--repeater-color-status-*` tokens in `RepeaterStyles.ts`
+## Styling
+
+The label uses the `--repeater-color-status-*` tokens in
+[`RepeaterStyles.ts`](../projects/repeaters/src/typescript/RepeaterStyles.ts)
 for both the default dark theme and the `pc7x-blue` theme. The `pc7x-blue`
 label uses a blue background with light text.

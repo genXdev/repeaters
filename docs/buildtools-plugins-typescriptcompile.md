@@ -1,17 +1,28 @@
 # GenXdev.PWA — TypescriptCompile
 
-Part of the [GenXdev.PWA reference](./GenXdev.PWA.md).
+Part of the [GenXdev.PWA reference](./buildtools.md).
 
 Compiles TypeScript, Web Workers, Service Workers, and AssemblyScript
 WebAssembly modules. Add one plugin instance for each compilation target.
 
-In this repository, `projects/repeaters/.defaults-config/.PWA-configuration.json`
-configures a `TypeScript` instance for `src/typescript/main.tsx` with the
-custom JSX factory `h`, a `ServiceWorker` instance for
-`src/serviceworker/serviceworker.ts`, and a `WebWorker` instance for
-`src/apiworker/apiworker.ts`. See
-[GenXdev.PWA.md](./GenXdev.PWA.md#plugins) for the plugin
+In this repository,
+[`projects/repeaters/.defaults-config/.PWA-configuration.json`](../projects/repeaters/.defaults-config/.PWA-configuration.json)
+configures a `TypeScript` instance for
+[`src/typescript/main.tsx`](../projects/repeaters/src/typescript/main.tsx) with
+the custom JSX factory `h`, a `ServiceWorker` instance for
+[`src/serviceworker/serviceworker.ts`](../projects/repeaters/src/serviceworker/serviceworker.ts),
+and a `WebWorker` instance for
+[`src/apiworker/apiworker.ts`](../projects/repeaters/src/apiworker/apiworker.ts).
+See
+[buildtools.md](./buildtools.md#plugins) for the plugin
 configuration rules.
+
+## Contents
+
+- [Configuration](#configuration)
+- [Shared source deployment modes](#shared-source-deployment-modes)
+- [Behavior](#behavior)
+- [See Also](#see-also)
 
 ## Configuration
 
@@ -78,7 +89,8 @@ When several TypeScript plugin instances use the same shared path and target,
 
 ## See Also
 
-- [GenXdev.PWA](./GenXdev.PWA.md) — module overview and build configuration
-- [PWAMetaPlugin](./GenXdev.PWA-pwa-meta-plugin.md) — application configuration and metadata generation
-- [PWAStyleBundlerPlugin](./GenXdev.PWA-pwa-style-bundler-plugin.md) — CSS bundling
-- [feature-repeater-timeline.md](./feature-repeater-timeline.md) — timeline client and worker behavior
+- [GenXdev.PWA](./buildtools.md) — module overview and build configuration
+- [PWAMetaPlugin](./buildtools-plugins-pwa-meta.md) — application configuration and metadata generation
+- [PWAStyleBundlerPlugin](./buildtools-plugins-pwa-stylebundler.md) — CSS bundling
+- [feature-plugin-timeline.md](./feature-plugin-timeline.md) — timeline client and worker behavior
+- [feature-plugins.md](./feature-plugins.md) — map plugin behavior

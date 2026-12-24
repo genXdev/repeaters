@@ -1,10 +1,11 @@
 # GenXdev.PWA — PWAStyleBundlerPlugin
 
-Part of the [GenXdev.PWA reference](./GenXdev.PWA.md).
+Part of the [GenXdev.PWA reference](./buildtools.md).
 
 Bundles CSS and formats output CSS/HTML.
 
-In this repository, `projects/repeaters/.defaults-config/.PWA-configuration.json`
+In this repository,
+[`projects/repeaters/.defaults-config/.PWA-configuration.json`](../projects/repeaters/.defaults-config/.PWA-configuration.json)
 configures bundles for `src\typescript` and
 `..\..\shared\typescript\`:
 
@@ -16,6 +17,12 @@ configures bundles for `src\typescript` and
   ]
 }
 ```
+
+## Contents
+
+- [Configuration](#configuration)
+- [Behavior](#behavior)
+- [See Also](#see-also)
 
 ## Configuration
 
@@ -57,6 +64,6 @@ Each bundle entry:
 
 ## See Also
 
-- [GenXdev.PWA](./GenXdev.PWA.md) — module overview and build configuration
-- [TypescriptCompile](./GenXdev.PWA-typescript-compile-plugin.md) — TypeScript compilation
-- [PWAAssetsDeployment](./GenXdev.PWA-pwa-assets-deployment-plugin.md) — stylesheet link rewriting and asset deployment
+- [GenXdev.PWA](./buildtools.md) — module overview and build configuration
+- [TypescriptCompile](./buildtools-plugins-typescriptcompile.md) — TypeScript compilation
+- [PWAAssetsDeployment](./buildtools-plugins-pwa-assetsdeployment.md) — stylesheet link rewriting and asset deployment

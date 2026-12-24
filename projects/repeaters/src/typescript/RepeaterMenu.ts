@@ -44,7 +44,7 @@ interface HeaderMenu {
 }
 
 const headerIcons: ReadonlyArray<string> = [
-  "repeater", "locationwhite", "viewwhite", "layerswhite", "settingswhite",
+  "repeater", "locationwhite", "viewwhite", "layerswhite", "settingswhite", "7x",
   "audiostream", "nos", "utr", "mountain", "satellite", "roadmap", "hybridmap",
   "bars", "circles", "measure", "magnify", "stationinfo", "multilat",
   "stationsOnMap", "clock", "txcircles", "vulevels", "fullscreen", "mapnl",
@@ -341,7 +341,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
           {
             id: "pc7xBlueTheme",
             title: translateRepeater("theme.pc7xBlue", "PC7X blue theme"),
-            icon: "settingswhite",
+            icon: "7x",
             checkbox: true,
             checked: getRepeaterTheme() === "pc7x-blue",
             radio: false,

@@ -352,7 +352,7 @@ export function RegisterServiceWorker(
         installingWorker.state === "installed" ||
         installingWorker.state === "activating"));
 
-    if (installingWorker.state === "installed" && navigator.serviceWorker.controller && autoReload) {
+    if (installingWorker.state === "installed" && isUpdate && autoReload) {
       // @ts-ignore - window only exists in browser context
       if (typeof window !== 'undefined') {
         window.setTimeout(() => window.location.reload(), 5000);

@@ -6,6 +6,11 @@ import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { subscribeRepeaterAudioLevels } from "../RepeaterAudioLevelMeter.js";
 import type { MeasuredAudioLevel } from "../RepeaterAudioLevelMeter.js";
+import {
+  isRepeaterAudioStreamEnabled,
+  RepeaterAudioStreamChangedEventName
+} from "../RepeaterAudioStream.js";
+import { setRepeaterAudioLevelOffline } from "../RepeaterEndpointStatus.js";
 import { getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.js";
 
 const audioLevelsStyles: string = `
@@ -37,6 +42,7 @@ canvas {
 `;
 
 const maxValue: number = 32767;
+const AudioLevelOfflineConfirmationMilliseconds: number = 8000;
 
 const zeroLevel: AudioLevelEvent = {
   event: "Audio:level",
@@ -63,6 +69,9 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
   private historical: boolean = false;
   private lastLiveLevel: AudioLevelEvent | null = null;
   private lastHistoricalLevel: AudioLevelEvent | null = null;
+  private lastLiveLevelAt: number | null = null;
+  private audioLevelStatusTimer: number = 0;
+  private audioLevelOffline: boolean = false;
   private resizeObserver: ResizeObserver | null = null;
   private resizeHandler: (() => void) | null = null;
   private resizeFrame: number = 0;
@@ -79,6 +88,8 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
     this.meterUnsubscribe = subscribeRepeaterAudioLevels(this.onMeasuredLevel);
     window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     window.addEventListener(RepeaterThemeEventName, this.onThemeChanged);
+    window.addEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
+    this.scheduleAudioLevelStatusCheck();
     this.resizeHandler = (): void => {
       if (this.resizeFrame) return;
       this.resizeFrame = requestAnimationFrame((): void => {
@@ -99,6 +110,13 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
     this.meterUnsubscribe = null;
     window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     window.removeEventListener(RepeaterThemeEventName, this.onThemeChanged);
+    window.removeEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
+    this.clearAudioLevelStatusTimer();
+    this.setAudioLevelOffline(false);
+    this.historical = false;
+    this.meterActive = false;
+    this.lastHistoricalLevel = null;
+    this.lastLiveLevelAt = null;
     if (this.resizeHandler) {
       window.removeEventListener("resize", this.resizeHandler);
       window.removeEventListener("orientationchange", this.resizeHandler);
@@ -119,16 +137,22 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
     this.draw();
   };
 
+  private onAudioStreamChanged = (): void => {
+    this.scheduleAudioLevelStatusCheck();
+  };
+
   private onMeasuredLevel = (level: MeasuredAudioLevel | null): void => {
     if (level) {
       this.meterActive = true;
       this.applyLevel(level);
+      this.scheduleAudioLevelStatusCheck();
       return;
     }
 
     if (!this.meterActive) return;
     this.meterActive = false;
     this.applyFallbackLevel();
+    this.scheduleAudioLevelStatusCheck();
   };
 
   private onHistoryState = (event: Event): void => {
@@ -147,6 +171,7 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
     }
 
     if (!this.meterActive) this.applyFallbackLevel();
+    this.scheduleAudioLevelStatusCheck();
   };
 
   private applyFallbackLevel(): void {
@@ -158,8 +183,68 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
 
   protected onAudioLevel(repeaterId: string, payload: AudioLevelEvent): void {
     this.lastLiveLevel = payload;
+    this.lastLiveLevelAt = Date.now();
+    this.scheduleAudioLevelStatusCheck();
     if (!this.historical && !this.meterActive) {
       this.applyLevel(payload);
+    }
+  }
+
+  private shouldCheckAudioLevelStatus(): boolean {
+    return this.isPluginAttached &&
+      this.repeaterId !== null &&
+      !this.historical &&
+      !this.meterActive &&
+      !isRepeaterAudioStreamEnabled();
+  }
+
+  private scheduleAudioLevelStatusCheck(): void {
+    this.clearAudioLevelStatusTimer();
+    if (!this.shouldCheckAudioLevelStatus()) {
+      this.setAudioLevelOffline(false);
+      return;
+    }
+
+    const now: number = Date.now();
+    const elapsed: number = this.lastLiveLevelAt === null
+      ? 0
+      : Math.max(0, now - this.lastLiveLevelAt);
+    const delay: number = Math.max(0, AudioLevelOfflineConfirmationMilliseconds - elapsed);
+    this.audioLevelStatusTimer = window.setTimeout((): void => {
+      this.audioLevelStatusTimer = 0;
+      this.checkAudioLevelStatus();
+    }, delay);
+  }
+
+  private checkAudioLevelStatus(): void {
+    if (!this.shouldCheckAudioLevelStatus()) {
+      this.setAudioLevelOffline(false);
+      return;
+    }
+
+    if (this.lastLiveLevelAt !== null &&
+        Date.now() - this.lastLiveLevelAt < AudioLevelOfflineConfirmationMilliseconds) {
+      this.scheduleAudioLevelStatusCheck();
+      return;
+    }
+
+    this.setAudioLevelOffline(true);
+  }
+
+  private setAudioLevelOffline(offline: boolean): void {
+    if (this.audioLevelOffline === offline) return;
+
+    this.audioLevelOffline = offline;
+    const repeaterId: string | null = this.repeaterId;
+    if (repeaterId !== null && repeaterId.length > 0) {
+      setRepeaterAudioLevelOffline(repeaterId, offline);
+    }
+  }
+
+  private clearAudioLevelStatusTimer(): void {
+    if (this.audioLevelStatusTimer) {
+      window.clearTimeout(this.audioLevelStatusTimer);
+      this.audioLevelStatusTimer = 0;
     }
   }
 

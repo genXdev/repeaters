@@ -15,6 +15,9 @@ set "PWSH="
 set "PWSH_OK="
 set "PWSH_VERSION="
 
+rem Internal elevation helper mode: install PowerShell 7 into Program Files.
+if /i "%~1"=="--install-pwsh-elevated" goto :install_pwsh_elevated
+
 if not exist "%BUILD_PS1%" (
     echo [ensuretoolchain.cmd] ERROR: Missing "%BUILD_PS1%".
     exit /b 1
@@ -79,12 +82,6 @@ set "PWSH="
 set "PWSH_OK="
 set "PWSH_VERSION="
 call :consider_pwsh "%ProgramFiles%\PowerShell\7\pwsh.exe"
-if defined PWSH_OK exit /b 0
-call :consider_pwsh "%LOCALAPPDATA%\Programs\PowerShell\7\pwsh.exe"
-if defined PWSH_OK exit /b 0
-for /f "delims=" %%A in ('where pwsh 2^>nul') do (
-    if not defined PWSH_OK call :consider_pwsh "%%~A"
-)
 exit /b 0
 
 :consider_pwsh
@@ -127,20 +124,35 @@ exit /b 0
 
 :install_pwsh
 echo [ensuretoolchain.cmd] PowerShell %MIN_PWSH_VERSION%+ was not found. Installing PowerShell %MIN_PWSH_VERSION%...
-call :install_pwsh_zip
+set "PWSH_DEST=%ProgramFiles%\PowerShell\7"
+call :is_elevated
+if defined IS_ELEVATED goto :install_pwsh_direct
+call :elevate_pwsh_install
+if errorlevel 1 goto :elevation_failed
+goto :install_pwsh_finish
+:install_pwsh_direct
+call :download_extract_pwsh
+if errorlevel 1 exit /b 1
+:install_pwsh_finish
+call :register_pwsh_path
+exit /b 0
+
+:install_pwsh_elevated
+set "PWSH_DEST=%ProgramFiles%\PowerShell\7"
+call :download_extract_pwsh
 exit /b %ERRORLEVEL%
 
-:install_pwsh_zip
+:download_extract_pwsh
 set "PWSH_BASE_URL=https://github.com/PowerShell/PowerShell/releases/download/v%MIN_PWSH_VERSION%/PowerShell-%MIN_PWSH_VERSION%-win-x64"
 set "PWSH_ZIP=%TEMP%\PowerShell-%MIN_PWSH_VERSION%-win-x64.zip"
-set "PWSH_DEST=%LOCALAPPDATA%\Programs\PowerShell\7"
 set "DL_URL=%PWSH_BASE_URL%.zip"
 set "DL_OUT=%PWSH_ZIP%"
 echo [ensuretoolchain.cmd] Downloading "%DL_URL%"
 call :download_file
-if errorlevel 1 goto :install_pwsh_zip_failed
+if errorlevel 1 goto :download_extract_pwsh_failed
 if exist "%PWSH_DEST%" rmdir /s /q "%PWSH_DEST%" >nul 2>&1
 mkdir "%PWSH_DEST%" >nul 2>&1
+if not exist "%PWSH_DEST%" goto :download_extract_pwsh_failed
 echo [ensuretoolchain.cmd] Extracting PowerShell to "%PWSH_DEST%"...
 where tar.exe >nul 2>&1
 if errorlevel 1 goto :extract_pwsh_ps
@@ -150,11 +162,55 @@ if not errorlevel 1 goto :extract_pwsh_done
 powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('%PWSH_ZIP%', '%PWSH_DEST%')"
 :extract_pwsh_done
 del /f /q "%PWSH_ZIP%" >nul 2>&1
-if not exist "%PWSH_DEST%\pwsh.exe" goto :install_pwsh_zip_failed
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d='%PWSH_DEST%'; $p=[Environment]::GetEnvironmentVariable('Path','User'); $parts=@($p -split ';' | Where-Object { $_ }); if (-not ($parts | Where-Object { $_.TrimEnd('\') -ieq $d })) { [Environment]::SetEnvironmentVariable('Path', (($parts + $d) -join ';'), 'User') }"
+if not exist "%PWSH_DEST%\pwsh.exe" goto :download_extract_pwsh_failed
 exit /b 0
 
-:install_pwsh_zip_failed
+:download_extract_pwsh_failed
 del /f /q "%PWSH_ZIP%" >nul 2>&1
-echo [ensuretoolchain.cmd] ERROR: Failed to install PowerShell from ZIP.
+echo [ensuretoolchain.cmd] ERROR: Failed to install PowerShell to "%PWSH_DEST%".
+exit /b 1
+
+:register_pwsh_path
+if not exist "%PWSH_DEST%\pwsh.exe" exit /b 0
+"%PWSH_DEST%\pwsh.exe" -NoProfile -NonInteractive -Command "$d='%PWSH_DEST%'; $dn=$d.TrimEnd('\'); $p=[Environment]::GetEnvironmentVariable('Path','User'); $parts=@($p -split ';' | Where-Object { $_ -and ($_.TrimEnd('\') -ine $dn) }); $updated=((@($d) + $parts) -join ';'); if ($updated -cne $p) { [Environment]::SetEnvironmentVariable('Path', $updated, 'User') }"
+exit /b 0
+
+:is_elevated
+set "IS_ELEVATED="
+fltmc >nul 2>&1
+if not errorlevel 1 set "IS_ELEVATED=1"
+exit /b 0
+
+:find_elevator
+set "ELEVATOR="
+if exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" set "ELEVATOR=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if defined ELEVATOR exit /b 0
+for /f "delims=" %%A in ('where powershell.exe 2^>nul') do (
+    if not defined ELEVATOR set "ELEVATOR=%%~A"
+)
+if defined ELEVATOR exit /b 0
+if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "ELEVATOR=%ProgramFiles%\PowerShell\7\pwsh.exe"
+if defined ELEVATOR exit /b 0
+if exist "%LOCALAPPDATA%\Programs\PowerShell\7\pwsh.exe" set "ELEVATOR=%LOCALAPPDATA%\Programs\PowerShell\7\pwsh.exe"
+if defined ELEVATOR exit /b 0
+for /f "delims=" %%A in ('where pwsh.exe 2^>nul') do (
+    if not defined ELEVATOR set "ELEVATOR=%%~A"
+)
+exit /b 0
+
+:elevate_pwsh_install
+call :find_elevator
+if not defined ELEVATOR exit /b 1
+"%ELEVATOR%" -NoProfile -ExecutionPolicy Bypass -Command "$p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/c \"\"' + '%~f0' + '\" --install-pwsh-elevated\"') -Verb RunAs -WindowStyle Minimized -Wait -PassThru -ErrorAction SilentlyContinue; if ($p) { exit $p.ExitCode } else { exit 1 }"
+exit /b %ERRORLEVEL%
+
+:elevation_failed
+cls
+echo.
+echo Since this is the first time you run this script, you need to run it elevated.
+echo.
+echo Right-click this script or command file and choose "Run as administrator",
+echo or start an elevated terminal and run the command again.
+echo.
+pause
 exit /b 1

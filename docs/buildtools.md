@@ -11,15 +11,36 @@ Related documents:
 | Document | Contents |
 | --- | --- |
 | [AGENTS.md](../AGENTS.md) | Agent reading protocol, subject guides, and documentation map. |
-| [GenXdev.PWA-custom-powershell-plugin.md](./GenXdev.PWA-custom-powershell-plugin.md) | PowerShell build hooks for every build phase. |
-| [GenXdev.PWA-typescript-compile-plugin.md](./GenXdev.PWA-typescript-compile-plugin.md) | TypeScript, Worker, Service Worker, and WebAssembly compilation. |
-| [GenXdev.PWA-pwa-style-bundler-plugin.md](./GenXdev.PWA-pwa-style-bundler-plugin.md) | CSS collection, bundling, minification, and formatting. |
-| [GenXdev.PWA-pwa-meta-plugin.md](./GenXdev.PWA-pwa-meta-plugin.md) | Application images, manifest, metadata, HTML head, oEmbed, robots, sitemap, and server configuration. |
-| [GenXdev.PWA-pwa-assets-deployment-plugin.md](./GenXdev.PWA-pwa-assets-deployment-plugin.md) | Output copying, content hashing, reference rewriting, and service-worker file lists. |
-| [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md) | Standard and project deployment questions, profiles, Cloudflare handling, DPAPI secrets, and transports. |
+| [buildtools-plugins-custompowershell.md](./buildtools-plugins-custompowershell.md) | PowerShell build hooks for every build phase. |
+| [buildtools-plugins-typescriptcompile.md](./buildtools-plugins-typescriptcompile.md) | TypeScript, Worker, Service Worker, and WebAssembly compilation. |
+| [buildtools-plugins-pwa-stylebundler.md](./buildtools-plugins-pwa-stylebundler.md) | CSS collection, bundling, minification, and formatting. |
+| [buildtools-plugins-pwa-meta.md](./buildtools-plugins-pwa-meta.md) | Application images, manifest, metadata, HTML head, oEmbed, robots, sitemap, and server configuration. |
+| [buildtools-plugins-pwa-assetsdeployment.md](./buildtools-plugins-pwa-assetsdeployment.md) | Output copying, content hashing, reference rewriting, and service-worker file lists. |
+| [buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md) | Standard and project deployment questions, profiles, Cloudflare handling, DPAPI secrets, and transports. |
 | [docs/README.md](./README.md) | Runtime configuration, reverse-proxy rules, deployment checklist, and verification steps. |
 
 `DataStorePlugin` is not used by this repository and is not documented here.
+
+## Contents
+
+- [Repository build configuration](#repository-build-configuration)
+- [Toolchain bootstrap](#toolchain-bootstrap)
+  - [Entry points](#entry-points)
+  - [Platform bootstrap (`ensuretoolchain.cmd`)](#platform-bootstrap-ensuretoolchaincmd)
+  - [PowerShell bootstrap (`ensuretoolchain.ps1`)](#powershell-bootstrap-ensuretoolchainps1)
+  - [Generated reference and validation](#generated-reference-and-validation)
+- [Build configuration](#build-configuration)
+  - [Configuration file](#configuration-file)
+    - [Build modes](#build-modes)
+    - [Build phases](#build-phases)
+  - [Root options](#root-options)
+    - [File inclusion and exclusion](#file-inclusion-and-exclusion)
+    - [Logging category flags](#logging-category-flags)
+  - [Plugins](#plugins)
+- [Plugin reference](#plugin-reference)
+- [Build command switches](#build-command-switches)
+- [Minimal configuration example](#minimal-configuration-example)
+- [See Also](#see-also)
 
 ## Repository build configuration
 
@@ -42,17 +63,25 @@ build -Project repeaters -ChangeDeployProfile
 build -Project aprsserver -DeployProfile aprs -Deploy
 ```
 
-Non-deploy builds are always optimized. With `-Deploy`, build mode comes from
-`-Optimized`/`-Unoptimized` when supplied or the `.PWA-configuration.json`
-`Optimize` default; the deploy wizard does not ask `Optimized`. An existing
-profile `Optimized` value is applied when present, with explicit switches
-winning, and `-ChangeDeployProfile` includes `Optimized` in the profile editor.
-`-DeployProfile <name>` selects the project-local profile and applies the same
-name to every selected target; `-Deploy` without a profile name opens the
-profile selection menu for each selected project. `-ChangeDeployProfile`
-manages profiles for each selected target project, and `-NonInteractive`
-disables prompts for CI. See
-[DeploymentPlugin](./GenXdev.PWA-deployment-plugin.md#44-selection-management-and-resolution)
+`-Optimized` and `-UnOptimized` are mutually exclusive and override build
+mode:
+
+- Interactive `-Deploy` runs use the selected profile's `Optimized` value (or
+  the `.PWA-configuration.json` `Optimize` default) unless an explicit switch
+  overrides it.
+- Non-interactive `-Deploy` runs without `-DeployProfile` default to
+  unoptimized unless `-Optimized` is passed.
+- Non-deploy builds are optimized unless `-UnOptimized` is passed.
+- The deploy wizard does not ask `Optimized`; `-ChangeDeployProfile` includes
+  it in the profile editor.
+- `-DeployProfile <name>` selects the project-local profile and applies the
+  same name to every selected target; `-Deploy` without a profile name opens the
+  profile selection menu for each selected project.
+- `-ChangeDeployProfile` manages profiles for each selected target project, and
+  `-NonInteractive` disables prompts for CI.
+
+See
+[DeploymentPlugin](./buildtools-plugins-deployment.md#44-selection-management-and-resolution)
 for profile behavior.
 
 ## Toolchain bootstrap
@@ -75,6 +104,9 @@ For the repository build commands, see the
 | [`buildscripts/ensuretoolchain.ps1`](../buildscripts/ensuretoolchain.ps1) | PowerShell bootstrap that ensures the GenXdev.PWA module and required Node.js tools are available. |
 | [`buildscripts/build.ps1`](../buildscripts/build.ps1) / [`buildscripts/cli.ps1`](../buildscripts/cli.ps1) | Entry scripts for the build wrapper and its interactive help. |
 
+For the Visual Studio Code launcher ([openide.cmd](../openide.cmd)), workspace
+tasks, and terminal profile bootstrap, see [vscode.md](./vscode.md).
+
 ### Platform bootstrap (`ensuretoolchain.cmd`)
 
 `ensuretoolchain.cmd` performs the Windows-level checks before any PowerShell
@@ -84,10 +116,15 @@ build script runs:
   `AMD64` or `PROCESSOR_ARCHITEW6432` set to `AMD64`, and the registry major
   version must be 10 or higher).
 - Finds `pwsh.exe` in the standard Program Files, LocalAppData, or `PATH`
-  locations and verifies that its version is at least 7.7.0. If no compatible
-  PowerShell is found, it downloads the PowerShell 7.7.0 win-x64 ZIP from
-  GitHub, extracts it to `%LOCALAPPDATA%\Programs\PowerShell\7`, and adds that
-  folder to the user `PATH`.
+  locations and verifies that its version is at least 7.7.0.
+- If no compatible PowerShell is found, it downloads the PowerShell 7.7.0
+  win-x64 ZIP from GitHub and extracts it to `%ProgramFiles%\PowerShell\7`
+  using an elevated helper process.
+  - When not already elevated it requests UAC through `powershell.exe`, or an
+    existing `pwsh.exe` when `powershell.exe` is unavailable.
+  - If neither is available it prints a first-time elevation message, pauses,
+    and exits.
+  - After installation it adds that folder to the user `PATH`.
 - Runs the target script with `-NoProfile -NoLogo -MTA -ExecutionPolicy
   Bypass`. The optional `-NoExit` argument is passed through for the interactive
   CLI.
@@ -97,11 +134,13 @@ build script runs:
 `ensuretoolchain.ps1` runs with PowerShell 7.7+ and performs these checks:
 
 1. Sets the execution policy to `RemoteSigned` in the first available scope
-   (`LocalMachine`, `CurrentUser`, or `Process`).
+   (`LocalMachine`, `CurrentUser`, or `Process`), places `$PSHOME\Modules`
+   first in `PSModulePath`, and adds the running PowerShell directory to the
+   user `PATH` when missing.
 2. Detects legacy solution-root `.private/deployment` profiles, drafts, and
    DPAPI secrets and migrates them once into the project-local deployment
    stores with `buildscripts/migrate-legacy-deployment.ps1`.
-3. Looks for exactly `GenXdev.PWA` version 3.43.0. If missing, it installs that
+3. Looks for exactly `GenXdev.PWA` version 3.44.0. If missing, it installs that
    version from PSGallery for the current user (ensuring the NuGet provider and
    PSGallery repository exist and marking PSGallery trusted), deletes an
    existing [`docs/reference-genXdev.cmdlets.json`](./reference-genXdev.cmdlets.json)
@@ -121,6 +160,13 @@ build script runs:
 | `GenXdev.PWA\EnsureTypeScript` | TypeScript (`tsc`) is installed in the user npm prefix and available on the session `PATH`. |
 | `GenXdev.PWA\EnsureRollup` | Rollup is installed locally in the project folder. |
 | `GenXdev.PWA\EnsureEsbuild` | esbuild is installed locally in the project folder. |
+
+7. Imports `buildscripts/build.psm1` globally when present, exposing the
+   `build` wrapper and optional branch helpers in the current PowerShell
+   session.
+8. When not running under `CI`, installs or updates the VS Code terminal
+   bootstrap hook in the current user's PowerShell profile; see
+   [vscode.md](./vscode.md).
 
 The module also provides the orchestrator `EnsureGenXdevPwaToolChain` and
 additional toolchain helpers (`EnsureCSharpier`, `EnsureAssemblyScript`,
@@ -331,12 +377,12 @@ missing required property stops the build with an error.
 
 | Plugin | Document |
 | --- | --- |
-| `CustomPowerShellPlugin` | [GenXdev.PWA-custom-powershell-plugin.md](./GenXdev.PWA-custom-powershell-plugin.md) |
-| `TypescriptCompile` | [GenXdev.PWA-typescript-compile-plugin.md](./GenXdev.PWA-typescript-compile-plugin.md) |
-| `PWAStyleBundlerPlugin` | [GenXdev.PWA-pwa-style-bundler-plugin.md](./GenXdev.PWA-pwa-style-bundler-plugin.md) |
-| `PWAMetaPlugin` | [GenXdev.PWA-pwa-meta-plugin.md](./GenXdev.PWA-pwa-meta-plugin.md) |
-| `PWAAssetsDeployment` | [GenXdev.PWA-pwa-assets-deployment-plugin.md](./GenXdev.PWA-pwa-assets-deployment-plugin.md) |
-| `DeploymentPlugin` | [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md) |
+| `CustomPowerShellPlugin` | [buildtools-plugins-custompowershell.md](./buildtools-plugins-custompowershell.md) |
+| `TypescriptCompile` | [buildtools-plugins-typescriptcompile.md](./buildtools-plugins-typescriptcompile.md) |
+| `PWAStyleBundlerPlugin` | [buildtools-plugins-pwa-stylebundler.md](./buildtools-plugins-pwa-stylebundler.md) |
+| `PWAMetaPlugin` | [buildtools-plugins-pwa-meta.md](./buildtools-plugins-pwa-meta.md) |
+| `PWAAssetsDeployment` | [buildtools-plugins-pwa-assetsdeployment.md](./buildtools-plugins-pwa-assetsdeployment.md) |
+| `DeploymentPlugin` | [buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md) |
 
 The repeaters project uses `CustomPowerShellPlugin`, `TypescriptCompile`,
 `PWAStyleBundlerPlugin`, `PWAMetaPlugin`, and `PWAAssetsDeployment`;
@@ -445,11 +491,11 @@ These switches on `Build-PWAProject` override or augment the configuration:
 
 ## See Also
 
-- [CustomPowerShellPlugin](./GenXdev.PWA-custom-powershell-plugin.md) — PowerShell build hooks
-- [TypescriptCompile](./GenXdev.PWA-typescript-compile-plugin.md) — TypeScript and WebAssembly compilation
-- [PWAStyleBundlerPlugin](./GenXdev.PWA-pwa-style-bundler-plugin.md) — CSS bundling
-- [PWAMetaPlugin](./GenXdev.PWA-pwa-meta-plugin.md) — metadata, images, and server files
-- [PWAAssetsDeployment](./GenXdev.PWA-pwa-assets-deployment-plugin.md) — asset deployment and rewriting
-- [DeploymentPlugin](./GenXdev.PWA-deployment-plugin.md) — deployment profiles, secrets, and transports
+- [CustomPowerShellPlugin](./buildtools-plugins-custompowershell.md) — PowerShell build hooks
+- [TypescriptCompile](./buildtools-plugins-typescriptcompile.md) — TypeScript and WebAssembly compilation
+- [PWAStyleBundlerPlugin](./buildtools-plugins-pwa-stylebundler.md) — CSS bundling
+- [PWAMetaPlugin](./buildtools-plugins-pwa-meta.md) — metadata, images, and server files
+- [PWAAssetsDeployment](./buildtools-plugins-pwa-assetsdeployment.md) — asset deployment and rewriting
+- [DeploymentPlugin](./buildtools-plugins-deployment.md) — deployment profiles, secrets, and transports
 - [Root README](../README.md) — repository overview and build quickstart
 - [docs/README.md](./README.md) — runtime and deployment guide

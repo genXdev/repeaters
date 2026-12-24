@@ -12,6 +12,41 @@ The app is a rewrite of the old PC7X AngularJS status map, using a dependency-le
 keeps the familiar map view and behavior of the original client and adds a
 modern PWA shell, offline support, and an own APRS backend.
 
+<hr/>
+
+A Progressive Web App (PWA) is a type of application built with standard web technologies (HTML, CSS, and JavaScript)
+that is delivered through the web but can be installed on a user's device to function much like a native app.
+
+Essentially, it combines the reach and accessibility of a website with the look, feel, and capabilities of a traditional mobile or desktop application. Once installed, a PWA gets its own icon on the home screen or taskbar and opens in a standalone window, separate from the browser's interface.
+
+Unlike a regular website, a PWA can work offline, send push notifications, and access certain hardware features, providing a more reliable and integrated user experience. Because it is built on a single codebase, it can run on any device and be updated directly on the web, bypassing the need for app store submissions.
+
+<hr/>
+
+## Contents
+
+- [What it shows](#what-it-shows)
+- [Deployments](#deployments)
+- [Contributing](#contributing)
+  - [Workflow for contributors](#workflow-for-contributors)
+- [Project layout](#project-layout)
+- [Documentation](#documentation)
+- [Getting started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Quick start](#quick-start)
+  - [What you configure with the wizzard](#what-you-configure-with-the-wizzard)
+- [Building](#building)
+- [build cmdlet parameter reference](#build-cmdlet-parameter-reference)
+  - [What the build pipeline does](#what-the-build-pipeline-does)
+- [Developer setup vs live deployment](#developer-setup-vs-live-deployment)
+- [CORS and reverse proxies](#cors-and-reverse-proxies)
+  - [The problem](#the-problem)
+  - [Same-origin reverse proxy](#same-origin-reverse-proxy)
+  - [Preferred long-term: enable CORS at the upstreams](#preferred-long-term-enable-cors-at-the-upstreams)
+  - [Local development until CORS is available](#local-development-until-cors-is-available)
+  - [Guidelines](#guidelines)
+- [License](#license)
+
 ## What it shows
 
 <img src="./projects/repeaters/assets/images/screenshots/.landscape.png" height="400" />
@@ -52,9 +87,10 @@ This project is maintained by volunteers and contributors of Hobbyscoop.
 
 `main` is protected: direct pushes, force pushes, and branch deletion are
 blocked. All changes enter `main` through a pull request that must pass the
-**Build** workflow (`make.cmd` on `windows-2025`). No reviewer approval is
-required; merge with **Squash and merge** once the check passes, or enable
-auto-merge before it finishes.
+**Build** workflow (`make.cmd` on `windows-2025`). Collaborators with write
+access need no reviewer approval and can merge with **Squash and merge** once
+the check passes, or enable auto-merge before it finishes. Fork pull requests
+from contributors without write access require maintainer approval.
 
 Collaborators with write access push branches directly to this repository.
 Contributors without write access fork the repository and open a pull request
@@ -78,11 +114,13 @@ Short version:
    error on the same branch, commit, and push again. If a first pull request
    from a fork is waiting for workflow approval, ask a maintainer to approve
    the workflow run.
-4. When **Build** passes, click **Squash and merge** and confirm, or click
-   **Enable auto-merge** (choose **Squash and merge** if asked), then
-   **Confirm auto-merge**. If the pull request has conflicts or is out of date
-   with `main`, rebase your branch as described in **Resolve PR conflicts** in
-   your recurring workflow document.
+4. When **Build** passes, collaborators with write access can click
+   **Squash and merge** and confirm, or enable auto-merge; fork pull requests
+   need maintainer approval before merging. If the pull request has conflicts
+   or is out of date with `main`, rebase your branch as described in
+   [Resolve PR conflicts](docs/git-reference-contributers-workflow.md#resolve-pr-conflicts)
+   or the
+   [fork contributor conflict guide](docs/git-reference-no-writeaccess-users-workflow.md#resolve-pr-conflicts).
 5. After the merge, update `main`, delete the local branch with
    `git branch -D` (required because **Squash and merge** creates a new commit
    on `main`), and run `git fetch --prune`.
@@ -114,19 +152,28 @@ commands in detail.
 | [docs/README.md](docs/README.md) | Runtime configuration, reverse-proxy rules, feature guide index, deployment checklist, and verification steps |
 | [docs/changelog.md](docs/changelog.md) | Changelog of the current branch changes |
 | [docs/feature-aprsserver.md](docs/feature-aprsserver.md) | APRS server requirements, runtime behavior, deployment, configuration, and Linux installation |
-| [docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) | General GenXdev.PWA reference: toolchain bootstrap, build pipeline, configuration, and plugin index |
-| [docs/GenXdev.PWA-custom-powershell-plugin.md](docs/GenXdev.PWA-custom-powershell-plugin.md) | CustomPowerShellPlugin hook configuration and repository hooks |
-| [docs/GenXdev.PWA-typescript-compile-plugin.md](docs/GenXdev.PWA-typescript-compile-plugin.md) | TypescriptCompile targets, options, shared-source modes, and behavior |
-| [docs/GenXdev.PWA-pwa-style-bundler-plugin.md](docs/GenXdev.PWA-pwa-style-bundler-plugin.md) | PWAStyleBundlerPlugin CSS bundles and formatting |
-| [docs/GenXdev.PWA-pwa-meta-plugin.md](docs/GenXdev.PWA-pwa-meta-plugin.md) | PWAMetaPlugin images, manifest, metadata, robots, sitemap, and server files |
-| [docs/GenXdev.PWA-pwa-assets-deployment-plugin.md](docs/GenXdev.PWA-pwa-assets-deployment-plugin.md) | PWAAssetsDeployment copying, hashing, and reference rewriting |
-| [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md) | DeploymentPlugin standard and project questions, profiles, Cloudflare handling, secrets, transports, and repeater API topology |
-| [docs/feature-repeater-profile-data.md](docs/feature-repeater-profile-data.md) | Runtime profile data, profile resolution, and `profileOverrides` |
-| [docs/feature-repeater-timeline.md](docs/feature-repeater-timeline.md) | History sources, telemetry reconstruction, timeline events and audio, and parrot mode |
-| [docs/feature-site-info-and-audio.md](docs/feature-site-info-and-audio.md) | Site-info sidebar images, transmitter selection, and audio level meters |
-| [docs/feature-signal-presenters.md](docs/feature-signal-presenters.md) | Signal bars/circles, offsets, duplicate-site handling, and receiver interaction events |
+| [docs/buildtools.md](docs/buildtools.md) | General GenXdev.PWA reference: toolchain bootstrap, build pipeline, configuration, and plugin index |
+| [docs/buildtools-plugins-custompowershell.md](docs/buildtools-plugins-custompowershell.md) | CustomPowerShellPlugin hook configuration and repository hooks |
+| [docs/buildtools-plugins-typescriptcompile.md](docs/buildtools-plugins-typescriptcompile.md) | TypescriptCompile targets, options, shared-source modes, and behavior |
+| [docs/buildtools-plugins-pwa-stylebundler.md](docs/buildtools-plugins-pwa-stylebundler.md) | PWAStyleBundlerPlugin CSS bundles and formatting |
+| [docs/buildtools-plugins-pwa-meta.md](docs/buildtools-plugins-pwa-meta.md) | PWAMetaPlugin images, manifest, metadata, robots, sitemap, and server files |
+| [docs/buildtools-plugins-pwa-assetsdeployment.md](docs/buildtools-plugins-pwa-assetsdeployment.md) | PWAAssetsDeployment copying, hashing, and reference rewriting |
+| [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md) | DeploymentPlugin standard and project questions, profiles, Cloudflare handling, secrets, transports, and repeater API topology |
+| [docs/feature-repeater-profile-data.md](docs/feature-repeater-profile-data.md) | Runtime profile data, `profileOverrides`, `pluginDefaults`, image resolution, and the `repeater-info.json` schema |
+| [docs/feature-plugins.md](docs/feature-plugins.md) | Plugin framework, lifecycle, shared menu/layout behavior, and plugin guide index |
+| [docs/feature-plugin-timeline.md](docs/feature-plugin-timeline.md) | Timeline playback, live audio coordination, and parrot mode plugin functionality |
+| [docs/feature-plugin-receiver-bars.md](docs/feature-plugin-receiver-bars.md) | Receiver bars plugin functionality |
+| [docs/feature-plugin-receiver-circles.md](docs/feature-plugin-receiver-circles.md) | Receiver circles plugin functionality |
+| [docs/feature-plugin-tx-circles.md](docs/feature-plugin-tx-circles.md) | TX circles plugin functionality |
+| [docs/feature-plugin-stations.md](docs/feature-plugin-stations.md) | Stations plugin functionality: APRS/EchoLink sidebar and tracks |
+| [docs/feature-plugin-site-info.md](docs/feature-plugin-site-info.md) | Site info plugin functionality |
+| [docs/feature-plugin-audio-levels.md](docs/feature-plugin-audio-levels.md) | Audio levels plugin functionality |
+| [docs/feature-plugin-multilateration.md](docs/feature-plugin-multilateration.md) | Multilateration plugin functionality |
+| [docs/feature-plugin-measure.md](docs/feature-plugin-measure.md) | Measure plugin functionality |
+| [docs/feature-plugin-search.md](docs/feature-plugin-search.md) | Search plugin functionality |
 | [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) | Image resolver, image manifest, missing coverage images, and SVG-map icons |
 | [docs/feature-map-status.md](docs/feature-map-status.md) | Map status label for service worker updates and offline endpoints |
+| [docs/vscode.md](docs/vscode.md) | Visual Studio Code launcher, workspace tasks, and terminal bootstrap |
 | [AGENTS.md](AGENTS.md) | Agent reading protocol, subject guides, and documentation map for contributors and AI assistants |
 
 ## Getting started
@@ -134,7 +181,7 @@ commands in detail.
 ### Prerequisites
 
 1. 64-bit Windows 10+. The build bootstrap installs all build tools seamlessly;
-   see [docs/GenXdev.PWA.md#toolchain-bootstrap](docs/GenXdev.PWA.md#toolchain-bootstrap).
+   see [docs/buildtools.md#toolchain-bootstrap](docs/buildtools.md#toolchain-bootstrap).
 2. A static web server, preferably with TLS (letsencrypt or otherwise)
 3. Apache with mod_rewrite + mod_headers or IIS with Application Request Routing (ARR) module
 4. A Google Maps JavaScript API key enabled for Maps JavaScript API. Get your key
@@ -150,15 +197,21 @@ commands in detail.
 
 1. **Build locally.** Open the interactive build CLI and build:
 
-   ```powershell
+   ```bat
    .\opencli.cmd
+   ```
+
+   From the opened PowerShell session:
+
+   ```powershell
    build -Project repeaters
    ```
 
    On a fresh checkout, run `.\make.cmd` once first to initialize the toolchain
    and generated build files, handling any setup/UAC prompts. Non-deploy builds
-   are always optimized; `.\make.cmd` runs the same optimized build used by CI.
-   Output is written to `build/projects/repeaters/`.
+   are optimized unless `-UnOptimized` is passed; `.\make.cmd` runs the same
+   optimized build used by CI. Output is written to
+   `build/projects/repeaters/`.
 
 2. **Create a deployment profile when you publish** (or need a specific site
    flavor):
@@ -168,30 +221,35 @@ commands in detail.
    ```
 
    Profile management runs per selected project when no `-Project` filter is
-   given, or for the targeted project(s). The profile editor first
-   asks whether to configure `All settings` with the guided wizard or `Select a
-   setting` in the manual menu; questions and groups show their configured
-   descriptions above them with a colored project header. From there you can
-   edit settings, clone or start from scratch, save, set the default, or delete
-   a profile. A missing profile or first `-Deploy` opens the question-tree
-   wizard; the `-Deploy` profile
-   selection menu lists existing profiles plus `+ New profile`, which prompts
-   for a new name and runs the wizard. The repeaters tree covers
-   build mode, site URL, robots, virtual directory, service worker scope,
-   redirects, Maps key, repeater API topology, and deployment transport. Use
-   `OpenSsh` with your existing OpenSSH configuration, ssh-agent, keys, and
-   certificates, optionally with a stored `Password` secret supplied through the
-   plugin's ephemeral askpass helper. Leaving `Password` empty requires
-   non-interactive SSH config, ssh-agent, key, or certificate authentication; an
-   unset optional password is not prompted again during deployment. Profiles
-   and DPAPI-encrypted secrets live in
-   the project's ignored `.private/deployment/` folder
-   (`projects/repeaters/.private/deployment/`); drafts are saved while editing.
-   Profile files contain no passwords or API keys. The wizard prompts for the
-   Maps key when no stored secret is available. On the first
-   `ensuretoolchain.ps1` run, legacy solution-root `.private/deployment`
-   profiles, drafts, and secrets are migrated into the project stores.
-   See [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md) for all options.
+   given, or for the targeted project(s):
+
+   - `-ChangeDeployProfile` first offers `All settings` (guided wizard) or
+     `Select a setting` (manual menu). Questions and groups show their
+     configured descriptions above them with a colored project header. From
+     there you can edit settings, clone or start from scratch, save, set the
+     default, or delete a profile.
+   - A missing profile or first `-Deploy` opens the question-tree wizard. The
+     `-Deploy` profile selection menu lists existing profiles plus
+     `+ New profile`, which prompts for a new name and runs the wizard.
+   - The repeaters tree covers build mode, site URL, robots, virtual directory,
+     service worker scope, redirects, Maps key, repeater API topology, and
+     deployment transport.
+   - Use `OpenSsh` with your existing OpenSSH configuration, ssh-agent, keys,
+     and certificates, optionally with a stored `Password` secret supplied
+     through the plugin's ephemeral askpass helper. Leaving `Password` empty
+     requires non-interactive SSH config, ssh-agent, key, or certificate
+     authentication; an unset optional password is not prompted again during
+     deployment.
+   - Profiles and DPAPI-encrypted secrets live in the project's ignored
+     `.private/deployment/` folder
+     (`projects/repeaters/.private/deployment/`); drafts are saved while
+     editing. Profile files contain no passwords or API keys. The wizard
+     prompts for the Maps key when no stored secret is available.
+   - On the first `ensuretoolchain.ps1` run, legacy solution-root
+     `.private/deployment` profiles, drafts, and secrets are migrated into the
+     project stores.
+
+   See [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md) for all options.
 
 3. **Build and deploy with a profile:**
 
@@ -199,15 +257,21 @@ commands in detail.
    build -Project repeaters -DeployProfile '<profile>' -Deploy
    ```
 
-   With `-Deploy`, build mode comes from `-Optimized`/`-Unoptimized` or the
-   `.PWA-configuration.json` `Optimize` default; the deploy wizard does not ask
-   `Optimized`. An existing profile `Optimized` value is applied when present
-   (explicit switches win), and `-ChangeDeployProfile` includes it in the
-   editor. Non-deploy builds are always optimized.
-   `-Deploy` without a profile name opens the profile menu for each selected
-   project. `-DeployProfile <name>` applies the same profile name to every
-   selected target; use separate targeted commands or per-project defaults for
-   different names. Add `-Verbose` to show build and deployment details.
+   - `-Optimized` and `-UnOptimized` override the build mode and cannot be
+     combined.
+   - Interactive `-Deploy` runs use the selected profile's `Optimized` value
+     unless a switch overrides it; non-interactive `-Deploy` without
+     `-DeployProfile` defaults to unoptimized unless `-Optimized` is passed.
+   - The deploy wizard does not ask `Optimized`; `-ChangeDeployProfile`
+     includes it. See
+     [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md)
+     for profile rules.
+   - `-Deploy` without a profile name opens the profile menu for each selected
+     project.
+   - `-DeployProfile <name>` applies the same profile name to every selected
+     target; use separate targeted commands or per-project defaults for
+     different names.
+   - Add `-Verbose` to show build and deployment details.
 
    The APRS server has its own project profiles and deploy command:
 
@@ -225,7 +289,7 @@ commands in detail.
    See [docs/feature-aprsserver.md](docs/feature-aprsserver.md#configuration) and
    [docs/README.md](docs/README.md#aprs-server).
 
-### What you configure
+### What you configure with the wizzard
 
 - [`projects/repeaters/.defaults-config/repeaters.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/repeaters.json)
   — tracked repeater registry template. Profiles enable repeaters and set
@@ -247,8 +311,8 @@ commands in detail.
   or `Custom`). The APRS server is a separate project with its own profiles and
   declarative `PostDeploy` OpenSSH recipe; APRS OpenSSH deployments attempt to
   restart `genxdev-aprs-ingest` after upload. See
-  [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md) and
-  [GenXdev.PWA-pwa-meta-plugin.md](docs/GenXdev.PWA-pwa-meta-plugin.md#robots).
+  [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md) and
+  [buildtools-plugins-pwa-meta.md](docs/buildtools-plugins-pwa-meta.md#robots).
 
 ## Building
 
@@ -256,17 +320,19 @@ The build is driven by the
 [GenXdev.PWA](https://www.powershellgallery.com/packages/GenXdev.PWA/) PowerShell
 module, which turns the raw TypeScript sources and assets into a clean static
 PWA website. The toolchain runs on **Windows** with **PowerShell 7.7+**; the
-bootstrap script makes PowerShell, the GenXdev.PWA module and all build tools available automatically. See [docs/GenXdev.PWA.md#toolchain-bootstrap](docs/GenXdev.PWA.md#toolchain-bootstrap) for the toolchain bootstrap and [docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) for the build configuration reference and plugin behavior.
+bootstrap script makes PowerShell, the GenXdev.PWA module and all build tools available automatically. See [docs/buildtools.md#toolchain-bootstrap](docs/buildtools.md#toolchain-bootstrap) for the toolchain bootstrap and [docs/buildtools.md](docs/buildtools.md) for the build configuration reference and plugin behavior.
 
 Normal build (also used by CI):
 
-```powershell
+```bat
 .\make.cmd
 ```
 
+<hr/>
+
 For the interactive build CLI and its command help:
 
-```powershell
+```bat
 .\opencli.cmd
 ```
 
@@ -284,11 +350,38 @@ build -Project aprsserver -DeployProfile aprs -Deploy
 
 Use `build -?` for all parameters and options.
 
+<hr/>
+
+To open the solution in Visual Studio Code, run
+
+```bat
+.\openide.cmd
+```
+
+The solution Visual Studio Code profile has tasks for building,
+running Typescript compiler in watchmode and deployment.
+
+see [docs/vscode.md](docs/vscode.md) for workspace tasks and terminal setup.
+
+<hr/>
+
+The session also provides optional `New-Branch`, `Publish-Branch`, and
+`Cleanup-Branch` contributor helpers; see the
+[collaborator workflow](docs/git-reference-contributers-workflow.md#recommended-method-branch-helpers)
+or the
+[fork workflow](docs/git-reference-no-writeaccess-users-workflow.md#recommended-method-branch-helpers).
+
+<hr/>
+
+## build cmdlet parameter reference
+
 | Option | Description |
 | --- | --- |
 | `-Project <name>` | Limits the build to the named project under `projects/`. When omitted, all projects are processed, including `aprsserver`. |
-| `-DeployProfile <name>` | Selects a project-local profile for `-Deploy`; with multiple selected projects the same name is applied in each project's own store. Without `-Deploy` it is ignored for a plain optimized build. An unknown profile name in an interactive deploy reports `can't find deployment "NAME"` and starts the profile wizard. |
-| `-Deploy` | Publishes after a successful build using the selected profile. Build mode comes from `-Optimized`/`-Unoptimized` or the `.PWA-configuration.json` `Optimize` default; an existing profile `Optimized` value is applied when present (explicit switches win), and non-deploy builds are always optimized and use the tracked configuration. The deploy wizard does not ask `Optimized`. Without `-DeployProfile`, each selected project with profiles opens its own profile menu (existing profiles plus `+ New profile`). |
+| `-DeployProfile <name>` | Selects a project-local profile for `-Deploy`; with multiple selected projects the same name is applied in each project's own store. Without `-Deploy` it is ignored for a plain build. An unknown profile name in an interactive deploy reports `can't find deployment "NAME"` and starts the profile wizard. |
+| `-Optimized` | Forces an optimized build and overrides a profile `Optimized` setting; cannot be combined with `-UnOptimized`. |
+| `-UnOptimized` | Forces an unoptimized build and overrides a profile `Optimized` setting; cannot be combined with `-Optimized`. |
+| `-Deploy` | Publishes after a successful build using the selected profile. Interactive runs use the selected profile's `Optimized` value unless a switch overrides it; non-interactive runs without `-DeployProfile` default to unoptimized unless `-Optimized` is passed. Without `-DeployProfile`, each selected project with profiles opens its own profile menu (existing profiles plus `+ New profile`). |
 | `-ChangeDeployProfile` | Opens the profile manager for each selected project (`-Project repeaters`, `-Project aprsserver`, or both). Used alone it saves/exits without building; combined with `-Deploy` it continues with the selected profile. |
 | `-NonInteractive` | Disables all prompts. Use `-DeployProfile <name>` in CI. |
 | `-KeepProjectsBased` | Keeps the project path below the output root (`/projects/<ProjectName>/`) as the application base and service worker scope instead of `/`. |
@@ -321,17 +414,17 @@ the heavy lifting, so the repository stays plain source code:
 | **PWA metadata** | Generates the web manifest, icons and screenshots, `index.html` metadata, Open Graph / structured data, oEmbed JSON, `.well-known` origin associations, `robots.txt` (deny-all when `Robots.Index` is false, otherwise flavor-specific lines with project-root fallback), and `sitemap.xml` (flavor-specific custom entries with project-root fallback). |
 | **Service worker support** | Produces the service worker precache file list and registers the worker scope. |
 | **Web server configuration** | Generates `web.config` (IIS) and `.htaccess` (Apache) with MIME types (including `.kml`), cache headers, HTTPS redirects, security headers, CSP, and reverse-proxy rules from the live `PWAMetaPlugin` configuration, including profile settings applied by the project `0.5` hook (such as proxy rules derived from the profile's `Repeaters` topology). |
-| **Image manifest** | Generates `assets/images/image-manifest.json` mapping historical image names from the live profile to content-hashed files. This runs in the pre-deployment phase (`-Deploy`) through [`projects/repeaters/.powershell/7_PreDeployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/7_PreDeployment.ps1); see [docs/README.md](docs/README.md#project-files). |
+| **Image manifest** | Generates `assets/images/image-manifest.json` mapping historical image names from the live profile to content-hashed files. This runs in the pre-deployment phase (`-Deploy`) through [`projects/repeaters/.powershell/7_PreDeployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/7_PreDeployment.ps1); see [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md). |
 | **Optimization** | Minification and optional obfuscation for production builds, long-lived caching for hashed assets, and short cache headers for entry files. |
 | **Profile settings and runtime registry** | Before calling `Build-PWAProject`, the `build` wrapper copies tracked `.defaults-config/.PWA-configuration.json` and `repeaters.json` to ignored working files. With `-Deploy`, the `GenXdev.PWA` `DeploymentPlugin` asks standard `Transport`/`Cloudflare` questions before project questions, resolves the project-local profile, applies a profile `Optimized` setting when present, and runs `projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`; that hook applies the remaining profile metadata to the live `PWAMetaPlugin` configuration/state and writes the effective `repeaters.json` with the resolved Maps API key. APRS also applies a profile `Optimized` value when present and needs no `0.5` hook. |
-| **Deployment hooks** | The `GenXdev.PWA` `DeploymentPlugin` executes the configured transport (`None`, `Local`, `OpenSsh`, or `Custom`) after a successful build, then standard Cloudflare cache purge and URL warming when enabled (warming sends the profile `UserAgent` secret or a random `GenXDevWarmBot<10 uppercase letters>/1.0` value so parallel requests are not treated as a DDoS source). There is no project `8_Deployment.ps1`. The APRS project uses the standard questions and declarative `PostDeploy` OpenSSH recipe, which attempts to restart `genxdev-aprs-ingest` after upload; `Custom` scripts handle their own restart behavior. See [CustomPowerShellPlugin](docs/GenXdev.PWA-custom-powershell-plugin.md) and [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md). |
+| **Deployment hooks** | The `GenXdev.PWA` `DeploymentPlugin` executes the configured transport (`None`, `Local`, `OpenSsh`, or `Custom`) after a successful build, then standard Cloudflare cache purge and URL warming when enabled (warming sends the profile `UserAgent` secret or a random `GenXDevWarmBot<10 uppercase letters>/1.0` value so parallel requests are not treated as a DDoS source). There is no project `8_Deployment.ps1`. The APRS project uses the standard questions and declarative `PostDeploy` OpenSSH recipe, which attempts to restart `genxdev-aprs-ingest` after upload; `Custom` scripts handle their own restart behavior. See [CustomPowerShellPlugin](docs/buildtools-plugins-custompowershell.md) and [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md). |
 | **Incremental builds** | Caches build results and rebuilds only what changed unless `-Force` is given. |
 
 Never hand-edit generated files such as `image-manifest.json`,
 `WorkerLocations.ts`, `ApplicationConfiguration.ts`, `.htaccess`, `web.config`,
 or module manifests. [AGENTS.md](AGENTS.md) and its subject guides document the
 architecture and coding rules for contributors and AI assistants, and
-[docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) describes the build plugins and
+[docs/buildtools.md](docs/buildtools.md) describes the build plugins and
 generated files in detail.
 
 ## Developer setup vs live deployment
@@ -347,8 +440,8 @@ mode the repeaters `0.5` hook derives it from the active profile's `Repeaters`
 topology (or the tracked `.defaults-config/.PWA-configuration.json` default
 when no profile is configured) and applies it to the live `PWAMetaPlugin`
 configuration before the GenXdev.PWA build generates the rules (see
-[docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md) and
-[docs/GenXdev.PWA.md](docs/GenXdev.PWA-pwa-meta-plugin.md#webserver)).
+[docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md) and
+[docs/buildtools-plugins-pwa-meta.md](docs/buildtools-plugins-pwa-meta.md#webserver)).
 
 ### The problem
 
@@ -437,17 +530,20 @@ policy:
   in the generated runtime registry) allow each repeater to point at a
   different origin.
 
-When switching to direct CORS access, set `Repeaters.ApiMode` to `Direct` in
-the repeaters profile (with each repeater's `UpstreamOrigin` and
-`AprsBaseUrl`). The generated registry then uses the upstream origin as
-`apiBase` (for example `https://pi2nos.hamnet.nl/`) and absolute APRS
-endpoints, proxy rules are omitted, and the repeaters `0.5` hook adds the
-upstream origins to the live CSP `connect-src` and `media-src` directives.
-Additional origins can be added with the profile file's `CspOrigins`
-(advanced manual profile edit; `Direct` mode already adds its upstream/APRS
-origins automatically). Streaming and WHEP endpoints must send CORS headers
-as well, including handling the `OPTIONS` preflight for `POST
-/api/live/whep`.
+When switching to direct CORS access:
+
+- Set `Repeaters.ApiMode` to `Direct` in the repeaters profile (with each
+  repeater's `UpstreamOrigin` and `AprsBaseUrl`).
+- The generated registry uses the upstream origin as `apiBase` (for example
+  `https://pi2nos.hamnet.nl/`) and absolute APRS endpoints; proxy rules are
+  omitted.
+- The repeaters `0.5` hook adds the upstream origins to the live CSP
+  `connect-src` and `media-src` directives.
+- Additional origins can be added with the profile file's `CspOrigins`
+  (advanced manual profile edit; `Direct` mode already adds its upstream/APRS
+  origins automatically).
+- Streaming and WHEP endpoints must send CORS headers as well, including
+  handling the `OPTIONS` preflight for `POST /api/live/whep`.
 
 ### Local development until CORS is available
 
@@ -464,8 +560,8 @@ as well, including handling the `OPTIONS` preflight for `POST
 
 - Keep changes minimal and focused; follow [AGENTS.md](AGENTS.md) and its
   subject guides for architecture, styling, and build rules.
-- Run `.\make.cmd` or the type checks in the Building section before opening a
-  pull request. CI failures block merging.
+- Run `.\make.cmd` or the type checks in the [Building](#building) section
+  before opening a pull request. CI failures block merging.
 - Do not edit generated files or deploy artifacts by hand.
 - Do not commit secrets, API keys, deployment credentials, or local
   configuration such as `projects/aprsserver/config/config.php`.
