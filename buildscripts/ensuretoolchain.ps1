@@ -60,6 +60,8 @@ begin {
     }
 
     function Add-PowerShellToUserPath {
+        if ($env:REPEATERS_PWSH_FALLBACK -eq '1') { return }
+
         $pwshDirectory = Split-Path -Parent ([Environment]::ProcessPath)
         if ([string]::IsNullOrWhiteSpace($pwshDirectory)) { return }
 

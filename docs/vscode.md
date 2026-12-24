@@ -50,8 +50,11 @@ each recompilation refreshes the Problems view.
   VS Code detects for its built-in PowerShell profile. Existing PowerShell
   installations in other locations are left untouched but are no longer
   selected by `ensuretoolchain.cmd`; the Program Files directory is placed first
-  in the user `PATH`. Installed VS Code `bin` directories are also added to
-  `PATH` when missing.
+  in the user `PATH`. If a running PowerShell process is using the Program Files
+  installation while an upgrade is needed, the launcher leaves that directory
+  untouched and uses a temporary per-user copy under
+  `%LOCALAPPDATA%\Programs\PowerShell\repeaters-<version>` for that run.
+  Installed VS Code `bin` directories are also added to `PATH` when missing.
 - [.vscode/settings.json](../.vscode/settings.json) selects the workspace
   PowerShell terminal profile and sets `terminal.integrated.cwd` to the
   repository root.

@@ -63,7 +63,10 @@
   `%ProgramFiles%\PowerShell\7` using an elevated helper, request UAC when
   needed, report first-run elevation guidance, and resolve only the standard
   Program Files installation while leaving installations in other locations
-  untouched. Updated `ensuretoolchain.ps1` to pin `GenXdev.PWA` 3.44.0, place
+  untouched; if that Program Files installation is in use during an upgrade,
+  the launcher uses a temporary per-user copy for that run instead of
+  disturbing the running installation. Updated `ensuretoolchain.ps1` to pin
+  `GenXdev.PWA` 3.44.0, place
   the running PowerShell directory first in the user `PATH`, put
   `$PSHOME\Modules` first in `PSModulePath`, import `build.psm1`, and maintain
   the VS Code terminal bootstrap profile hook at the top of the user profile.

@@ -14,6 +14,7 @@ set "MIN_PWSH_VERSION=7.7.0"
 set "PWSH="
 set "PWSH_OK="
 set "PWSH_VERSION="
+set "PWSH_FALLBACK="
 
 rem Internal elevation helper mode: install PowerShell 7 into Program Files.
 if /i "%~1"=="--install-pwsh-elevated" goto :install_pwsh_elevated
@@ -55,7 +56,7 @@ call :find_pwsh
 if defined PWSH_OK goto :run_build
 
 call :install_pwsh
-call :find_pwsh
+if not defined PWSH_OK call :find_pwsh
 if not defined PWSH_OK goto :pwsh_failed
 goto :run_build
 
@@ -70,6 +71,8 @@ exit /b 1
 :run_build
 for %%I in ("%PWSH%") do set "PWSH_DIR=%%~dpI"
 set "PATH=%PWSH_DIR%;%PATH%"
+if defined PWSH_FALLBACK set "REPEATERS_PWSH_FALLBACK=1"
+if not defined PWSH_FALLBACK set "REPEATERS_PWSH_FALLBACK="
 echo [ensuretoolchain.cmd] Using PowerShell %PWSH_VERSION%: "%PWSH%"
 "%PWSH%" -NoProfile -NoLogo -MTA %PWSH_NOEXIT% -ExecutionPolicy Bypass -File "%BUILD_PS1%"%SCRIPT_ARGS%
 set "EXIT_CODE=%ERRORLEVEL%"
@@ -125,6 +128,8 @@ exit /b 0
 :install_pwsh
 echo [ensuretoolchain.cmd] PowerShell %MIN_PWSH_VERSION%+ was not found. Installing PowerShell %MIN_PWSH_VERSION%...
 set "PWSH_DEST=%ProgramFiles%\PowerShell\7"
+call :is_pwsh_dest_in_use
+if defined PWSH_DEST_IN_USE goto :install_pwsh_fallback
 call :is_elevated
 if defined IS_ELEVATED goto :install_pwsh_direct
 call :elevate_pwsh_install
@@ -135,6 +140,25 @@ call :download_extract_pwsh
 if errorlevel 1 exit /b 1
 :install_pwsh_finish
 call :register_pwsh_path
+exit /b 0
+
+:install_pwsh_fallback
+set "PWSH_FALLBACK=1"
+set "PWSH_DEST=%LOCALAPPDATA%\Programs\PowerShell\repeaters-%MIN_PWSH_VERSION%"
+echo [ensuretoolchain.cmd] The Program Files PowerShell installation is in use; installing PowerShell %MIN_PWSH_VERSION% to "%PWSH_DEST%"...
+if exist "%PWSH_DEST%\pwsh.exe" call :consider_pwsh "%PWSH_DEST%\pwsh.exe"
+if defined PWSH_OK exit /b 0
+call :download_extract_pwsh
+if errorlevel 1 exit /b 1
+call :consider_pwsh "%PWSH_DEST%\pwsh.exe"
+if not defined PWSH_OK exit /b 1
+exit /b 0
+
+:is_pwsh_dest_in_use
+set "PWSH_DEST_IN_USE="
+set "CHECK_PWSH_DEST=%PWSH_DEST%"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$dest=($env:CHECK_PWSH_DEST).TrimEnd('\') + '\'; $inUse=$false; foreach($process in @(Get-Process -Name pwsh -ErrorAction SilentlyContinue)){ try { $path=$process.Path } catch { $path=$null }; if ($path -and $path.StartsWith($dest, [System.StringComparison]::OrdinalIgnoreCase)) { $inUse=$true; break } }; if ($inUse) { exit 1 }" >nul 2>&1
+if errorlevel 1 set "PWSH_DEST_IN_USE=1"
 exit /b 0
 
 :install_pwsh_elevated
