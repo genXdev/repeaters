@@ -688,15 +688,11 @@ function Read-RepeatersSpectreSelection {
 function Read-RepeatersSpectreText {
     param(
         [Parameter(Mandatory = $true)][string] $Title,
-        [ScriptBlock] $Validator,
         [switch] $AllowEmpty
     )
 
     $prompt = [Spectre.Console.TextPrompt[string]]::new($Title, [System.StringComparer]::OrdinalIgnoreCase)
     $prompt.AllowEmpty = [bool]$AllowEmpty
-    if ($null -ne $Validator) {
-        $prompt.Validator = [System.Func[string, Spectre.Console.ValidationResult]] $Validator
-    }
 
     $value = GenXdev\Invoke-SpectrePrompt -Prompt $prompt
     Clear-RepeatersPendingInput
@@ -758,13 +754,7 @@ function Read-RepeatersCommitMessage {
                 return $clipboard
             }
             'Type a single-line commit message' {
-                $message = Read-RepeatersSpectreText -Title '[yellow]Commit message[/]' -Validator {
-                    param($value)
-                    if ([string]::IsNullOrWhiteSpace($value)) {
-                        return [Spectre.Console.ValidationResult]::Error('Enter a commit message, or choose Abort from the previous menu.')
-                    }
-                    return [Spectre.Console.ValidationResult]::Success()
-                }
+                $message = Read-RepeatersSpectreText -Title '[yellow]Commit message[/]'
                 if (-not [string]::IsNullOrWhiteSpace($message)) { return $message }
             }
             'Paste a multiline commit message' {
@@ -1279,19 +1269,7 @@ function New-Branch {
             Write-RepeatersPanel -Title 'Choose a branch topic' -Message (
                 "Enter a short topic for your work, for example: map-overlay`n`nThe branch name will become: $ownerName/<your-topic>`nLeave the answer empty and press Enter to abort.`n`nAllowed characters: letters, digits, dots, underscores, hyphens (must start with a letter or digit)."
             ) -Kind Info
-            $Topic = Read-RepeatersSpectreText -Title '[yellow]Branch topic[/]' -AllowEmpty -Validator {
-                param($value)
-                if ([string]::IsNullOrWhiteSpace($value)) {
-                    return [Spectre.Console.ValidationResult]::Success()
-                }
-                try {
-                    $null = ConvertTo-RepeatersGitBranchSegment -Value $value -Name 'topic'
-                    return [Spectre.Console.ValidationResult]::Success()
-                }
-                catch {
-                    return [Spectre.Console.ValidationResult]::Error($_.Exception.Message)
-                }
-            }
+            $Topic = Read-RepeatersSpectreText -Title '[yellow]Branch topic[/]' -AllowEmpty
             if ([string]::IsNullOrWhiteSpace($Topic)) {
                 Write-RepeatersPanel -Title 'Aborted' -Message 'No topic was entered. Nothing was changed.' -Kind Info
                 return
