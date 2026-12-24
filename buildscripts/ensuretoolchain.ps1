@@ -10,7 +10,21 @@ param (
 )
 
 begin {
-    Clear-Host
+    function Clear-BuildConsole {
+        if (-not [string]::IsNullOrWhiteSpace($env:CI) -or
+            [Console]::IsOutputRedirected -or
+            [Console]::IsInputRedirected) {
+            return
+        }
+
+        try {
+            Clear-Host -ErrorAction Stop
+        }
+        catch {
+        }
+    }
+
+    Clear-BuildConsole
 
     $AutoConsentAllPackages = $true
     $AutoConsent = $true
@@ -152,7 +166,7 @@ if ($env:TERM_PROGRAM -eq 'vscode' -or $env:VSCODE_PID -or $env:VSCODE_IPC_HOOK_
             Set-Location -LiteralPath $repeatersRoot
             & (Join-Path $repeatersRoot 'buildscripts\ensuretoolchain.ps1')
             Import-Module -Name (Join-Path $repeatersRoot 'buildscripts\build.psm1') -Force -DisableNameChecking -Global
-            Clear-Host
+            try { Clear-Host -ErrorAction Stop } catch { }
             build -?
         }
         catch {
@@ -232,7 +246,7 @@ if ($env:TERM_PROGRAM -eq 'vscode' -or $env:VSCODE_PID -or $env:VSCODE_IPC_HOOK_
 
     Write-Host "[build.ps1] Loading module $RequiredModuleName $($module.Version)..."
     Import-Module -Name $RequiredModuleName -RequiredVersion $RequiredModuleVersion -Force -Global
-    Clear-Host
+    Clear-BuildConsole
     if (-not (Test-Path -LiteralPath $referencePath -PathType Leaf)) {
         $genXdevModule = Get-Module -Name 'GenXdev'
         $cmdletsMetaPath = Join-Path $genXdevModule.ModuleBase 'cmdlets-meta.json'

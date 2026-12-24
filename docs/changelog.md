@@ -70,6 +70,8 @@
   the running PowerShell directory first in the user `PATH`, put
   `$PSHOME\Modules` first in `PSModulePath`, import `build.psm1`, and maintain
   the VS Code terminal bootstrap profile hook at the top of the user profile.
+  Console clearing is skipped when `CI` is set or console input/output is
+  redirected, so redirected CI builds do not fail on invalid console handles.
   Added `docs/vscode.md` and moved VS Code workspace details there.
 - Limited service worker auto-reload to updates of already-controlled pages so
   first-time installation no longer reloads the page; updated the service
