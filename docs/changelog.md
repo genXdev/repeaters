@@ -38,6 +38,9 @@
   partial failure states and next steps.
 - `Invoke-RepeatersGit` now uses a process wrapper with exact argument passing,
   separate stdout/stderr capture, UTF-8 encoding, and optional stdin.
+- Branch wizard text prompts no longer pass PowerShell validator script blocks
+  to Spectre.Console; input validation remains on the main PowerShell thread,
+  avoiding worker-thread runspace errors.
 - Added `-Optimized` and `-UnOptimized` switches to `build` as mutually
   exclusive parameter sets. Interactive `-Deploy` runs use the selected
   profile's `Optimized` value; non-interactive `-Deploy` runs without
