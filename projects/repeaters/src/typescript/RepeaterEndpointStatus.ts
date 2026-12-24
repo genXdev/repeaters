@@ -2,7 +2,15 @@ import type { RepeaterEndpointKey } from "./shared/RepeaterModels.js";
 
 export const RepeaterEndpointStatusChangedEventName: string = "repeater-endpoint-status-changed";
 
-export type RepeaterServiceKey = "aprs" | "signal" | "timeline" | "audio" | "profile" | "info" | "config";
+export type RepeaterServiceKey =
+  | "aprs"
+  | "signal"
+  | "timeline"
+  | "audio"
+  | "audiolevel"
+  | "profile"
+  | "info"
+  | "config";
 
 export interface RepeaterEndpointStatusDetail {
   repeaterId: string;
@@ -26,7 +34,7 @@ const endpointServiceKeys: Record<RepeaterEndpointKey, RepeaterServiceKey> = {
 };
 
 const serviceOrder: ReadonlyArray<RepeaterServiceKey> = [
-  "aprs", "signal", "timeline", "audio", "profile", "info", "config"
+  "aprs", "signal", "timeline", "audio", "audiolevel", "profile", "info", "config"
 ];
 
 const ClientFailureConfirmationCount: number = 2;
@@ -35,6 +43,7 @@ const serverOfflineEndpoints: Map<string, Set<RepeaterEndpointKey>> = new Map<st
 const clientOfflineEndpoints: Map<string, Set<RepeaterEndpointKey>> = new Map<string, Set<RepeaterEndpointKey>>();
 const clientFailureCounts: Map<string, Map<RepeaterEndpointKey, number>> =
   new Map<string, Map<RepeaterEndpointKey, number>>();
+const audioLevelOfflineRepeaters: Set<string> = new Set<string>();
 
 function normalizeRepeaterId(repeaterId: string): string {
   return repeaterId.toLowerCase();
@@ -55,15 +64,48 @@ function endpointsEqual(left: RepeaterEndpointKey[], right: RepeaterEndpointKey[
     left.every((endpoint: RepeaterEndpointKey): boolean => right.includes(endpoint));
 }
 
-function notifyIfChanged(repeaterId: string, previous: RepeaterEndpointKey[]): void {
-  const next: RepeaterEndpointKey[] = getCombinedOfflineEndpoints(repeaterId);
-  if (endpointsEqual(previous, next)) return;
+function servicesEqual(left: RepeaterServiceKey[], right: RepeaterServiceKey[]): boolean {
+  return left.length === right.length &&
+    left.every((service: RepeaterServiceKey): boolean => right.includes(service));
+}
+
+function getCombinedOfflineServices(repeaterId: string): RepeaterServiceKey[] {
+  const key: string = normalizeRepeaterId(repeaterId);
+  const services: Set<RepeaterServiceKey> = new Set<RepeaterServiceKey>();
+
+  for (const endpoint of getCombinedOfflineEndpoints(key)) {
+    services.add(endpointServiceKeys[endpoint]);
+  }
+
+  if (audioLevelOfflineRepeaters.has(key)) services.add("audiolevel");
+
+  return serviceOrder.filter((service: RepeaterServiceKey): boolean => services.has(service));
+}
+
+interface CombinedStatus {
+  endpoints: RepeaterEndpointKey[];
+  services: RepeaterServiceKey[];
+}
+
+function getCombinedStatus(repeaterId: string): CombinedStatus {
+  return {
+    endpoints: getCombinedOfflineEndpoints(repeaterId),
+    services: getCombinedOfflineServices(repeaterId)
+  };
+}
+
+function notifyIfChanged(repeaterId: string, previous: CombinedStatus): void {
+  const next: CombinedStatus = getCombinedStatus(repeaterId);
+  if (endpointsEqual(previous.endpoints, next.endpoints) &&
+      servicesEqual(previous.services, next.services)) {
+    return;
+  }
   if (typeof window === "undefined") return;
 
   window.dispatchEvent(new CustomEvent<RepeaterEndpointStatusDetail>(RepeaterEndpointStatusChangedEventName, {
     detail: {
       repeaterId: normalizeRepeaterId(repeaterId),
-      offlineEndpoints: next
+      offlineEndpoints: next.endpoints
     }
   }));
 }
@@ -73,7 +115,7 @@ export function setRepeaterServerOfflineEndpoints(
   offlineEndpoints: ReadonlyArray<RepeaterEndpointKey>
 ): void {
   const key: string = normalizeRepeaterId(repeaterId);
-  const previous: RepeaterEndpointKey[] = getCombinedOfflineEndpoints(key);
+  const previous: CombinedStatus = getCombinedStatus(key);
 
   if (offlineEndpoints.length === 0) {
     serverOfflineEndpoints.delete(key);
@@ -90,7 +132,7 @@ export function setRepeaterClientEndpointOffline(
   offline: boolean
 ): void {
   const key: string = normalizeRepeaterId(repeaterId);
-  const previous: RepeaterEndpointKey[] = getCombinedOfflineEndpoints(key);
+  const previous: CombinedStatus = getCombinedStatus(key);
 
   if (offline) {
     let failureCounts: Map<RepeaterEndpointKey, number> | undefined = clientFailureCounts.get(key);
@@ -127,19 +169,34 @@ export function setRepeaterClientEndpointOffline(
   notifyIfChanged(key, previous);
 }
 
+export function setRepeaterAudioLevelOffline(repeaterId: string, offline: boolean): void {
+  const key: string = normalizeRepeaterId(repeaterId);
+  const previous: CombinedStatus = getCombinedStatus(key);
+
+  if (offline) {
+    audioLevelOfflineRepeaters.add(key);
+  } else {
+    audioLevelOfflineRepeaters.delete(key);
+  }
+
+  notifyIfChanged(key, previous);
+}
+
 export function resetRepeaterClientEndpointStatuses(): void {
   const affected: Set<string> = new Set<string>([
     ...clientOfflineEndpoints.keys(),
-    ...clientFailureCounts.keys()
+    ...clientFailureCounts.keys(),
+    ...audioLevelOfflineRepeaters
   ]);
-  const previous: Map<string, RepeaterEndpointKey[]> = new Map<string, RepeaterEndpointKey[]>();
+  const previous: Map<string, CombinedStatus> = new Map<string, CombinedStatus>();
 
   for (const key of affected) {
-    previous.set(key, getCombinedOfflineEndpoints(key));
+    previous.set(key, getCombinedStatus(key));
   }
 
   clientOfflineEndpoints.clear();
   clientFailureCounts.clear();
+  audioLevelOfflineRepeaters.clear();
 
   for (const [key, before] of previous) {
     notifyIfChanged(key, before);
@@ -151,11 +208,5 @@ export function getRepeaterOfflineEndpoints(repeaterId: string): RepeaterEndpoin
 }
 
 export function getRepeaterOfflineServices(repeaterId: string): RepeaterServiceKey[] {
-  const services: Set<RepeaterServiceKey> = new Set<RepeaterServiceKey>();
-
-  for (const endpoint of getCombinedOfflineEndpoints(repeaterId)) {
-    services.add(endpointServiceKeys[endpoint]);
-  }
-
-  return serviceOrder.filter((service: RepeaterServiceKey): boolean => services.has(service));
+  return getCombinedOfflineServices(repeaterId);
 }

@@ -4,12 +4,28 @@
     Unattended bootstrap for the Repeaters build.
 .DESCRIPTION
     Runs under PowerShell 7.7.0+. Ensures the execution policy is RemoteSigned,
-    makes GenXdev.PWA 3.43.0 available, and imports it.
+    makes GenXdev.PWA 3.44.0 available, and imports it.
 #>
 param (
 )
 
 begin {
+    function Clear-BuildConsole {
+        if (-not [string]::IsNullOrWhiteSpace($env:CI) -or
+            [Console]::IsOutputRedirected -or
+            [Console]::IsInputRedirected) {
+            return
+        }
+
+        try {
+            Clear-Host -ErrorAction Stop
+        }
+        catch {
+        }
+    }
+
+    Clear-BuildConsole
+
     $AutoConsentAllPackages = $true
     $AutoConsent = $true
 
@@ -18,7 +34,7 @@ begin {
 
     $MinimumPSVersion = [version]'7.7.0'
     $RequiredModuleName = 'GenXdev.PWA'
-    $RequiredModuleVersion = [version]'3.43.0'
+    $RequiredModuleVersion = [version]'3.44.0'
     $referencePath = Join-Path $PSScriptRoot '..\docs\reference-genXdev.cmdlets.json'
 
     if ($PSVersionTable.PSVersion -lt $MinimumPSVersion) {
@@ -42,6 +58,50 @@ begin {
         Get-Module -ListAvailable -Name $RequiredModuleName |
             Where-Object { $_.Version -eq $RequiredModuleVersion } |
             Select-Object -First 1
+    }
+
+    function Set-PowerShellHomeModulePathFirst {
+        $psHomeModules = Join-Path $PSHOME 'Modules'
+        $normalized = $psHomeModules.TrimEnd('\')
+        $parts = @($env:PSModulePath -split ';' |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        $remaining = @($parts |
+            Where-Object { $_.TrimEnd('\') -ine $normalized })
+        $reordered = (@($normalized) + $remaining) -join ';'
+        if ($reordered -cne $env:PSModulePath) {
+            $env:PSModulePath = $reordered
+        }
+    }
+
+    function Add-PowerShellToUserPath {
+        if ($env:REPEATERS_PWSH_FALLBACK -eq '1') { return }
+
+        $pwshDirectory = Split-Path -Parent ([Environment]::ProcessPath)
+        if ([string]::IsNullOrWhiteSpace($pwshDirectory)) { return }
+
+        $normalized = $pwshDirectory.TrimEnd('\')
+        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        $parts = @($userPath -split ';' |
+            Where-Object {
+                -not [string]::IsNullOrWhiteSpace($_) -and
+                $_.TrimEnd('\') -ine $normalized
+            })
+
+        $updated = (@($normalized) + $parts) -join ';'
+        if ($updated -cne $userPath) {
+            [Environment]::SetEnvironmentVariable('Path', $updated, 'User')
+        }
+
+        $processPath = [Environment]::GetEnvironmentVariable('Path', 'Process')
+        $processParts = @($processPath -split ';' |
+            Where-Object {
+                -not [string]::IsNullOrWhiteSpace($_) -and
+                $_.TrimEnd('\') -ine $normalized
+            })
+        $updatedProcessPath = (@($normalized) + $processParts) -join ';'
+        if ($updatedProcessPath -cne $processPath) {
+            $env:Path = $updatedProcessPath
+        }
     }
 
     function Test-LegacyDeploymentMigrationNeeded {
@@ -76,7 +136,96 @@ begin {
         }
     }
 
+    function Install-RepeatersPowerShellProfileHook {
+        if (-not [string]::IsNullOrWhiteSpace($env:CI)) { return }
+
+        $profilePath = [string]$Profile
+        if ([string]::IsNullOrWhiteSpace($profilePath)) { return }
+
+        $startMarker = '# >>> Repeaters toolchain bootstrap >>>'
+        $endMarker = '# <<< Repeaters toolchain bootstrap <<<'
+
+        $hookText = @'
+# >>> Repeaters toolchain bootstrap >>>
+# Managed by buildscripts/ensuretoolchain.ps1; keep this block when editing.
+if ($env:TERM_PROGRAM -eq 'vscode' -or $env:VSCODE_PID -or $env:VSCODE_IPC_HOOK_CLI -or $env:VSCODE_INJECTION) {
+    $repeatersRoot = $null
+    $candidate = (Get-Location).Path
+    while (-not [string]::IsNullOrWhiteSpace($candidate)) {
+        if ((Test-Path -LiteralPath (Join-Path $candidate 'buildscripts\ensuretoolchain.ps1') -PathType Leaf) -and
+            (Test-Path -LiteralPath (Join-Path $candidate 'docs\reference-genXdev.cmdlets.json') -PathType Leaf)) {
+            $repeatersRoot = $candidate
+            break
+        }
+        $parent = Split-Path -Parent $candidate
+        if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $candidate) { break }
+        $candidate = $parent
+    }
+    if ($repeatersRoot) {
+        try {
+            Set-Location -LiteralPath $repeatersRoot
+            & (Join-Path $repeatersRoot 'buildscripts\ensuretoolchain.ps1')
+            Import-Module -Name (Join-Path $repeatersRoot 'buildscripts\build.psm1') -Force -DisableNameChecking -Global
+            try { Clear-Host -ErrorAction Stop } catch { }
+            build -?
+        }
+        catch {
+            Write-Warning ('Repeaters toolchain bootstrap failed: ' + $_.Exception.Message)
+        }
+        return
+    }
+}
+# <<< Repeaters toolchain bootstrap <<<
+'@
+
+        try {
+            $directory = Split-Path -Parent $profilePath
+            if (-not [string]::IsNullOrWhiteSpace($directory) -and
+                -not (Test-Path -LiteralPath $directory -PathType Container)) {
+                New-Item -ItemType Directory -Path $directory -Force | Out-Null
+            }
+
+            $hasBom = $false
+            $existing = ''
+            if (Test-Path -LiteralPath $profilePath -PathType Leaf) {
+                $bytes = [System.IO.File]::ReadAllBytes($profilePath)
+                $hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and
+                    $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+                $existing = [System.IO.File]::ReadAllText($profilePath)
+            }
+
+            $remaining = $existing
+            if ($existing.Contains($startMarker)) {
+                $remaining = [regex]::Replace(
+                    $existing,
+                    '(?s)' + [regex]::Escape($startMarker) + '.*?' +
+                        [regex]::Escape($endMarker) + '\r?\n?',
+                    '')
+                $remaining = $remaining.TrimStart([char[]]"`r`n")
+            }
+
+            $newline = [Environment]::NewLine
+            $hookBlock = $hookText.Replace("`r`n", "`n").Replace("`n", $newline)
+            $updated = $hookBlock + $newline
+            if ($remaining.Length -gt 0) {
+                $updated += $remaining
+            }
+
+            if ($updated -ceq $existing) { return }
+
+            [System.IO.File]::WriteAllText(
+                $profilePath,
+                $updated,
+                [System.Text.UTF8Encoding]::new($hasBom))
+        }
+        catch {
+            Write-Warning "Could not update PowerShell profile '$profilePath': $($_.Exception.Message)"
+        }
+    }
+
     Set-BuildExecutionPolicy
+    Set-PowerShellHomeModulePathFirst
+    Add-PowerShellToUserPath
 
     $solutionRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
     $legacyDeploymentRoot = Join-Path $solutionRoot '.private/deployment'
@@ -97,7 +246,7 @@ begin {
 
     Write-Host "[build.ps1] Loading module $RequiredModuleName $($module.Version)..."
     Import-Module -Name $RequiredModuleName -RequiredVersion $RequiredModuleVersion -Force -Global
-
+    Clear-BuildConsole
     if (-not (Test-Path -LiteralPath $referencePath -PathType Leaf)) {
         $genXdevModule = Get-Module -Name 'GenXdev'
         $cmdletsMetaPath = Join-Path $genXdevModule.ModuleBase 'cmdlets-meta.json'
@@ -116,4 +265,11 @@ begin {
     GenXdev.PWA\EnsureTypeScript -AutoConsent -AutoConsentAllPackages
     GenXdev.PWA\EnsureRollup -AutoConsent -AutoConsentAllPackages
     GenXdev.PWA\EnsureEsbuild -AutoConsent -AutoConsentAllPackages
+
+    $buildModulePath = Join-Path $PSScriptRoot 'build.psm1'
+    if (Test-Path -LiteralPath $buildModulePath -PathType Leaf) {
+        Import-Module -Name $buildModulePath -Force -DisableNameChecking -Global
+    }
+
+    Install-RepeatersPowerShellProfileHook
 }

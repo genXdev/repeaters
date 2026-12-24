@@ -3,20 +3,26 @@
 Read this guide when the task or question touches Google Maps, the map context,
 markers, shapes, overlays, or map options.
 
-- Keep Google Maps details behind `IMapContext`
-  (`src/typescript/shared/RepeaterMapContext.ts` and
-  `src/typescript/GoogleMapContext.ts`). Plugins use context methods for
-  markers, shapes, polylines, image overlays, DOM overlays, and bounds DOM
-  overlays.
-- Do not use deprecated `google.maps.Marker`; markers are DOM overlays.
-- Google Maps is loaded with `&loading=async`. Do not remove it.
-- Map style, country highlight, map type, and theme changes must refresh map
-  options without tearing down the map unless the repeater changes.
-- When adding shape behavior, reuse existing shapes with `setOptions` instead of
-  removing and recreating them. Removing/recreating on every status update
-  causes visible flicker.
-- Components that draw to canvas or pass colors to Google Maps must listen for
-  `repeater-theme-changed` and redraw/restyle; see
-  [agents-theming.md](./agents-theming.md).
+## Contents
+
+- [Map context and rules](#map-context-and-rules)
+
+## Map context and rules
+
+- Keep Google Maps details behind the map context abstraction
+  ([`RepeaterMapContext.ts`](../projects/repeaters/src/typescript/shared/RepeaterMapContext.ts)
+  and
+  [`GoogleMapContext.ts`](../projects/repeaters/src/typescript/GoogleMapContext.ts)).
+  Plugins use context methods for markers, shapes, polylines, image overlays,
+  DOM overlays, and bounds overlays.
+- Do not introduce deprecated APIs; use the project’s documented
+  context/overlay abstractions. Detailed overlay behavior is in
+  [feature-plugins.md](./feature-plugins.md).
+- Preserve loader configuration required by the mapping integration.
+- Update map options and objects in place; avoid tearing down or recreating
+  map resources unless the repeater changes.
+- Components that render colors or map styles must respond to theme changes;
+  see [agents-theming.md](./agents-theming.md).
 - For signal shape behavior, offsets, and status colors, see
-  [feature-signal-presenters.md](./feature-signal-presenters.md).
+  [feature-plugin-receiver-bars.md](./feature-plugin-receiver-bars.md) and
+  [feature-plugin-receiver-circles.md](./feature-plugin-receiver-circles.md).

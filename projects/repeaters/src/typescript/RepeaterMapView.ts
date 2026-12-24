@@ -62,6 +62,17 @@ const MapViewStoreVersion: number = 2;
 const MaxPersistedMapViews: number = 50;
 const ViewportRestoreDelayMilliseconds: number = 500;
 
+const statusServiceTitleFallbacks: Record<RepeaterServiceKey, string> = {
+  aprs: "APRS endpoints: api/aprs/events (SSE), api/aprs/stations",
+  signal: "Signal endpoint: api/events (SSE)",
+  timeline: "Timeline endpoints: history/index.json, history/ buckets, api/history, api/telemetry/history, api/recordings/{id}",
+  audio: "Live audio endpoints: api/live/whep (WHEP), api/live/flv (HTTP-FLV)",
+  audiolevel: "Audio-level telemetry: Audio:level event on api/events (SSE)",
+  profile: "Repeater profile endpoint: repeater-info.json",
+  info: "Repeater info endpoint: api/info",
+  config: "API config endpoint: api/config"
+};
+
 const mapViewStyles: string = `
 :host {
     display: block;
@@ -212,6 +223,11 @@ const mapViewStyles: string = `
     color: var(--repeater-color-status-text);
     font-size: 0.9em;
     opacity: 0.85;
+}
+
+.map-status-services span {
+    pointer-events: auto;
+    cursor: help;
 }
 
 .map-status-label.hidden,
@@ -711,7 +727,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
     if (!this.initializationComplete) {
       statusMessageElement.textContent = "";
-      statusServicesElement.textContent = "";
+      statusServicesElement.replaceChildren();
       statusServicesElement.classList.add("hidden");
       statusElement.classList.add("hidden");
       statusElement.classList.remove("updating", "offline");
@@ -722,20 +738,33 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     const offlineServices: RepeaterServiceKey[] = repeaterId === null ? [] : getRepeaterOfflineServices(repeaterId);
     const updating: boolean = ServiceWorkerIsUpdating();
     let message: string = "";
-    let services: string = "";
+    let servicesToShow: RepeaterServiceKey[] = [];
 
     if (updating) {
       message = translateRepeater("status.updatingApplication", "Updating application..");
     } else if (offlineServices.length > 0) {
       message = translateRepeater("status.servicesOffline", "Some services are currently offline");
-      services = "[" + offlineServices
-        .map((service: RepeaterServiceKey): string => translateRepeater("status.service." + service, service))
-        .join(", ") + "]";
+      servicesToShow = offlineServices;
     }
 
     statusMessageElement.textContent = message;
-    statusServicesElement.textContent = services;
-    statusServicesElement.classList.toggle("hidden", services.length === 0);
+    if (servicesToShow.length === 0) {
+      statusServicesElement.replaceChildren();
+    } else {
+      const nodes: Array<Node> = [document.createTextNode("[")];
+      for (let index: number = 0; index < servicesToShow.length; index++) {
+        const service: RepeaterServiceKey = servicesToShow[index];
+        if (index > 0) nodes.push(document.createTextNode(", "));
+        const label: string = translateRepeater("status.service." + service, service);
+        const title: string = translateRepeater(
+          "status.service." + service + ".title",
+          statusServiceTitleFallbacks[service]);
+        nodes.push(h("span", { title: title }, label));
+      }
+      nodes.push(document.createTextNode("]"));
+      statusServicesElement.replaceChildren(...nodes);
+    }
+    statusServicesElement.classList.toggle("hidden", servicesToShow.length === 0);
     statusElement.classList.toggle("hidden", message.length === 0);
     statusElement.classList.toggle("updating", updating);
     statusElement.classList.toggle("offline", !updating && message.length > 0);

@@ -14,10 +14,77 @@ Collaborators with write access push branches directly to this repository. If a
 command fails, see [If something goes wrong](#if-something-goes-wrong) before
 retrying.
 
-## After the first time
+## Contents
+
+- [Recommended method: branch helpers](#recommended-method-branch-helpers)
+- [Manual Git workflow (experienced users)](#manual-git-workflow-experienced-users)
+  - [After the first time](#after-the-first-time)
+- [Resolve PR conflicts](#resolve-pr-conflicts)
+- [If something goes wrong](#if-something-goes-wrong)
+- [Rules and local files](#rules-and-local-files)
+
+## Recommended method: branch helpers
+
+After `.\make.cmd` has initialized the toolchain, the optional helpers
+`New-Branch`, `Publish-Branch`, and `Cleanup-Branch` provide the guided,
+recommended workflow. Each helper prepares Git and GitHub CLI through
+`GenXdev\EnsureGithubCLI` when invoked and checks repository state before
+changing anything.
+
+1. **Create a branch from updated `main`.**
+    ```powershell
+    New-Branch map-overlay
+    ```
+    Replace `map-overlay` with a short topic; the branch becomes
+    `<owner>/map-overlay`. With no topic, the helper prompts for one.
+
+2. **Make your changes.**
+
+3. **Build, review, commit, and push.**
+    ```powershell
+    Publish-Branch
+    ```
+    The helper runs `make.cmd`, shows changed, new, staged, and deleted files,
+    and lets you commit all changes, commit only already staged changes, push
+    existing commits only, or abort. It backs up and restores the Git index if
+    committing fails and offers the pull request page.
+
+4. **Merge the pull request on GitHub** once **Build** passes, using
+   **Squash and merge** or auto-merge.
+
+5. **Clean up after the merge.**
+    ```powershell
+    Cleanup-Branch map-overlay
+    ```
+
+Helper reference:
+
+- `New-Branch [-Topic] <topic> [-Owner <name>] [-Remote origin]` creates
+  `<owner>/<topic>` from updated `main`. It checks branch collisions and
+  current-branch commits, and offers to stash and restore uncommitted changes
+  if you want to keep them. Run it with no topic for an interactive prompt.
+- `Publish-Branch [-Message <text>] [-ForceWithLease] [-Owner <name>] [-Remote origin]`
+  builds, lets you commit all changes, commit already staged changes, push
+  existing commits only, or abort, then pushes the branch and offers the pull
+  request page. It backs up and restores the Git index if committing fails and
+  accepts clipboard or multiline commit messages. After a rebase, use
+  `Publish-Branch -ForceWithLease` or push manually as described in
+  [Resolve PR conflicts](#resolve-pr-conflicts).
+- `Cleanup-Branch [-Topic] <topic|owner/branch> [-Owner <name>] [-Remote origin] [-Force]`
+  switches to updated `main` and deletes the merged local and remote branch. It
+  warns when the branch does not look merged (including after squash merge) and
+  defaults the confirmation to No unless `-Force` is passed.
+
+Set the branch owner with
+`git config --global github.user <your-github-username>` (or pass `-Owner`) if
+your Git display name is not branch-safe.
+
+## Manual Git workflow (experienced users)
 
 The repository is cloned, the Git identity is configured, and `.\make.cmd`
 has completed once.
+
+### After the first time
 
 1. **Switch to `main` and update it.**
     ```powershell
@@ -36,7 +103,7 @@ has completed once.
 3. **Make your changes.**
 
 4. **Build and commit.**
-    ```powershell
+    ```bat
     .\make.cmd
     git add -A
     git status
@@ -114,7 +181,8 @@ your own feature branch and never `main`.
     ```
     `--force-with-lease` is only for your own feature branch and is required
     after a rebase because rebase rewrites branch history. Never force-push
-    `main`.
+    `main`. You can also run
+    `Publish-Branch -ForceWithLease -Remote origin` instead of the manual push.
 
 ## If something goes wrong
 

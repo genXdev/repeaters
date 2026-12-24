@@ -1,6 +1,6 @@
 # GenXdev.PWA — PWAMetaPlugin
 
-Part of the [GenXdev.PWA reference](./GenXdev.PWA.md).
+Part of the [GenXdev.PWA reference](./buildtools.md).
 
 Generates application images, web app manifest, service worker configuration,
 metadata, HTML `<head>` tags, oEmbed files, origin association files, web
@@ -11,8 +11,34 @@ In this repository, the tracked defaults live in
 During `-Deploy`, the repeaters `0.5` hook applies profile answers (site URL,
 robots, virtual directory, service worker scope, redirects, CSP, proxy rules,
 and shortcuts) to the live `PWAMetaPlugin` configuration. See
-[GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md) and
+[buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md) and
 [docs/README.md](./README.md).
+
+## Contents
+
+- [Top-level configuration](#top-level-configuration)
+- [Generated outputs](#generated-outputs)
+- [Application root and `-KeepProjectsBased`](#application-root-and--keepprojectsbased)
+- [ApplicationConfiguration and ServiceWorker options](#applicationconfiguration-and-serviceworker-options)
+- [AppMetaData options](#appmetadata-options)
+- [AdditionalImageFolders](#additionalimagefolders)
+- [Image generation](#image-generation)
+- [Features](#features)
+- [Robots](#robots)
+- [Sitemap](#sitemap)
+- [Viewport and theme colors](#viewport-and-theme-colors)
+- [StructuredData](#structureddata)
+- [ManifestExtensions](#manifestextensions)
+- [FileHandlers, Shortcuts, and LaunchHandler](#filehandlers-shortcuts-and-launchhandler)
+- [FormatDetection](#formatdetection)
+- [AppleWebApp](#applewebapp)
+- [ResourceHints](#resourcehints)
+- [OpenGraph and TwitterCard](#opengraph-and-twittercard)
+- [OEmbed](#oembed)
+- [AdditionalPages](#additionalpages)
+- [HTML head generation](#html-head-generation)
+- [WebServer](#webserver)
+- [See Also](#see-also)
 
 ## Top-level configuration
 
@@ -101,7 +127,7 @@ slashes when needed; an empty value means no virtual directory.
 
 | Option | Type | Default | Purpose |
 |---|---|---|---|
-| `AutoReloadOnServiceWorkerUpdate` | bool | `true` | Reload the page when a new service worker activates. |
+| `AutoReloadOnServiceWorkerUpdate` | bool | `true` | Reload the page when a new service worker is installed for an already-controlled page; the initial service worker installation does not reload. |
 | `KeepWakelock` | bool | `true` | Keep the screen awake using the Wake Lock API. |
 | `AutoInstall` | bool | `false` | Enable automatic install prompt support in the generated configuration. |
 | `Scope` | string | `""` | Service worker scope. Empty derives the application root. |
@@ -251,13 +277,15 @@ unless their thumbnail is an external URL on another host.
 | `RobotsTxtOptimized` | string[] | `[]` | `robots.txt` lines for optimized builds when `Features.RobotsTxt` is enabled and `Index` is true. |
 | `RobotsTxtUnoptimized` | string[] | `[]` | `robots.txt` lines for unoptimized builds when `Features.RobotsTxt` is enabled and `Index` is true. |
 
-In this repository the tracked defaults set `Index` and `Follow` to `false`.
-During `-Deploy`, the repeaters `0.5` hook applies the selected profile's
-`Robots` answers to the live `PWAMetaPlugin` configuration. Production sites
-(`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`) use `true`/`true`; contributor
-staging and prototype sites use `false`/`false` so duplicate copies are not
-indexed. The question-tree defaults are `false`/`false`; set `Index`/`Follow`
-to true in profiles for production sites.
+- In this repository the tracked defaults set `Index` and `Follow` to `false`.
+- During `-Deploy`, the repeaters `0.5` hook applies the selected profile's
+  `Robots` answers to the live `PWAMetaPlugin` configuration.
+- Production sites (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`) use
+  `true`/`true`.
+- Contributor staging and prototype sites use `false`/`false` so duplicate
+  copies are not indexed.
+- The question-tree defaults are `false`/`false`; set `Index`/`Follow` to true
+  in profiles for production sites.
 
 When `Features.RobotsTxt` is enabled, output `robots.txt` is generated during
 post-copy. `Index = false` writes the deny-all file (`User-agent: *` and
@@ -275,15 +303,17 @@ project-root `robots.txt` when the selected list is empty.
 | `Unoptimized` | string[] | `[]` | Custom sitemap entries for unoptimized builds. |
 
 When `Features.Sitemap` is enabled, output `sitemap.xml` is generated during
-post-copy using the list for the build flavor. Each entry may be a URL (wrapped
-as `<url><loc>...</loc></url>` with XML escaping) or a raw XML entry starting
-with `<`, including multiline `<url>` blocks. Non-empty entries are wrapped in
-the standard XML declaration and `<urlset
-xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` root. Empty lists fall
-back to a tracked project-root `sitemap.xml` when present. When enabled,
-`PWAMetaPlugin` dynamically registers `sitemap.xml` (and `robots.txt` when
-`RobotsTxt` is enabled) in `FixedFilenames` during preprocessing so generated
-files are not content-hashed.
+post-copy using the list for the build flavor:
+
+- Each entry may be a URL (wrapped as `<url><loc>...</loc></url>` with XML
+  escaping) or a raw XML entry starting with `<`, including multiline `<url>`
+  blocks.
+- Non-empty entries are wrapped in the standard XML declaration and `<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` root.
+- Empty lists fall back to a tracked project-root `sitemap.xml` when present.
+- When enabled, `PWAMetaPlugin` dynamically registers `sitemap.xml` (and
+  `robots.txt` when `RobotsTxt` is enabled) in `FixedFilenames` during
+  preprocessing so generated files are not content-hashed.
 
 ## Viewport and theme colors
 
@@ -323,13 +353,19 @@ included; `AggregateRating` is included when either rating field is set.
 
 Google Play category values used by `ApplicationCategory`:
 
-`Art & Design`, `Auto & Vehicles`, `Beauty`, `Books & Reference`, `Business`,
-`Comics`, `Communication`, `Dating`, `Education`, `Entertainment`, `Events`,
-`Finance`, `Food & Drink`, `Games`, `Health & Fitness`, `House & Home`,
-`Libraries & Demo`, `Lifestyle`, `Maps & Navigation`, `Medical`,
-`Music & Audio`, `News & Magazines`, `Parenting`, `Personalization`,
-`Photography`, `Productivity`, `Shopping`, `Social`, `Sports`, `Tools`,
-`Travel & Local`, `Video Players & Editors`, `Weather`.
+```text
+Art & Design            Auto & Vehicles         Beauty
+Books & Reference       Business                Comics
+Communication           Dating                  Education
+Entertainment           Events                  Finance
+Food & Drink            Games                   Health & Fitness
+House & Home            Libraries & Demo        Lifestyle
+Maps & Navigation       Medical                 Music & Audio
+News & Magazines        Parenting               Personalization
+Photography             Productivity            Shopping
+Social                  Sports                  Tools
+Travel & Local          Video Players & Editors Weather
+```
 
 ## ManifestExtensions
 
@@ -594,7 +630,7 @@ project root and, during pre-deployment, in the output folder.
 
 ## See Also
 
-- [GenXdev.PWA](./GenXdev.PWA.md) — module overview and build configuration
-- [PWAAssetsDeployment](./GenXdev.PWA-pwa-assets-deployment-plugin.md) — output deployment and replacement tokens
-- [GenXdev.PWA-deployment-plugin.md](./GenXdev.PWA-deployment-plugin.md) — profiles and deployment settings
+- [GenXdev.PWA](./buildtools.md) — module overview and build configuration
+- [PWAAssetsDeployment](./buildtools-plugins-pwa-assetsdeployment.md) — output deployment and replacement tokens
+- [buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md) — profiles and deployment settings
 - [docs/README.md](./README.md) — runtime, reverse proxy, robots, and verification rules

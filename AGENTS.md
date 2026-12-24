@@ -1,5 +1,15 @@
 # Repeaters PWA — Agent Guide
 
+## Contents
+
+- [How to use this guide](#how-to-use-this-guide)
+  - [Always-apply guardrails](#always-apply-guardrails)
+  - [Rule maintenance](#rule-maintenance)
+- [Project context](#project-context)
+- [Documentation map](#documentation-map)
+  - [Feature guides](#feature-guides)
+  - [Domain and repository guides](#domain-and-repository-guides)
+
 ## How to use this guide
 
 Before starting any task or answering any question, check which subject guides
@@ -7,9 +17,14 @@ in `docs/agents-*.md` apply to the specified task or question and refresh those
 guides in your context before continuing. Re-check this routing when the task
 changes domain or after context compression.
 
+**Always apply:** [docs/agents-architecture-mindset.md](docs/agents-architecture-mindset.md)
+must never slip out of context and must be followed for every task or question,
+regardless of domain or other subject guides.
+
 | Subject guide | Read it when the task or question touches |
 |---|---|
-| [docs/agents-architecture-mindset.md](docs/agents-architecture-mindset.md) | For every task or question |
+| [docs/agents-architecture-mindset.md](docs/agents-architecture-mindset.md) | Always — this guide must never slip out of context and must be followed for every task or question |
+| [docs/agents-codebase-architecture.md](docs/agents-codebase-architecture.md) | Project layout, components and worker events, and configuration/data architecture |
 | [docs/agents-coding-rules.md](docs/agents-coding-rules.md) | Writing or changing source code, refactoring, naming, and code comments |
 | [docs/agents-build-and-validation.md](docs/agents-build-and-validation.md) | Building, deployment, toolchains, generated files, validation, verification, or root-cause fixes |
 | [docs/agents-google-maps.md](docs/agents-google-maps.md) | Google Maps, map context, markers, shapes, overlays, and map options |
@@ -32,10 +47,10 @@ These rules apply even before a subject guide is loaded:
 - When the user asks a question, requests analysis, or says "discuss first",
   answer and propose first. Do not edit files, run builds/deployments, or
   execute side-effecting commands until they approve.
-- Build, compile, deploy, and external-module changes are per-request
-  permissions. Never run them after the user says not to, or after they delete
-  generated files. Do not compile external GenXdev modules unless asked. Never
-  call `EnsureGenXdev` (it installs software/elevates).
+- Build, compile, deploy, installation, elevation, and external-module changes
+  are per-request permissions. Never run them after the user says not to, or
+  after they delete generated files. Never run installation or elevation
+  commands from agent work.
 - Never store API keys or other secrets in the repository or in logs. Never
   print values from `repeaters.json`, stored secrets, or profile settings that
   contain API keys. Passwords and the Google Maps API key are stored
@@ -56,6 +71,11 @@ subject guide; when no existing subject fits, suggest a new
 `docs/agents-<subject>.md` guide. Propose the rule and target file before
 editing the guides.
 
+Keep agent guides lean: add a rule only when it prevents a recurring mistake or
+records a non-obvious constraint. Do not add obvious reminders, one-off details
+from a single task, or internal implementation trivia; agents stop reading
+guides that grow without value. Remove rules that no longer earn their space.
+
 ## Project context
 
 This project is the PI2NOS / PI3UTR repeater status PWA. It is a Web Component
@@ -75,56 +95,40 @@ Agent subject guides are listed in the routing table above.
 
 ### Feature guides
 
-- [docs/feature-repeater-profile-data.md](docs/feature-repeater-profile-data.md)
-  — runtime `repeater-info.json` source, profile resolution, and
-  `profileOverrides`.
-- [docs/feature-repeater-timeline.md](docs/feature-repeater-timeline.md) —
-  history buckets, telemetry reconstruction, timeline state events, timeline
-  audio, and parrot mode.
-- [docs/feature-site-info-and-audio.md](docs/feature-site-info-and-audio.md) —
-  site-info sidebar images, transmitter selection, and audio level meters.
-- [docs/feature-signal-presenters.md](docs/feature-signal-presenters.md) —
-  signal bars/circles, offsets, duplicate-site handling, and receiver
-  interaction events.
-- [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) —
-  image resolver, manifest rules, missing coverage images, and SVG-map icons.
-- [docs/feature-map-status.md](docs/feature-map-status.md) — map status label,
-  service worker update state, and endpoint health tracking.
+| Document | Contents |
+| --- | --- |
+| [docs/feature-repeater-profile-data.md](docs/feature-repeater-profile-data.md) | Runtime `repeater-info.json` source, `profileOverrides`, `pluginDefaults`, image resolution, and the full `repeater-info.json` schema and behavior. |
+| [docs/feature-plugins.md](docs/feature-plugins.md) | Plugin framework, lifecycle, shared menu/layout behavior, and the plugin functionality guide index. |
+| [docs/feature-plugin-timeline.md](docs/feature-plugin-timeline.md) | Timeline playback, live audio coordination, and parrot mode plugin functionality. |
+| [docs/feature-plugin-receiver-bars.md](docs/feature-plugin-receiver-bars.md) | Receiver bars, offsets, distance estimates, and level labels. |
+| [docs/feature-plugin-receiver-circles.md](docs/feature-plugin-receiver-circles.md) | Receiver inner/outer range circles and labels. |
+| [docs/feature-plugin-tx-circles.md](docs/feature-plugin-tx-circles.md) | Animated transmitter range rings. |
+| [docs/feature-plugin-stations.md](docs/feature-plugin-stations.md) | APRS/EchoLink sidebar, tracked stations, and APRS tracks. |
+| [docs/feature-plugin-site-info.md](docs/feature-plugin-site-info.md) | Site-info sidebar, receiver/transmitter selection, coverage, and shortcuts. |
+| [docs/feature-plugin-audio-levels.md](docs/feature-plugin-audio-levels.md) | Measured, live, and historical audio-level display and availability status. |
+| [docs/feature-plugin-multilateration.md](docs/feature-plugin-multilateration.md) | Estimated transmitter location circle, crosshair, and tooltip. |
+| [docs/feature-plugin-measure.md](docs/feature-plugin-measure.md) | Two-point distance measuring on the map. |
+| [docs/feature-plugin-search.md](docs/feature-plugin-search.md) | Search panel for profile locations, receivers, and transmitters. |
+| [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) | Image resolver, manifest rules, missing coverage images, and SVG-map icons. |
+| [docs/feature-map-status.md](docs/feature-map-status.md) | Map status label, service worker update state, and endpoint health tracking. |
 
 ### Domain and repository guides
 
-- [README.md](README.md) — repository overview, build quickstart, and
-  contribution flow.
-- [docs/README.md](docs/README.md) — runtime configuration, reverse-proxy rules,
-  feature guide index, and deployment/verification checklist.
-- [docs/changelog.md](docs/changelog.md) — changelog of the current branch
-  changes.
-- [docs/feature-aprsserver.md](docs/feature-aprsserver.md) — APRS server.
-- [docs/GenXdev.PWA.md](docs/GenXdev.PWA.md) — general `GenXdev.PWA`
-  reference: toolchain bootstrap, build pipeline, configuration, and plugin
-  index.
-- [docs/GenXdev.PWA-custom-powershell-plugin.md](docs/GenXdev.PWA-custom-powershell-plugin.md)
-  — CustomPowerShellPlugin.
-- [docs/GenXdev.PWA-typescript-compile-plugin.md](docs/GenXdev.PWA-typescript-compile-plugin.md)
-  — TypescriptCompile.
-- [docs/GenXdev.PWA-pwa-style-bundler-plugin.md](docs/GenXdev.PWA-pwa-style-bundler-plugin.md)
-  — PWAStyleBundlerPlugin.
-- [docs/GenXdev.PWA-pwa-meta-plugin.md](docs/GenXdev.PWA-pwa-meta-plugin.md)
-  — PWAMetaPlugin.
-- [docs/GenXdev.PWA-pwa-assets-deployment-plugin.md](docs/GenXdev.PWA-pwa-assets-deployment-plugin.md)
-  — PWAAssetsDeployment.
-- [docs/GenXdev.PWA-deployment-plugin.md](docs/GenXdev.PWA-deployment-plugin.md)
-  — DeploymentPlugin profiles, secrets, transports, and repeater API
-  topology.
-- [docs/git-reference-contributers-first-time.md](docs/git-reference-contributers-first-time.md)
-  — first-time Git setup and first pull request for collaborators with write
-  access.
-- [docs/git-reference-contributers-workflow.md](docs/git-reference-contributers-workflow.md)
-  — recurring branch, pull request, conflict, and recovery workflow for
-  collaborators with write access.
-- [docs/git-reference-no-writeaccess-users-first-time.md](docs/git-reference-no-writeaccess-users-first-time.md)
-  — first-time fork setup and first pull request for contributors without write
-  access.
-- [docs/git-reference-no-writeaccess-users-workflow.md](docs/git-reference-no-writeaccess-users-workflow.md)
-  — recurring fork branch, pull request, conflict, and recovery workflow for
-  contributors without write access.
+| Document | Contents |
+| --- | --- |
+| [README.md](README.md) | Repository overview, build quickstart, and contribution flow. |
+| [docs/README.md](docs/README.md) | Runtime configuration, reverse-proxy rules, feature guide index, and deployment/verification checklist. |
+| [docs/changelog.md](docs/changelog.md) | Changelog of the current branch changes. |
+| [docs/feature-aprsserver.md](docs/feature-aprsserver.md) | APRS server. |
+| [docs/buildtools.md](docs/buildtools.md) | General `GenXdev.PWA` reference: toolchain bootstrap, build pipeline, configuration, and plugin index. |
+| [docs/buildtools-plugins-custompowershell.md](docs/buildtools-plugins-custompowershell.md) | CustomPowerShellPlugin. |
+| [docs/buildtools-plugins-typescriptcompile.md](docs/buildtools-plugins-typescriptcompile.md) | TypescriptCompile. |
+| [docs/buildtools-plugins-pwa-stylebundler.md](docs/buildtools-plugins-pwa-stylebundler.md) | PWAStyleBundlerPlugin. |
+| [docs/buildtools-plugins-pwa-meta.md](docs/buildtools-plugins-pwa-meta.md) | PWAMetaPlugin. |
+| [docs/buildtools-plugins-pwa-assetsdeployment.md](docs/buildtools-plugins-pwa-assetsdeployment.md) | PWAAssetsDeployment. |
+| [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md) | DeploymentPlugin profiles, secrets, transports, and repeater API topology. |
+| [docs/vscode.md](docs/vscode.md) | Visual Studio Code launcher, workspace tasks, and terminal bootstrap. |
+| [docs/git-reference-contributers-first-time.md](docs/git-reference-contributers-first-time.md) | First-time Git setup and first pull request for collaborators with write access. |
+| [docs/git-reference-contributers-workflow.md](docs/git-reference-contributers-workflow.md) | Recurring branch, pull request, conflict, and recovery workflow for collaborators with write access. |
+| [docs/git-reference-no-writeaccess-users-first-time.md](docs/git-reference-no-writeaccess-users-first-time.md) | First-time fork setup and first pull request for contributors without write access. |
+| [docs/git-reference-no-writeaccess-users-workflow.md](docs/git-reference-no-writeaccess-users-workflow.md) | Recurring fork branch, pull request, conflict, and recovery workflow for contributors without write access. |

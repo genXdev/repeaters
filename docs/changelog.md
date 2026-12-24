@@ -2,6 +2,96 @@
 
 </hr>
 
+## Map plugin guides, branch wizards, and VS Code workspace
+
+| Date | Author |
+|---|---|
+| 2026-12-24 | genXdev |
+
+- Added the optional `New-Branch`, `Publish-Branch`, and `Cleanup-Branch`
+  helpers to `buildscripts/build.psm1` and reworked them into guided
+  Spectre.Console wizards with colored panels, plain-language explanations,
+  preflight checks, and abort choices:
+  - Each helper prepares Git and GitHub CLI through
+    `GenXdev\EnsureGithubCLI -AutoConsent -AutoConsentAllPackages` when invoked,
+    not during `ensuretoolchain.ps1`.
+  - Preflight checks detect in-progress Git operations, index locks, detached
+    HEAD, owner resolution problems, invalid ref names, and branch collisions.
+  - Preflight checks also detect uncommitted tracked changes, untracked files,
+    partial staging, default-branch divergence, remote branches behind or
+    diverged from local, unmerged branches, remote-only branches, worktree
+    checkouts, and working-tree changes made while a wizard is open.
+- `New-Branch` validates topics with `git check-ref-format`, validates the
+  remote default branch before switching, warns about committed work on the
+  current branch, and offers a safe stash-and-restore flow for uncommitted
+  changes (including untracked files) with branch/stash restoration on failure.
+- `Publish-Branch` no longer stages files before final confirmation. It shows a
+  categorized change report, offers commit-all, commit-staged-only,
+  push-existing-only, or abort choices, warns before replacing partial staging,
+  backs up and restores the Git index on abort or commit failure, checks commit
+  author identity, commits messages via stdin (`git commit -F -`), supports
+  clipboard and pasted multiline messages, and uses an explicit expected SHA
+  for `-ForceWithLease`.
+- `Cleanup-Branch` warns for branches that do not look merged (explaining
+  squash merges), defaults confirmation to No, deletes the remote branch with
+  `--force-with-lease` against the inspected remote commit, and explains
+  partial failure states and next steps.
+- `Invoke-RepeatersGit` now uses a process wrapper with exact argument passing,
+  separate stdout/stderr capture, UTF-8 encoding, and optional stdin.
+- Added `-Optimized` and `-UnOptimized` switches to `build` as mutually
+  exclusive parameter sets. Interactive `-Deploy` runs use the selected
+  profile's `Optimized` value; non-interactive `-Deploy` runs without
+  `-DeployProfile` default to unoptimized unless `-Optimized` is supplied.
+  Non-deploy builds remain optimized unless `-UnOptimized` is passed.
+- Added `openide.cmd` and `buildscripts/ensureVsCode.ps1` to ensure Visual
+  Studio Code is installed and open the solution:
+  - When VS Code was not installed before the call, the script installs the
+    workspace recommendations from `.vscode/extensions.json`.
+  - Added installed VS Code `bin` directories to `PATH`, fixed VS Code
+    installation detection and post-install verification for
+    `code`/`code-insiders`, and selected the workspace PowerShell terminal
+    profile with PowerShell 7 discovered from standard locations.
+- Added or updated the `.vscode/tasks.json` tasks: `Run Typescript Compiler
+  Watchmode`, `Build Projects` (`make.cmd`), `Deploy Repeaters`,
+  `Deploy APRSServer`, `Edit Staging Deployment Profiles`, and
+  `Edit Production Deployment Profiles`. Reworked `.configs/watchmode.ps1` to
+  watch the real repeaters, service worker, and API worker tsconfigs with
+  `tsc --noEmit --pretty false -w`, removed the stale `.configs/tsconfig.*.json`
+  files, and added watchmode background patterns to the `tsc-static` problem
+  matcher.
+- Updated `ensuretoolchain.cmd` to install PowerShell 7.7+ into
+  `%ProgramFiles%\PowerShell\7` using an elevated helper, request UAC when
+  needed, report first-run elevation guidance, and resolve only the standard
+  Program Files installation while leaving installations in other locations
+  untouched; if that Program Files installation is in use during an upgrade,
+  the launcher uses a temporary per-user copy for that run instead of
+  disturbing the running installation. Updated `ensuretoolchain.ps1` to pin
+  `GenXdev.PWA` 3.44.0, place
+  the running PowerShell directory first in the user `PATH`, put
+  `$PSHOME\Modules` first in `PSModulePath`, import `build.psm1`, and maintain
+  the VS Code terminal bootstrap profile hook at the top of the user profile.
+  Console clearing is skipped when `CI` is set or console input/output is
+  redirected, so redirected CI builds do not fail on invalid console handles.
+  Added `docs/vscode.md` and moved VS Code workspace details there.
+- Limited service worker auto-reload to updates of already-controlled pages so
+  first-time installation no longer reloads the page; updated the service
+  worker status and PWAMetaPlugin option documentation.
+- Extended the map status label with translated service tooltips and a
+  synthetic `audiolevel` offline service group reported by the audio-levels
+  plugin. Added English, Dutch, and German translations and updated
+  `docs/feature-map-status.md`.
+- Changed TX circles to follow `Logic:transmit` only so autonomous transmissions
+  show rings when the transmitter is keyed.
+- Added `docs/feature-plugins.md` for the plugin framework, menu, and
+  shared layout; and split each map plugin’s functionality into its own
+  `docs/feature-plugin-*.md` guide, including `docs/feature-plugin-timeline.md`.
+  Merged the previous signal-presenter and site-info/audio guides and updated
+  documentation indexes and cross-references.
+- Fixed the PC7X blue theme menu icon by pointing the menu header at the root
+  `assets/images/7x.png` image.
+
+</hr>
+
 ## APRS ban list deployment
 
 | Date | Author |
@@ -161,4 +251,3 @@
 - Added `docs/changelog.md` and linked it from the documentation indexes.
 
 </hr>
-

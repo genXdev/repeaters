@@ -41,6 +41,11 @@
             "severity": 4,
             "code": 5,
             "message": 6
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": "Starting compilation in watch mode|File change detected\\. Starting incremental compilation",
+            "endsPattern": "Found \\d+ errors?\\. Watching for file changes\\."
           }
         },
         {
@@ -82,13 +87,17 @@
       ]
     },
     {
-      "label": "Compile Repeaters",
-      "command": "cmd",
+      "label": "Build Projects",
+      "command": "cmd.exe",
       "args": [
+        "/d",
         "/c",
-        "'${workspaceFolder}\\build.cmd';"
+        "${workspaceFolder}\\make.cmd"
       ],
       "type": "process",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "runOptions": {
         "instanceLimit": 1
       },
@@ -142,6 +151,204 @@
           ]
         }
       ]
+    },
+    {
+      "label": "Deploy Repeaters",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-NoLogo",
+        "-MTA",
+        "-File",
+        "${workspaceFolder}\\buildscripts\\build.ps1",
+        "repeaters",
+        "-Deploy"
+      ],
+      "type": "process",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "revealProblems": "onProblem",
+        "focus": true,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": true,
+        "group": "build"
+      },
+      "problemMatcher": [
+        {
+          "owner": "PowerShellCustom",
+          "fileLocation": "autoDetect",
+          "pattern": [
+            {
+              "regexp": " (.+) At (.*\\.psm?1):(\\d*) char:(\\d*)(.*)",
+              "message": 1,
+              "file": 2,
+              "line": 3,
+              "column": 4
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "(.+)",
+              "message": 1
+            }
+          ]
+        },
+        {
+          "owner": "tsc-pretty-errors",
+          "fileLocation": "absolute",
+          "severity": "error",
+          "pattern": [
+            {
+              "regexp": "([^\\[]+)\\[([^\\[]+)\\((\\d+),(\\d+)\\): error (TS\\d+): ([^\\]]+)\\]$",
+              "file": 2,
+              "line": 3,
+              "column": 4,
+              "code": 5,
+              "message": 6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Deploy APRSServer",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-NoLogo",
+        "-MTA",
+        "-File",
+        "${workspaceFolder}\\buildscripts\\build.ps1",
+        "aprsserver",
+        "-Deploy"
+      ],
+      "type": "process",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "revealProblems": "onProblem",
+        "focus": true,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": true,
+        "group": "build"
+      },
+      "problemMatcher": [
+        {
+          "owner": "PowerShellCustom",
+          "fileLocation": "autoDetect",
+          "pattern": [
+            {
+              "regexp": " (.+) At (.*\\.psm?1):(\\d*) char:(\\d*)(.*)",
+              "message": 1,
+              "file": 2,
+              "line": 3,
+              "column": 4
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "(.+)",
+              "message": 1
+            }
+          ]
+        },
+        {
+          "owner": "tsc-pretty-errors",
+          "fileLocation": "absolute",
+          "severity": "error",
+          "pattern": [
+            {
+              "regexp": "([^\\[]+)\\[([^\\[]+)\\((\\d+),(\\d+)\\): error (TS\\d+): ([^\\]]+)\\]$",
+              "file": 2,
+              "line": 3,
+              "column": 4,
+              "code": 5,
+              "message": 6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Edit Staging Deployment Profiles",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-NoLogo",
+        "-MTA",
+        "-File",
+        "${workspaceFolder}\\buildscripts\\build.ps1",
+        "-UnOptimized",
+        "-ChangeDeployProfile"
+      ],
+      "type": "process",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": true,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": true,
+        "group": "build"
+      }
+    },
+    {
+      "label": "Edit Production Deployment Profiles",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-NoLogo",
+        "-MTA",
+        "-File",
+        "${workspaceFolder}\\buildscripts\\build.ps1",
+        "-Optimized",
+        "-ChangeDeployProfile"
+      ],
+      "type": "process",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": true,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": true,
+        "group": "build"
+      }
     }
   ]
 }

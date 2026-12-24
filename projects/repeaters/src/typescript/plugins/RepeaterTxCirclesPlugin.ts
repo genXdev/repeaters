@@ -1,10 +1,8 @@
 import type { IMapCircle, IMapPolyline, LatLon } from "../shared/RepeaterMapContext.js";
 import type {
-  EchoLinkReceivingEvent,
   LiveEventMap,
   LogicTransmitEvent,
-  RepeaterProfile,
-  VoterSqlStateEvent
+  RepeaterProfile
 } from "../shared/RepeaterModels.js";
 import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
@@ -27,8 +25,6 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
   private initializedRings: boolean = false;
   private historical: boolean = false;
   private logicTransmit: LogicTransmitEvent | null = null;
-  private voterState: VoterSqlStateEvent | null = null;
-  private echoLinkState: EchoLinkReceivingEvent | null = null;
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
     window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
@@ -44,16 +40,6 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
 
   protected onLogicTransmit(repeaterId: string, payload: LogicTransmitEvent): void {
     this.logicTransmit = payload;
-    if (this.isPluginAttached && !this.historical) this.evaluateTransmitting();
-  }
-
-  protected onVoterSqlState(repeaterId: string, payload: VoterSqlStateEvent): void {
-    this.voterState = payload;
-    if (this.isPluginAttached && !this.historical) this.evaluateTransmitting();
-  }
-
-  protected onEchoLinkReceiving(repeaterId: string, payload: EchoLinkReceivingEvent): void {
-    this.echoLinkState = payload;
     if (this.isPluginAttached && !this.historical) this.evaluateTransmitting();
   }
 
@@ -75,21 +61,11 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
 
   private applyStateEvents(events: LiveEventMap | null): void {
     this.logicTransmit = (events?.["Logic:transmit"] as LogicTransmitEvent | undefined) ?? null;
-    this.voterState = (events?.["Voter:sql_state"] as VoterSqlStateEvent | undefined) ?? null;
-    this.echoLinkState = (events?.["EchoLink:is_receiving"] as EchoLinkReceivingEvent | undefined) ?? null;
     this.evaluateTransmitting();
   }
 
-  private hasOpenReceivers(): boolean {
-    if (this.echoLinkState?.rx === "1") return true;
-    if (!this.voterState?.rx) return false;
-
-    return Object.values(this.voterState.rx).some((receiver): boolean =>
-      receiver.sql === "open" || receiver.sql === "active");
-  }
-
   private evaluateTransmitting(): void {
-    const transmitting: boolean = this.logicTransmit?.tx === "1" && this.hasOpenReceivers();
+    const transmitting: boolean = this.logicTransmit?.tx === "1";
     if (transmitting) {
       this.setTransmittingStart();
     } else {

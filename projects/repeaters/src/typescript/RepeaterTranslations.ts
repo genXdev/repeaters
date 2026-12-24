@@ -115,9 +115,18 @@ const translations: Record<string, Record<string, string>> = {
     "status.service.signal": "signal",
     "status.service.timeline": "timeline",
     "status.service.audio": "audio",
+    "status.service.audiolevel": "audiolevel",
     "status.service.profile": "profile",
     "status.service.info": "info",
-    "status.service.config": "config"
+    "status.service.config": "config",
+    "status.service.aprs.title": "APRS endpoints: api/aprs/events (SSE), api/aprs/stations",
+    "status.service.signal.title": "Signal endpoint: api/events (SSE)",
+    "status.service.timeline.title": "Timeline endpoints: history/index.json, history/ buckets, api/history, api/telemetry/history, api/recordings/{id}",
+    "status.service.audio.title": "Live audio endpoints: api/live/whep (WHEP), api/live/flv (HTTP-FLV)",
+    "status.service.audiolevel.title": "Audio-level telemetry: Audio:level event on api/events (SSE)",
+    "status.service.profile.title": "Repeater profile endpoint: repeater-info.json",
+    "status.service.info.title": "Repeater info endpoint: api/info",
+    "status.service.config.title": "API config endpoint: api/config"
   },
   nl: {
     "menu": "Menu",
@@ -232,9 +241,18 @@ const translations: Record<string, Record<string, string>> = {
     "status.service.signal": "signaal",
     "status.service.timeline": "tijdlijn",
     "status.service.audio": "audio",
+    "status.service.audiolevel": "audioniveau",
     "status.service.profile": "profiel",
     "status.service.info": "info",
-    "status.service.config": "config"
+    "status.service.config": "config",
+    "status.service.aprs.title": "APRS-eindpunten: api/aprs/events (SSE), api/aprs/stations",
+    "status.service.signal.title": "Signaaleindpunt: api/events (SSE)",
+    "status.service.timeline.title": "Tijdlijneindpunten: history/index.json, history/ buckets, api/history, api/telemetry/history, api/recordings/{id}",
+    "status.service.audio.title": "Live audio-eindpunten: api/live/whep (WHEP), api/live/flv (HTTP-FLV)",
+    "status.service.audiolevel.title": "Audio-niveautelemetrie: Audio:level-event op api/events (SSE)",
+    "status.service.profile.title": "Repeater-profieleindpunt: repeater-info.json",
+    "status.service.info.title": "Repeater-info-eindpunt: api/info",
+    "status.service.config.title": "API-configuratie-eindpunt: api/config"
   },
   de: {
     "menu": "Menü",
@@ -349,9 +367,18 @@ const translations: Record<string, Record<string, string>> = {
     "status.service.signal": "signal",
     "status.service.timeline": "zeitachse",
     "status.service.audio": "audio",
+    "status.service.audiolevel": "audiopegel",
     "status.service.profile": "profil",
     "status.service.info": "info",
-    "status.service.config": "konfiguration"
+    "status.service.config": "konfiguration",
+    "status.service.aprs.title": "APRS-Endpunkte: api/aprs/events (SSE), api/aprs/stations",
+    "status.service.signal.title": "Signal-Endpunkt: api/events (SSE)",
+    "status.service.timeline.title": "Timeline-Endpunkte: history/index.json, history/ buckets, api/history, api/telemetry/history, api/recordings/{id}",
+    "status.service.audio.title": "Live-Audio-Endpunkte: api/live/whep (WHEP), api/live/flv (HTTP-FLV)",
+    "status.service.audiolevel.title": "Audio-Level-Telemetrie: Audio:level-Ereignis auf api/events (SSE)",
+    "status.service.profile.title": "Repeater-Profil-Endpunkt: repeater-info.json",
+    "status.service.info.title": "Repeater-Info-Endpunkt: api/info",
+    "status.service.config.title": "API-Konfigurations-Endpunkt: api/config"
   }
 };
 
