@@ -1,13 +1,5 @@
 {
   "version": "2.0.0",
-  "inputs": [
-    {
-      "id": "cleanupBranchTopic",
-      "type": "promptString",
-      "description": "Branch topic or owner/branch to clean up (leave empty to clean up the current branch)",
-      "default": ""
-    }
-  ],
   "tasks": [
     {
       "label": "Run Typescript Compiler Watchmode",
@@ -367,12 +359,22 @@
         "-NoProfile",
         "-NoLogo",
         "-MTA",
-        "-Command",
-        "& '${workspaceFolder}\\buildscripts\\ensuretoolchain.ps1'; Import-Module -Name '${workspaceFolder}\\buildscripts\\build.psm1' -Force -DisableNameChecking; New-Branch"
+        "-File",
+        "${workspaceFolder}\\buildscripts\\branch.ps1",
+        "New-Branch"
       ],
       "type": "shell",
       "options": {
-        "cwd": "${workspaceFolder}"
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "pwsh",
+          "args": [
+            "-NoProfile",
+            "-NoLogo",
+            "-MTA",
+            "-Command"
+          ]
+        }
       },
       "runOptions": {
         "instanceLimit": 1
@@ -395,12 +397,22 @@
         "-NoProfile",
         "-NoLogo",
         "-MTA",
-        "-Command",
-        "& '${workspaceFolder}\\buildscripts\\ensuretoolchain.ps1'; Import-Module -Name '${workspaceFolder}\\buildscripts\\build.psm1' -Force -DisableNameChecking; Publish-Branch"
+        "-File",
+        "${workspaceFolder}\\buildscripts\\branch.ps1",
+        "Publish-Branch"
       ],
       "type": "shell",
       "options": {
-        "cwd": "${workspaceFolder}"
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "pwsh",
+          "args": [
+            "-NoProfile",
+            "-NoLogo",
+            "-MTA",
+            "-Command"
+          ]
+        }
       },
       "runOptions": {
         "instanceLimit": 1
@@ -423,12 +435,22 @@
         "-NoProfile",
         "-NoLogo",
         "-MTA",
-        "-Command",
-        "& '${workspaceFolder}\\buildscripts\\ensuretoolchain.ps1'; Import-Module -Name '${workspaceFolder}\\buildscripts\\build.psm1' -Force -DisableNameChecking; Cleanup-Branch '${input:cleanupBranchTopic}'"
+        "-File",
+        "${workspaceFolder}\\buildscripts\\branch.ps1",
+        "Cleanup-Branch"
       ],
       "type": "shell",
       "options": {
-        "cwd": "${workspaceFolder}"
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "pwsh",
+          "args": [
+            "-NoProfile",
+            "-NoLogo",
+            "-MTA",
+            "-Command"
+          ]
+        }
       },
       "runOptions": {
         "instanceLimit": 1
