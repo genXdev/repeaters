@@ -2,6 +2,18 @@
 
 </hr>
 
+## Skip builds for Markdown-only changes
+
+| Date | Author |
+|---|---|
+| 2026-12-25 | genXdev |
+
+- Added a lightweight changed-file check to the Build workflow. Markdown-only
+  pushes and pull requests skip the Windows build while preserving the required
+  `build` check; any non-Markdown file change still runs the build.
+
+</hr>
+
 ## Git workflow guide restructure
 
 | Date | Author |
