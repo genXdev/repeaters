@@ -1,5 +1,13 @@
 {
   "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "cleanupBranchTopic",
+      "type": "promptString",
+      "description": "Branch topic or owner/branch to clean up (leave empty to clean up the current branch)",
+      "default": ""
+    }
+  ],
   "tasks": [
     {
       "label": "Run Typescript Compiler Watchmode",
