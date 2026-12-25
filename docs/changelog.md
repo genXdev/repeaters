@@ -2,6 +2,26 @@
 
 </hr>
 
+## Publish and cleanup branch safety checks
+
+| Date | Author |
+|---|---|
+| 2026-12-25 | genXdev |
+
+- `Publish-Branch` now checks the latest remote default branch before building
+  and again before pushing. It warns when the branch contains commits already
+  merged into the default branch, lists files that would conflict, and
+  interactively offers to merge the default branch into the branch locally so
+  conflicts can be resolved in VS Code before publishing.
+- `Cleanup-Branch` now compares the branch against the latest remote default
+  branch and detects squash-merged branches whose changes are already there. It
+  shows a safe-to-delete success panel instead of the unmerged warning in that
+  case, and only asks for the loss confirmation when the branch changes are not
+  confirmed to be in the default branch.
+- Added the wizard prompt rule to `docs/agents-user-interaction.md`.
+
+</hr>
+
 ## VS Code branch task fixes
 
 | Date | Author |

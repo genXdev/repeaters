@@ -945,6 +945,80 @@ function Get-RepeatersBranchComparison {
     return 'Diverged'
 }
 
+function Get-RepeatersMergePreview {
+    param(
+        [Parameter(Mandatory = $true)][string] $BaseSha,
+        [Parameter(Mandatory = $true)][string] $HeadSha
+    )
+
+    $arguments = @('merge-tree', '--write-tree', '--name-only', $BaseSha, $HeadSha)
+    $result = Invoke-RepeatersGit -Arguments $arguments -AllowFailure
+    if ($result.ExitCode -ne 0 -and $result.ExitCode -ne 1) {
+        if ($result.CombinedText -match '(?i)usage: git merge-tree|unknown option|--write-tree') {
+            return [pscustomobject]@{
+                Supported     = $false
+                HasConflicts  = $false
+                ConflictPaths = @()
+                TreeSha       = $null
+            }
+        }
+        Stop-RepeatersGitError -Action "simulate merging '$HeadSha' into '$BaseSha'" -Arguments $arguments -Result $result
+    }
+
+    $lines = @($result.Lines)
+    $treeSha = if ($lines.Count -gt 0) { $lines[0].Trim() } else { $null }
+    $conflictPaths = [System.Collections.Generic.List[string]]::new()
+    if ($result.ExitCode -eq 1) {
+        for ($index = 1; $index -lt $lines.Count; $index++) {
+            $line = $lines[$index]
+            if ([string]::IsNullOrWhiteSpace($line)) { break }
+            $conflictPaths.Add($line.Trim())
+        }
+    }
+
+    return [pscustomobject]@{
+        Supported     = $true
+        HasConflicts  = $result.ExitCode -eq 1
+        ConflictPaths = $conflictPaths.ToArray()
+        TreeSha       = $treeSha
+    }
+}
+
+function Get-RepeatersAlreadyMergedCommits {
+    param(
+        [Parameter(Mandatory = $true)][string] $UpstreamSha,
+        [Parameter(Mandatory = $true)][string] $HeadSha
+    )
+
+    $result = Invoke-RepeatersGit -Arguments @('cherry', '-v', $UpstreamSha, $HeadSha) -AllowFailure
+    if ($result.ExitCode -ne 0) { return @() }
+    $commits = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in $result.Lines) {
+        if ($line -match '^-\s+(?<sha>[0-9a-f]+)\s+(?<subject>.*)$') {
+            $shortSha = $Matches['sha']
+            if ($shortSha.Length -gt 7) { $shortSha = $shortSha.Substring(0, 7) }
+            $commits.Add("$shortSha $($Matches['subject'])".TrimEnd())
+        }
+    }
+    return $commits.ToArray()
+}
+
+function Get-RepeatersBranchMergeState {
+    param(
+        [Parameter(Mandatory = $true)][string] $DefaultSha,
+        [Parameter(Mandatory = $true)][string] $BranchSha
+    )
+
+    if (Test-RepeatersGitAncestor -Ancestor $BranchSha -Descendant $DefaultSha) { return 'Merged' }
+    $preview = Get-RepeatersMergePreview -BaseSha $DefaultSha -HeadSha $BranchSha
+    if (-not $preview.Supported) { return 'Unknown' }
+    if ($preview.HasConflicts) { return 'NotMerged' }
+    $treeResult = Invoke-RepeatersGitChecked -Action "read the tree of commit '$DefaultSha'" -Arguments @('rev-parse', "$DefaultSha^{tree}")
+    $defaultTree = $treeResult.Lines[0].Trim()
+    if ($preview.TreeSha -eq $defaultTree) { return 'SquashMerged' }
+    return 'NotMerged'
+}
+
 function Get-RepeatersCommitCount {
     param([Parameter(Mandatory = $true)][string] $Range)
     $arguments = @('rev-list', '--count', $Range)
@@ -1475,6 +1549,12 @@ function Publish-Branch {
         Stop-RepeatersWizardError -Title 'No commits on this branch yet' -Message "Git has no commit on the current branch yet. Make a change in your editor first, then run Publish-Branch again. Nothing was built, staged, committed, or pushed." -Code 'No commits yet.'
     }
 
+    $remoteDefaultSha = Get-RepeatersRemoteBranchSha -Remote $Remote -Branch $defaultBranch
+    if ([string]::IsNullOrWhiteSpace($remoteDefaultSha)) {
+        Stop-RepeatersWizardError -Title 'Default branch missing on remote' -Message "Remote '$Remote' does not have a branch named '$defaultBranch', so the helper cannot check whether your branch conflicts with it. Nothing was built, staged, committed, or pushed." -Code 'Default branch missing on remote.'
+    }
+    Ensure-RepeatersRemoteCommitObject -Remote $Remote -Branch $defaultBranch -Sha $remoteDefaultSha
+
     $remoteSha = Get-RepeatersRemoteBranchSha -Remote $Remote -Branch $branch
     Ensure-RepeatersRemoteCommitObject -Remote $Remote -Branch $branch -Sha $remoteSha
     $comparison = Get-RepeatersBranchComparison -LocalSha $headSha -RemoteSha $remoteSha
@@ -1523,6 +1603,81 @@ function Publish-Branch {
     elseif ($ForceWithLease -and $null -ne $remoteSha) {
         $forceNeeded = $true
         $forceApproved = $true
+    }
+
+    $alreadyMergedCommits = @(Get-RepeatersAlreadyMergedCommits -UpstreamSha $remoteDefaultSha -HeadSha $headSha)
+    if ($alreadyMergedCommits.Count -gt 0) {
+        Write-RepeatersPanel -Title 'Branch contains commits already merged into default' -Message (
+            "These commits on '$branch' are already part of '$Remote/$defaultBranch' under a different commit ID (usually because a pull request was merged with 'Squash and merge'):`n`n" +
+            "  $($alreadyMergedCommits -join "`n  ")`n`n" +
+            "Adding more commits to a branch after its pull request was merged causes merge conflicts later.`n`n" +
+            "Recommended: merge this pull request, run Cleanup-Branch, and start the next change on a fresh branch with New-Branch."
+        ) -Kind Warning
+    }
+
+    $mergePreview = Get-RepeatersMergePreview -BaseSha $remoteDefaultSha -HeadSha $headSha
+    if (-not $mergePreview.Supported) {
+        Write-RepeatersPanel -Title 'Conflict check skipped' -Message (
+            "This Git version does not support 'git merge-tree --write-tree', so the helper cannot check whether '$branch' conflicts with '$Remote/$defaultBranch' before pushing. GitHub may still report conflicts on the pull request."
+        ) -Kind Warning
+    }
+    elseif ($mergePreview.HasConflicts) {
+        $conflictPaths = @($mergePreview.ConflictPaths)
+        Write-RepeatersPanel -Title "Branch conflicts with '$Remote/$defaultBranch'" -Message (
+            "Merging '$branch' into '$Remote/$defaultBranch' would conflict in these files:`n`n" +
+            "  $($conflictPaths -join "`n  ")`n`n" +
+            "GitHub would report these conflicts on the pull request only after you publish. This usually happens when '$Remote/$defaultBranch' moved on after you created the branch, or when you kept adding commits to a branch whose pull request was already squash-merged.`n`n" +
+            "You can merge '$Remote/$defaultBranch' into '$branch' now and resolve the conflicts locally in VS Code before publishing."
+        ) -Kind Warning
+
+        $preMergeState = Get-RepeatersWorkingTreeState
+        if (-not $preMergeState.IsClean) {
+            Write-RepeatersPanel -Title 'Uncommitted changes prevent the local merge' -Message (
+                "Your working folder has uncommitted changes. Commit or stash them first, then run Publish-Branch again and choose to merge '$Remote/$defaultBranch' locally."
+            ) -Kind Warning
+        }
+        elseif ($interactive) {
+            if (Confirm-RepeatersAction -Title "Merge '$Remote/$defaultBranch' into '$branch' now so you can resolve the conflicts locally?" -Default $true) {
+                $preMergeSignature = Get-RepeatersWorkingTreeSignature -State $preMergeState
+                $null = Assert-RepeatersWorkingTreeUnchanged -State $preMergeState -ExpectedSignature $preMergeSignature -Action 'merge the default branch into your branch'
+                Write-RepeatersSection "Merging '$Remote/$defaultBranch' into '$branch'"
+                $mergeArguments = @('merge', '-m', "Merge '$Remote/$defaultBranch' into '$branch'", $remoteDefaultSha)
+                $mergeResult = Invoke-RepeatersGit -Arguments $mergeArguments -AllowFailure
+                if ($mergeResult.ExitCode -eq 0) {
+                    Write-RepeatersPanel -Title 'Merge completed without conflicts' -Message (
+                        "'$Remote/$defaultBranch' was merged into '$branch' and no conflicts were found.`n`nRun Publish-Branch again to build, commit, and push your branch."
+                    ) -Kind Success
+                    return
+                }
+                $postMergeState = Get-RepeatersWorkingTreeState
+                if ($postMergeState.HasUnmerged) {
+                    $unmergedFiles = @($postMergeState.UnmergedEntries | ForEach-Object { $_.Path })
+                    Write-RepeatersPanel -Title 'Conflicts are ready to resolve in VS Code' -Message (
+                        "Git stopped the merge with conflicts in these files:`n`n" +
+                        "  $($unmergedFiles -join "`n  ")`n`n" +
+                        "Next steps:`n" +
+                        "  1. Open each file in VS Code and keep the correct code (VS Code marks both sides of each conflict).`n" +
+                        "  2. Save the resolved files and stage them (Source Control shows them as merge conflicts).`n" +
+                        "  3. Commit the merge (Source Control: Commit, or run: git commit --no-edit).`n" +
+                        "  4. Run Publish-Branch again.`n`n" +
+                        "To cancel the merge instead, run: git merge --abort`n`n" +
+                        "The helper did not build, commit, or push anything. The merge is in progress in your working folder."
+                    ) -Kind Warning
+                    return
+                }
+                Stop-RepeatersGitError -Action "merge '$Remote/$defaultBranch' into '$branch'" -Arguments $mergeArguments -Result $mergeResult -Additional 'Nothing was built, committed, or pushed.'
+            }
+        }
+
+        Stop-RepeatersWizardError -Title 'Resolve branch conflicts before publishing' -Message (
+            "Branch '$branch' conflicts with '$Remote/$defaultBranch'. Resolve the conflicts locally first.`n`n" +
+            "What to do:`n" +
+            "  1. Run: git fetch $Remote`n" +
+            "  2. Run: git merge $Remote/$defaultBranch`n" +
+            "  3. Resolve the conflicted files in VS Code, stage them, and commit the merge.`n" +
+            "  4. Run Publish-Branch again.`n`n" +
+            "Nothing was built, staged, committed, or pushed."
+        ) -Code 'Branch conflicts with default branch.'
     }
 
     Write-RepeatersSection 'Step 1: Building the project'
@@ -1749,6 +1904,22 @@ function Publish-Branch {
 
     Write-RepeatersPanel -Title 'Commit created' -Message 'Your commit was created locally. Next the helper will push it.' -Kind Success
 
+    $committedHeadSha = Get-RepeatersHeadSha
+    $postCommitPreview = Get-RepeatersMergePreview -BaseSha $remoteDefaultSha -HeadSha $committedHeadSha
+    if ($postCommitPreview.Supported -and $postCommitPreview.HasConflicts) {
+        $conflictPaths = @($postCommitPreview.ConflictPaths)
+        Stop-RepeatersWizardError -Title 'New commit conflicts with the default branch' -Message (
+            "Your commit was created locally, but merging '$branch' into '$Remote/$defaultBranch' would conflict in these files:`n`n" +
+            "  $($conflictPaths -join "`n  ")`n`n" +
+            "The helper did not push the commit.`n`n" +
+            "What to do:`n" +
+            "  1. Run: git fetch $Remote`n" +
+            "  2. Run: git merge $Remote/$defaultBranch`n" +
+            "  3. Resolve the conflicted files in VS Code, stage them, and commit the merge.`n" +
+            "  4. Run Publish-Branch again to push the existing commits."
+        ) -Code 'Branch conflicts with default branch.'
+    }
+
     Invoke-RepeatersBranchPush -Branch $branch -Remote $Remote -DefaultBranch $defaultBranch -UseForceWithLease ($forceNeeded -or $forceApproved) -ExpectedRemoteSha $remoteSha
 
     $remaining = Get-RepeatersWorkingTreeState
@@ -1885,23 +2056,33 @@ function Cleanup-Branch {
         ) -Code 'Local default branch has diverged.'
     }
 
-    $mergedIntoDefault = $false
+    $branchMergeState = 'Merged'
     $branchShaForCheck = if ($null -ne $localSha) { $localSha } else { $remoteSha }
     if ($null -ne $branchShaForCheck) {
-        $mergedIntoDefault = Test-RepeatersGitAncestor -Ancestor $branchShaForCheck -Descendant $localDefaultSha
+        $branchMergeState = Get-RepeatersBranchMergeState -DefaultSha $remoteDefaultSha -BranchSha $branchShaForCheck
     }
-    $branchesNotMerged = ($null -ne $branchShaForCheck) -and (-not $mergedIntoDefault)
-    if ($branchesNotMerged) {
+    $branchNotConfirmedMerged = ($null -ne $branchShaForCheck) -and ($branchMergeState -notin @('Merged', 'SquashMerged'))
+    if ($branchMergeState -eq 'NotMerged') {
         $compareRef = if ($null -ne $localSha) { $branch } else { $remoteSha }
-        Write-RepeatersCommitList -Range "$defaultBranch..$compareRef" -Title "Commits on '$branch' that are not in '$defaultBranch'"
-        Write-RepeatersPanel -Title 'Branch does not look merged into default' -Message (
-            "Git cannot see branch '$branch' as merged into '$defaultBranch'. Its commits are not part of '$defaultBranch'.`n`n" +
-            "This is also normal when a pull request was merged on GitHub with 'Squash and merge', because GitHub creates a new commit on main and the original branch commits look unmerged to Git.`n`n" +
-            "Before continuing, open GitHub and make sure the pull request for '$branch' really is merged. Deleting an unmerged branch removes its commits locally and on '$Remote'."
+        Write-RepeatersCommitList -Range "$remoteDefaultSha..$compareRef" -Title "Commits on '$branch' that are not in '$Remote/$defaultBranch'"
+        Write-RepeatersPanel -Title "Branch changes are not in '$Remote/$defaultBranch' yet" -Message (
+            "Merging '$branch' into '$Remote/$defaultBranch' would add changes that are not there yet, or would conflict with it. Its commits are not part of '$Remote/$defaultBranch'.`n`n" +
+            "If the pull request is still open or was never merged, deleting the branch removes its commits locally and on '$Remote'. Merge the pull request on GitHub first, then run Cleanup-Branch again."
         ) -Kind Warning
     }
+    elseif ($branchMergeState -eq 'SquashMerged') {
+        Write-RepeatersPanel -Title 'Branch changes are already in default' -Message (
+            "Merging '$branch' into '$Remote/$defaultBranch' would change nothing: all of its changes are already there, for example because the pull request was merged with 'Squash and merge'. It is safe to delete the branch."
+        ) -Kind Success
+    }
+    elseif ($branchMergeState -eq 'Merged') {
+        Write-RepeatersPanel -Title 'Branch appears merged' -Message "Branch '$branch' is already part of '$Remote/$defaultBranch' according to Git." -Kind Success
+    }
     else {
-        Write-RepeatersPanel -Title 'Branch appears merged' -Message "Branch '$branch' is already part of '$defaultBranch' according to Git." -Kind Success
+        Write-RepeatersPanel -Title 'Branch merge state could not be checked' -Message (
+            "This Git version does not support 'git merge-tree --write-tree', so the helper cannot confirm whether '$branch' is already part of '$Remote/$defaultBranch'.`n`n" +
+            "Before continuing, open GitHub and make sure the pull request for '$branch' really is merged. Deleting an unmerged branch removes its commits locally and on '$Remote'."
+        ) -Kind Warning
     }
 
     $remoteDiffers = ($null -ne $localSha) -and ($null -ne $remoteSha) -and ($localSha -ne $remoteSha)
@@ -1935,7 +2116,7 @@ function Cleanup-Branch {
     $planLines.Add("Target branch: $branch")
     $planLines.Add("Will delete:     $($targets -join ' and ')")
     $planLines.Add("Will switch to:  $defaultBranch (updated from $Remote)")
-    if ($branchesNotMerged) { $planLines.Add('WARNING: branch does not look merged into default; confirm the PR is merged on GitHub first.') }
+    if ($branchNotConfirmedMerged) { $planLines.Add("WARNING: branch changes are not confirmed to be in '$Remote/$defaultBranch'; confirm the pull request is merged first.") }
     if ($remoteHasExtraCommits) { $planLines.Add('WARNING: remote branch has commits not in your local branch.') }
     if ($state.HasUntracked) { $planLines.Add('New untracked files will stay in your folder.') }
     Write-RepeatersPanel -Title 'Plan' -Message ($planLines -join "`n") -Kind Info
@@ -1944,8 +2125,8 @@ function Cleanup-Branch {
         if (-not $interactive) {
             Stop-RepeatersWizardError -Title 'Confirmation required' -Message 'Run Cleanup-Branch in an interactive PowerShell terminal, or pass -Force if you are certain. Nothing was changed.' -Code 'Confirmation required.'
         }
-        $confirmTitle = if ($branchesNotMerged -or $remoteHasExtraCommits) {
-            "Delete branch '$branch' even though it may not be merged? This can lose work. Choose Yes only if the pull request is confirmed merged."
+        $confirmTitle = if ($branchNotConfirmedMerged -or $remoteHasExtraCommits) {
+            "Delete branch '$branch' anyway? Its changes are not confirmed to be in '$defaultBranch', so they can be lost. Choose Yes only after checking the pull request on GitHub."
         }
         else {
             "Delete branch '$branch' locally and on '$Remote'?"
