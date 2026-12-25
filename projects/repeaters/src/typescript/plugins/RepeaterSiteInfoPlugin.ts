@@ -6,6 +6,7 @@ import type { ReceiverSqlState, TransmitterInfo, VoterSqlStateEvent } from "../s
 import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { getRepeaterLanguage, translateRepeater } from "../RepeaterTranslations.js";
+import { getRepeaterSiteInfoScale, RepeaterSiteInfoBaseWidthEm } from "../RepeaterPlatform.js";
 import { formatFrequencyMhz, getSqlColor, translateRelocatedLocation } from "./PluginHelpers.js";
 import {
   RepeaterReceiverClickEventName,
@@ -19,7 +20,7 @@ const siteInfoStyles: string = `
     left: 0;
     top: 0;
     bottom: var(--repeater-timeline-height, 0em);
-    width: 22em;
+    width: ${RepeaterSiteInfoBaseWidthEm}em;
     z-index: 3500;
     display: block;
     overflow: hidden;
@@ -221,6 +222,7 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
   }
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
+    this.style.fontSize = getRepeaterSiteInfoScale() + "em";
     window.addEventListener("repeater-language-changed", this.onLanguageChanged);
     window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     window.addEventListener(RepeaterReceiverHoverEventName, this.onReceiverHover);

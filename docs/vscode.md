@@ -39,10 +39,22 @@ Later runs skip extension setup.
 | `Deploy APRSServer` | Runs `build aprsserver -Deploy`; the profile is chosen in the terminal. |
 | `Edit Staging Deployment Profiles` | Runs `build -UnOptimized -ChangeDeployProfile`. |
 | `Edit Production Deployment Profiles` | Runs `build -Optimized -ChangeDeployProfile`. |
+| `New Branch` | Runs the `New-Branch` wizard to create `<owner>/<topic>` from updated `main`. |
+| `Publish Branch` | Runs the `Publish-Branch` wizard to build, commit, push the current branch, and open the pull request page. |
+| `Cleanup Branch` | Prompts for a branch topic or `owner/branch` (leave empty to clean up the current branch), then runs the `Cleanup-Branch` wizard. |
 
 The compile and deploy tasks attach the PowerShell and TypeScript problem
-matchers; profile editors have none. The watch task uses background patterns so
-each recompilation refreshes the Problems view.
+matchers. Profile editors and branch wizards set `"problemMatcher": []` so
+VS Code does not prompt to scan their output for problems. The watch task uses
+background patterns so each recompilation refreshes the Problems view.
+
+The branch tasks run in a dedicated integrated terminal after the toolchain
+bootstrap so the `New-Branch`, `Publish-Branch`, and `Cleanup-Branch` wizards
+from [buildscripts/build.psm1](../buildscripts/build.psm1) can prompt for input.
+See the [collaborator workflow](./git-reference-contributers-workflow.md#recommended-method-branch-helpers)
+or the
+[fork workflow](./git-reference-no-writeaccess-users-workflow.md#recommended-method-branch-helpers)
+for the helper workflow.
 
 ## Terminal bootstrap and settings
 

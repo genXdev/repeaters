@@ -5,7 +5,7 @@ function build {
     Builds and optionally deploys the Repeaters PWA projects.
 .DESCRIPTION
     Runs under PowerShell 7.7.0+. Ensures the execution policy is RemoteSigned,
-    makes GenXdev.PWA 3.44.0 available, prepares the working project
+    makes GenXdev.PWA 3.45.0 available, prepares the working project
     configurations, and invokes Build-PWAProject. Deployment profiles and
     deployment are handled by the GenXdev.PWA DeploymentPlugin.
 #>
@@ -1057,7 +1057,7 @@ function Open-RepeatersPullRequestPage {
     if (-not (Confirm-RepeatersAction -Title 'Open the pull request page in your browser?' -Default $true)) { return }
 
     try {
-        GenXdev\Open-Webbrowser -SideBySide $Url
+        GenXdev\Open-Webbrowser -NewWindow -SideBySide -RestoreFocus:$false $Url
     }
     catch {
         Write-RepeatersPanel -Title 'Could not open browser' -Message 'Open the pull request page URL shown above manually in your browser.' -Kind Warning

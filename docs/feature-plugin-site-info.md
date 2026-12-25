@@ -3,6 +3,9 @@
 `RepeaterSiteInfoPlugin` renders the left side-info sidebar. It shows
 callsign/name/homepage, frequency, CTCSS, EchoLink node, radio transmitters,
 coverage map selection, smart receiver values, and timeline shortcut rows.
+The sidebar is 22em wide on desktop and is scaled down by 0.6 (to 13.2em) on
+mobile platforms, including landscape mode; its content scales with the
+sidebar width.
 
 ## Contents
 
@@ -29,6 +32,9 @@ coverage map selection, smart receiver values, and timeline shortcut rows.
     then historical active receiver during history, then live active receiver.
   - A receiver’s image comes from its location image; missing images fall back
     to the profile default location image.
+  - The selected image is drawn over the theme site-info background color with
+    the theme site-info tint overlay. The `pc7x-blue` theme uses the legacy
+    `rgba(220, 220, 223, 0.23)` tint from the old web client.
 - Hovering a receiver updates the hovered receiver (including clearing hover)
   and refreshes the background.
 - Clicking a receiver toggles its pin. Pinning persists across hover. Hover and

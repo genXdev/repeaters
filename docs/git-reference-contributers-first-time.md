@@ -52,6 +52,13 @@ before retrying.
 
 ## Recommended method: branch helpers
 
+The branch helpers are loaded only in an interactive PowerShell session started
+with [`.\opencli.cmd`](../opencli.cmd), or in the VS Code integrated terminal
+after opening the workspace with [`.\openide.cmd`](../openide.cmd). Running
+`.\make.cmd` in an ordinary PowerShell window initializes the toolchain but
+does not load the helpers into that terminal. Start `opencli.cmd` or
+`openide.cmd` from the repository root before running the commands below.
+
 After the first-time setup, use the guided branch helpers for your change:
 
 1. **Create a branch from updated `main`.** Replace `map-overlay` with a short

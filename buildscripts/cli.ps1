@@ -4,7 +4,7 @@
     Unattended bootstrap for the Repeaters build.
 .DESCRIPTION
     Runs under PowerShell 7.7.0+. Ensures the execution policy is RemoteSigned,
-    makes GenXdev.PWA 3.44.0 available, and imports it.
+    makes GenXdev.PWA 3.45.0 available, and imports it.
 #>
 param (
 )

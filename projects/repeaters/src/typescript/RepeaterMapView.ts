@@ -5,7 +5,11 @@ import {
 } from "../../../../shared/typescript/AppHelpers/ServiceWorkerHelper.js";
 import { GoogleMapContext } from "./GoogleMapContext.js";
 import { loadGoogleMapsApi } from "./GoogleMapsLoader.js";
-import { getRepeaterLayoutOrientation, isRepeaterMobileStandalone } from "./RepeaterPlatform.js";
+import {
+  getRepeaterLayoutOrientation,
+  getRepeaterSiteInfoWidthEm,
+  isRepeaterMobileStandalone
+} from "./RepeaterPlatform.js";
 import type { RepeaterLayoutOrientation } from "./RepeaterPlatform.js";
 import { RepeaterSignalComponentBase } from "./RepeaterSignalComponentBase.js";
 import { RepeaterAudioService } from "./RepeaterAudioService.js";
@@ -185,12 +189,16 @@ const mapViewStyles: string = `
     display: block;
 }
 
-.map-status-label {
+.map-status {
     position: absolute;
     left: calc(var(--repeater-site-info-width, 0em) + 0.6em);
     top: 0.6em;
     z-index: 3800;
-    max-width: calc(100% - 10.8em);
+    max-width: calc(100% - var(--repeater-site-info-width, 0em) - 10.8em);
+    pointer-events: none;
+}
+
+.map-status-label {
     padding: 0.35em 0.65em;
     box-sizing: border-box;
     border: 1px solid var(--repeater-color-status-border);
@@ -322,6 +330,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       role: "status",
       "aria-live": "polite"
     }, statusMessageElement, statusServicesElement);
+    const statusContainer: HTMLElement = h("div", { className: "map-status" }, statusElement);
     const centerImage: HTMLImageElement = h("img", { alt: "" }) as HTMLImageElement;
     const centerButton: HTMLElement = h("button", {
       type: "button",
@@ -351,7 +360,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     this.fullscreenImage = fullscreenImage;
 
     this.Shadow.replaceChildren(
-      mapElement, pluginLayer, loadingElement, centerButton, fullscreenButton, statusElement);
+      mapElement, pluginLayer, loadingElement, centerButton, fullscreenButton, statusContainer);
     this.updateStatusLabel();
   }
 
@@ -621,7 +630,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       : (audioLevelsVisible ? "3em" : "0em");
     const timelineAudioInset: string = audioLevelsVisible && timelineVisible && !landscapeAudio ? "3em" : "0em";
     const timelineAudioRight: string = landscapeAudio ? audioSideWidth : "0em";
-    const siteInfoWidth: string = siteInfoVisible ? "22em" : "0em";
+    const siteInfoWidth: string = siteInfoVisible ? getRepeaterSiteInfoWidthEm() + "em" : "0em";
 
     const applyLayout = (target: HTMLElement, toggleVisibilityClass: boolean): void => {
       target.style.setProperty("--repeater-timeline-height", timelineHeight);

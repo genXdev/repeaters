@@ -151,6 +151,8 @@ commands in detail.
 |---|---|
 | [docs/README.md](docs/README.md) | Runtime configuration, reverse-proxy rules, feature guide index, deployment checklist, and verification steps |
 | [docs/changelog.md](docs/changelog.md) | Changelog of the current branch changes |
+| [Missing profile data in repeater-info.json](docs/feature-repeater-profile-data.md#appendix--missing-profile-data-in-repeater-infojson) | Missing PI2NOS and PI3UTR receiver, transmitter, antenna, and location data |
+| [Missing image assets in the solution](docs/feature-repeater-profile-data.md#appendix--missing-image-assets-in-the-solution) | PI2NOS and PI3UTR image assets referenced by `repeater-info.json` but absent from the solution |
 | [docs/feature-aprsserver.md](docs/feature-aprsserver.md) | APRS server requirements, runtime behavior, deployment, configuration, and Linux installation |
 | [docs/buildtools.md](docs/buildtools.md) | General GenXdev.PWA reference: toolchain bootstrap, build pipeline, configuration, and plugin index |
 | [docs/buildtools-plugins-custompowershell.md](docs/buildtools-plugins-custompowershell.md) | CustomPowerShellPlugin hook configuration and repository hooks |
@@ -359,7 +361,7 @@ To open the solution in Visual Studio Code, run
 ```
 
 The solution Visual Studio Code profile has tasks for building,
-running Typescript compiler in watchmode and deployment.
+running Typescript compiler in watchmode, deployment, and the branch helpers.
 
 see [docs/vscode.md](docs/vscode.md) for workspace tasks and terminal setup.
 
