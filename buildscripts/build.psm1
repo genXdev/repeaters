@@ -1057,7 +1057,7 @@ function Open-RepeatersPullRequestPage {
     if (-not (Confirm-RepeatersAction -Title 'Open the pull request page in your browser?' -Default $true)) { return }
 
     try {
-        GenXdev\Open-Webbrowser -NewWindow -SideBySide -RestoreFocus:$false $Url
+        GenXdev\Open-Webbrowser -SideBySide -RestoreFocus:$false $Url
     }
     catch {
         Write-RepeatersPanel -Title 'Could not open browser' -Message 'Open the pull request page URL shown above manually in your browser.' -Kind Warning
