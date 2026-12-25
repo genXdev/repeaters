@@ -57,10 +57,15 @@ Your fork is `origin`; the main repository is `upstream`. Pass
     ```powershell
     Publish-Branch -Remote origin
     ```
-    The helper runs `make.cmd`, shows changed, new, staged, and deleted files,
-    and lets you commit all changes, commit only already staged changes, push
-    existing commits only, or abort. It backs up and restores the Git index if
-    committing fails and offers the pull request/compare page.
+    Before building, the helper checks the branch against the latest default
+    branch on the remote. It warns when the branch contains commits that are
+    already there under another commit ID, and simulates the merge to report
+    conflicts early. When conflicts are found, it offers to merge the default
+    branch into the branch locally so you can resolve them in VS Code before
+    publishing. The helper then runs `make.cmd`, shows changed, new, staged, and
+    deleted files, and lets you commit all changes, commit only already staged
+    changes, push existing commits only, or abort. It backs up and restores the
+    Git index if committing fails and offers the pull request/compare page.
 
 4. **Create the pull request** on GitHub. Check that the base repository is
    `genXdev/repeaters` and the base branch is `main`; use **compare across
@@ -88,14 +93,20 @@ Helper reference:
 - `Publish-Branch [-Message <text>] [-ForceWithLease] [-Owner <name>] [-Remote origin]`
   builds, lets you commit all changes, commit already staged changes, push
   existing commits only, or abort, then pushes the branch and offers the pull
-  request page. It backs up and restores the Git index if committing fails and
-  accepts clipboard or multiline commit messages. After a rebase, use
+  request page. It checks the latest default branch on `-Remote` first: it
+  warns when the branch carries commits already merged into it, lists files
+  that would conflict, and offers to merge the default branch into the branch
+  locally so conflicts can be resolved in VS Code before publishing. It backs up
+  and restores the Git index if committing fails and accepts clipboard or
+  multiline commit messages. After a rebase, use
   `Publish-Branch -ForceWithLease -Remote origin` or push manually as described
   in [Resolve PR conflicts](#resolve-pr-conflicts).
 - `Cleanup-Branch [-Topic] <topic|owner/branch> [-Owner <name>] [-Remote origin] [-Force]`
   switches to updated `main` and deletes the merged local and fork branch. It
-  warns when the branch does not look merged (including after squash merge) and
-  defaults the confirmation to No unless `-Force` is passed.
+  compares the branch with the latest default branch on `-Remote` and detects
+  squash-merged branches whose changes are already there. Only when the branch
+  changes are not confirmed to be in the default branch does it warn and
+  default the confirmation to No; pass `-Force` to skip the confirmation.
 
 Set the branch owner with
 `git config --global github.user <your-github-username>` (or pass `-Owner`) if
@@ -177,6 +188,11 @@ has completed once.
 When `main` moved after you branched and GitHub reports conflicts or that the
 branch is out of date, rebase your branch onto the latest `main` from the main
 repository. Rebase only your own feature branch and never `main`.
+
+When `Publish-Branch` reports conflicts before pushing, it offers to merge the
+latest default branch from `-Remote` into your branch locally. If you accept
+and Git stops with conflicts, resolve them in VS Code, commit the merge, and
+run `Publish-Branch` again. The manual steps below use a rebase instead.
 
 1. **Make sure the working tree is clean.** Commit your work on the branch, or
    stash it with `git stash push -m "wip"` before rebasing and restore it with

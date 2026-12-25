@@ -27,6 +27,9 @@ behaviors, platform-specific UI, CLI prompts, or PowerShell interactive output.
 
 - Derive names/defaults, skip single-choice menus, and ask only necessary
   questions.
+- Do not ask the user to confirm facts the helper can check itself, such as
+  whether a pull request is merged. State what was detected and give one clear
+  recommended action; reserve strong warnings for states that need attention.
 - Explain purpose, options, and limitations above prompts; show examples;
   validate early; preserve drafts.
 - Escape dynamic output for the active console framework, never terminate the

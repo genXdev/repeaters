@@ -40,7 +40,7 @@ Later runs skip extension setup.
 | `Edit Staging Deployment Profiles` | Runs `build -UnOptimized -ChangeDeployProfile`. |
 | `Edit Production Deployment Profiles` | Runs `build -Optimized -ChangeDeployProfile`. |
 | `New Branch` | Runs the `New-Branch` wizard to create `<owner>/<topic>` from updated `main`. |
-| `Publish Branch` | Runs the `Publish-Branch` wizard to build, commit, push the current branch, and open the pull request page. |
+| `Publish Branch` | Runs the `Publish-Branch` wizard to check conflicts with the latest default branch, build, commit, push the current branch, and open the pull request page. |
 | `Cleanup Branch` | Runs the `Cleanup-Branch` wizard for the current branch. |
 
 The compile and deploy tasks attach the PowerShell and TypeScript problem
