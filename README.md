@@ -369,9 +369,9 @@ see [docs/vscode.md](docs/vscode.md) for workspace tasks and terminal setup.
 
 The session also provides optional `New-Branch`, `Publish-Branch`, and
 `Cleanup-Branch` contributor helpers; see the
-[collaborator workflow](docs/git-reference-contributers-workflow.md#recommended-method-branch-helpers)
+[collaborator workflow](docs/git-reference-contributers-workflow.md#powershell-cmdlets)
 or the
-[fork workflow](docs/git-reference-no-writeaccess-users-workflow.md#recommended-method-branch-helpers).
+[fork workflow](docs/git-reference-no-writeaccess-users-workflow.md#powershell-cmdlets).
 
 <hr/>
 
