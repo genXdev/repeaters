@@ -51,8 +51,17 @@ describes.
   guides, not by trimming feature behavior details.
 - Keep root `README.md` quickstart and getting-started sections minimal.
   Mention each optional or new tool once and link to its dedicated document.
-- Group changelog entries for the same feature or change into one section or
-  item; avoid duplicate sections and repeated bullets.
+- Update [changelog.md](./changelog.md) per merge/pull request. Refresh the
+  remote default branch first (`git fetch origin main`, or the remote that hosts
+  `main` in a fork) and compare against `origin/main`, never a possibly stale
+  local `main`: inspect `git diff origin/main -- docs/changelog.md` and the
+  `##` headings in `git show origin/main:docs/changelog.md`. Keep exactly one
+  section for the unmerged changes: if the branch already has a section that is
+  not on `origin/main`, update that existing section instead of adding another;
+  otherwise add one new section. Never add or edit entries in a section that is
+  already in `origin/main`; record the change in the current branch's section
+  instead. Group entries for the same feature or change into one item; avoid
+  duplicate sections and repeated bullets.
 - Every Markdown document except [changelog.md](./changelog.md) has a
   `## Contents` table of contents near the top with links to all internal
   sections. Update it whenever headings are added, renamed, moved, or removed.

@@ -2,6 +2,22 @@
 
 </hr>
 
+## VS Code branch task fixes
+
+| Date | Author |
+|---|---|
+| 2026-12-25 | genXdev |
+
+- Fixed the `New Branch`, `Publish Branch`, and `Cleanup Branch` VS Code tasks
+  by moving toolchain bootstrap and helper invocation into
+  `buildscripts/branch.ps1`. Each task now uses a profile-free PowerShell task
+  shell, which avoids nested-quote failures and the terminal profile
+  bootstrap's `build -?` output. `Cleanup Branch` runs directly for the current
+  branch without a VS Code input prompt.
+- Added the changelog update rule to `docs/agents-documentation-editing.md`.
+
+</hr>
+
 ## Map status label and site-info sidebar fixes
 
 | Date | Author |

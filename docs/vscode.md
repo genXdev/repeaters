@@ -41,17 +41,20 @@ Later runs skip extension setup.
 | `Edit Production Deployment Profiles` | Runs `build -Optimized -ChangeDeployProfile`. |
 | `New Branch` | Runs the `New-Branch` wizard to create `<owner>/<topic>` from updated `main`. |
 | `Publish Branch` | Runs the `Publish-Branch` wizard to build, commit, push the current branch, and open the pull request page. |
-| `Cleanup Branch` | Prompts for a branch topic or `owner/branch` (leave empty to clean up the current branch), then runs the `Cleanup-Branch` wizard. |
+| `Cleanup Branch` | Runs the `Cleanup-Branch` wizard for the current branch. |
 
 The compile and deploy tasks attach the PowerShell and TypeScript problem
 matchers. Profile editors and branch wizards set `"problemMatcher": []` so
 VS Code does not prompt to scan their output for problems. The watch task uses
 background patterns so each recompilation refreshes the Problems view.
 
-The branch tasks run in a dedicated integrated terminal after the toolchain
-bootstrap so the `New-Branch`, `Publish-Branch`, and `Cleanup-Branch` wizards
-from [buildscripts/build.psm1](../buildscripts/build.psm1) can prompt for input.
-See the [collaborator workflow](./git-reference-contributers-workflow.md#recommended-method-branch-helpers)
+The branch tasks run in a dedicated integrated terminal with a profile-free
+PowerShell shell so the wizards can prompt for input without the terminal
+profile bootstrap. They start [buildscripts/branch.ps1](../buildscripts/branch.ps1),
+which bootstraps the toolchain, imports
+[buildscripts/build.psm1](../buildscripts/build.psm1), and invokes the
+`New-Branch`, `Publish-Branch`, or `Cleanup-Branch` helper. See the
+[collaborator workflow](./git-reference-contributers-workflow.md#recommended-method-branch-helpers)
 or the
 [fork workflow](./git-reference-no-writeaccess-users-workflow.md#recommended-method-branch-helpers)
 for the helper workflow.
