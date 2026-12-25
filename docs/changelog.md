@@ -10,7 +10,7 @@
 
 - Added a lightweight changed-file check to the Build workflow. Markdown-only
   pushes and pull requests skip the Windows build while preserving the required
-  `build` check; any non-Markdown file change still runs the build.
+  `build` check; any non-Markdown file change still runs the build..
 
 </hr>
 
@@ -98,7 +98,7 @@
 - Added the `.vscode/tasks.json` tasks `New Branch`, `Publish Branch`, and
   `Cleanup Branch`. Each bootstraps the toolchain, imports
   `buildscripts/build.psm1`, and runs `New-Branch`, `Publish-Branch`, or
-  `Cleanup-Branch` in a dedicated interactive terminal. 
+  `Cleanup-Branch` in a dedicated interactive terminal.
 
 </hr>
 
