@@ -12,7 +12,7 @@
   pushes and pull requests skip the Windows build while preserving the required
   `build` check; any non-Markdown file change still runs the build..
 - Set `dorny/paths-filter` to `predicate-quantifier: every` so the broad
-  include pattern and Markdown exclusion are both applied.
+  include pattern and Markdown exclusion are both applied..
 
 </hr>
 
