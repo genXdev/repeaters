@@ -91,6 +91,7 @@ blocked. All changes enter `main` through a pull request that must pass the
 access need no reviewer approval and can merge with **Squash and merge** once
 the check passes, or enable auto-merge before it finishes. Fork pull requests
 from contributors without write access require maintainer approval.
+Markdown-only changes skip the Windows build; any non-Markdown change runs it.
 
 Collaborators with write access push branches directly to this repository.
 Contributors without write access fork the repository and open a pull request
