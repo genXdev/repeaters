@@ -29,7 +29,8 @@ Later runs skip extension setup.
 
 ## Workspace tasks
 
-[.vscode/tasks.json](../.vscode/tasks.json) provides:
+[.vscode/tasks.json](../.vscode/tasks.json) provides these tasks. Run a task
+from **Terminal → Run Task**:
 
 | Task | Action |
 | --- | --- |
@@ -48,15 +49,17 @@ matchers. Profile editors and branch wizards set `"problemMatcher": []` so
 VS Code does not prompt to scan their output for problems. The watch task uses
 background patterns so each recompilation refreshes the Problems view.
 
-The branch tasks run in a dedicated integrated terminal with a profile-free
-PowerShell shell so the wizards can prompt for input without the terminal
-profile bootstrap. They start [buildscripts/branch.ps1](../buildscripts/branch.ps1),
+The branch tasks share one integrated terminal panel that is reused by `New
+Branch`, `Publish Branch`, and `Cleanup Branch` instead of opening a new panel
+for each task. It uses a profile-free PowerShell shell so the wizards can
+prompt for input without the terminal profile bootstrap. They start
+[buildscripts/branch.ps1](../buildscripts/branch.ps1),
 which bootstraps the toolchain, imports
 [buildscripts/build.psm1](../buildscripts/build.psm1), and invokes the
 `New-Branch`, `Publish-Branch`, or `Cleanup-Branch` helper. See the
-[collaborator workflow](./git-reference-contributers-workflow.md#recommended-method-branch-helpers)
+[collaborator workflow](./git-reference-contributers-workflow.md#powershell-cmdlets)
 or the
-[fork workflow](./git-reference-no-writeaccess-users-workflow.md#recommended-method-branch-helpers)
+[fork workflow](./git-reference-no-writeaccess-users-workflow.md#powershell-cmdlets)
 for the helper workflow.
 
 ## Terminal bootstrap and settings

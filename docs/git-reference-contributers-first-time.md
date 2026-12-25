@@ -18,11 +18,14 @@ before retrying.
 ## Contents
 
 - [First-time setup](#first-time-setup)
-- [Recommended method: branch helpers](#recommended-method-branch-helpers)
-- [Manual Git workflow (experienced users)](#manual-git-workflow-experienced-users)
+- [VS Code tasks](#vs-code-tasks)
+- [PowerShell cmdlets](#powershell-cmdlets)
+- [Manual Git commands](#manual-git-commands)
 - [Next steps](#next-steps)
 
-## First-time setup
+<hr/>
+
+# First-time setup
 
 1. **Clone the repository and open the folder.**
     ```powershell
@@ -50,7 +53,56 @@ before retrying.
     [buildtools.md#toolchain-bootstrap](./buildtools.md#toolchain-bootstrap) for
     details.
 
-## Recommended method: branch helpers
+<hr/>
+
+# VS Code tasks
+
+Open the repository in Visual Studio Code with
+[`.\openide.cmd`](../openide.cmd) and see
+[docs/vscode.md](./vscode.md#workspace-tasks) for all workspace tasks. Run a
+branch task from **Terminal → Run Task**:
+
+| Task | Action |
+| --- | --- |
+| `New Branch` | Runs the `New-Branch` wizard to create `<owner>/<topic>` from updated `main`. |
+| `Publish Branch` | Runs the `Publish-Branch` wizard to check conflicts with the latest default branch, build, commit, push the current branch, and open the pull request page. |
+| `Cleanup Branch` | Runs the `Cleanup-Branch` wizard for the current branch. |
+
+1. **Create a branch from updated `main`.** Run the **New Branch** task from
+   **Terminal → Run Task** and enter a short topic when prompted, for example
+   `map-overlay`. The branch becomes `<owner>/map-overlay`. The helper checks
+   for uncommitted work, branch collisions, and the current branch before
+   changing anything, and offers abort choices.
+2. **Make your changes.**
+3. **Build, review, commit, and push.** Run the **Publish Branch** task from
+   **Terminal → Run Task**. It checks the latest `origin/main` for commits
+   already merged there and lists files that would conflict. When conflicts are
+   found, accept the local merge offer, resolve the files in VS Code, commit
+   the merge, and run the **Publish Branch** task again. Otherwise it runs
+   `make.cmd`, shows the changed files, and lets you commit all changes, commit
+   only already staged changes, push existing commits only, or abort. It backs
+   up the Git index if committing fails and offers the pull request page.
+4. **Wait for the Build check.** On the pull request page, fix any error, run
+   `.\make.cmd`, and run the **Publish Branch** task again from
+   **Terminal → Run Task**. The pull request updates and the Build check reruns
+   automatically.
+5. **Merge the pull request.** Once **Build** passes, click **Squash and merge**
+   and confirm, or enable auto-merge before the check finishes.
+6. **Clean up after the merge.** Run the **Cleanup Branch** task from
+   **Terminal → Run Task**. It compares the branch with the latest `origin/main`,
+   shows when the branch changes are already there (including after **Squash
+   and merge**), switches to updated `main`, and deletes the local and remote
+   branch.
+
+If your pull request has conflicts or is out of date with `main`, follow
+[Resolve PR conflicts](./git-reference-contributers-workflow.md#resolve-pr-conflicts).
+The helpers take the branch owner from your Git settings; set `github.user` as
+shown in [PowerShell cmdlets](#powershell-cmdlets) if your display name
+is not branch-safe.
+
+<hr/>
+
+# PowerShell cmdlets
 
 The branch helpers are loaded only in an interactive PowerShell session started
 with [`.\opencli.cmd`](../opencli.cmd), or in the VS Code integrated terminal
@@ -64,9 +116,9 @@ After the first-time setup, use the guided branch helpers for your change:
 1. **Create a branch from updated `main`.** Replace `map-overlay` with a short
    topic; the branch becomes `<owner>/map-overlay`.
     ```powershell
-    New-Branch map-overlay
+    New-Branch -Topic map-overlay
     ```
-    With no topic, the helper prompts for one. It checks for uncommitted work,
+    Without `-Topic`, the helper prompts for one. It checks for uncommitted work,
     branch collisions, and the current branch before changing anything, and
     offers abort choices.
 
@@ -76,9 +128,13 @@ After the first-time setup, use the guided branch helpers for your change:
     ```powershell
     Publish-Branch
     ```
-    The helper runs `make.cmd`, shows the changed files, and lets you commit all
-    changes, commit only already staged changes, push existing commits only, or
-    abort. It backs up the Git index if committing fails and offers the pull
+    Before building, the helper checks the latest remote default branch for
+    commits already merged into it, warns when the branch carries them, and
+    lists files that would conflict. When conflicts are found, it offers to merge
+    the default branch into the branch locally so you can resolve them in VS
+    Code. It then runs `make.cmd`, shows the changed files, and lets you commit
+    all changes, commit only already staged changes, push existing commits only,
+    or abort. It backs up the Git index if committing fails and offers the pull
     request page.
 
 4. **Wait for the Build check.** On the pull request page, fix any error, run
@@ -90,11 +146,12 @@ After the first-time setup, use the guided branch helpers for your change:
 
 6. **Clean up after the merge.**
     ```powershell
-    Cleanup-Branch map-overlay
+    Cleanup-Branch -Topic map-overlay
     ```
-    The helper switches to updated `main` and deletes the local and remote
-    branch. It warns when the branch does not look merged and defaults the
-    confirmation to No unless `-Force` is passed.
+    The helper compares the branch with the latest remote default branch,
+    detects squash-merged branches whose changes are already there, switches to
+    updated `main`, and deletes the local and remote branch. Pass `-Force` to
+    skip the confirmation.
 
 Set the branch owner once if your Git display name is not branch-safe:
 
@@ -103,12 +160,14 @@ git config --global github.user <your-github-username>
 ```
 
 See
-[Recommended method: branch helpers](./git-reference-contributers-workflow.md#recommended-method-branch-helpers)
+[PowerShell cmdlets](./git-reference-contributers-workflow.md#powershell-cmdlets)
 for helper parameters. If your pull request has conflicts or is out of date
 with `main`, follow
 [Resolve PR conflicts](./git-reference-contributers-workflow.md#resolve-pr-conflicts).
 
-## Manual Git workflow (experienced users)
+<hr/>
+
+# Manual Git commands
 
 The steps below perform the same workflow with plain Git commands.
 
@@ -177,10 +236,13 @@ The steps below perform the same workflow with plain Git commands.
     `main`, so Git does not consider the branch merged. Only delete the branch
     after the pull request is merged.
 
-## Next steps
+<hr/>
+
+# Next steps
 
 For every later change, follow
-[Recommended method: branch helpers](./git-reference-contributers-workflow.md#recommended-method-branch-helpers)
+[VS Code tasks](./git-reference-contributers-workflow.md#vs-code-tasks) or
+[PowerShell cmdlets](./git-reference-contributers-workflow.md#powershell-cmdlets)
 in [git-reference-contributers-workflow.md](./git-reference-contributers-workflow.md).
 Keep the
 [rules and local files](./git-reference-contributers-workflow.md#rules-and-local-files)

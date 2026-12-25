@@ -16,14 +16,74 @@ Replace `YOUR-USERNAME` with your GitHub username. If a command fails, see
 
 ## Contents
 
-- [Recommended method: branch helpers](#recommended-method-branch-helpers)
-- [Manual Git workflow (experienced users)](#manual-git-workflow-experienced-users)
-  - [After the first time](#after-the-first-time)
+- [VS Code tasks](#vs-code-tasks)
+- [PowerShell cmdlets](#powershell-cmdlets)
+- [Manual Git commands](#manual-git-commands)
 - [Resolve PR conflicts](#resolve-pr-conflicts)
 - [If something goes wrong](#if-something-goes-wrong)
 - [Rules and local files](#rules-and-local-files)
 
-## Recommended method: branch helpers
+<hr/>
+
+# VS Code tasks
+
+Open your fork in Visual Studio Code with
+[`.\openide.cmd`](../openide.cmd) and see
+[docs/vscode.md](./vscode.md#workspace-tasks) for all workspace tasks. Run a
+branch task from **Terminal → Run Task**:
+
+| Task | Action |
+| --- | --- |
+| `New Branch` | Runs the `New-Branch` wizard to create `<owner>/<topic>` from updated `main`. |
+| `Publish Branch` | Runs the `Publish-Branch` wizard to check conflicts with the latest default branch, build, commit, push the current branch, and open the pull request page. |
+| `Cleanup Branch` | Runs the `Cleanup-Branch` wizard for the current branch. |
+
+Your fork is `origin`; the main repository is `upstream`. The tasks use
+`origin` by default. The **New Branch** task therefore creates the branch from
+your fork's `main`; to base it on the latest `upstream/main`, run
+`New-Branch -Topic <topic> -Remote upstream` from
+[PowerShell cmdlets](#powershell-cmdlets) instead.
+
+1. **Create a branch from updated `main`.** Run the **New Branch** task from
+   **Terminal → Run Task** and enter a short topic when prompted, for example
+   `map-overlay`. The branch becomes `<owner>/map-overlay`.
+2. **Make your changes.**
+3. **Build, review, commit, and push the branch to your fork.** Run the
+   **Publish Branch** task from **Terminal → Run Task**. It checks the latest
+   `origin/main` for commits already merged there and lists files that would
+   conflict. When conflicts are found, accept the local merge offer, resolve
+   the files in VS Code, commit the merge, and run the **Publish Branch** task
+   again. Otherwise it runs `make.cmd`, shows changed, new, staged, and deleted
+   files, and lets you commit all changes, commit only already staged changes,
+   push existing commits only, or abort. It backs up and restores the Git index
+   if committing fails and offers the pull request/compare page.
+4. **Create the pull request** on GitHub. Check that the base repository is
+   `genXdev/repeaters` and the base branch is `main`; use **compare across
+   forks** if needed. A maintainer approves and merges the pull request with
+   **Squash and merge** or enables auto-merge once **Build** passes.
+5. **Sync `main` and clean up after the merge.** Sync your fork's `main` from
+   the main repository:
+    ```powershell
+    git fetch upstream
+    git switch main
+    git merge --ff-only upstream/main
+    git push origin main
+    ```
+    Then run the **Cleanup Branch** task from **Terminal → Run Task**. It
+    deletes the branch from your fork (`origin`) and locally. Updating and
+    pushing your fork's `main` first keeps local `main`, `origin/main`, and
+    `upstream/main` in sync so the **Cleanup Branch** task can switch to and
+    update `main` before deleting the local and fork branch.
+
+If your pull request has conflicts or is out of date with `main`, follow
+[Resolve PR conflicts](#resolve-pr-conflicts). The helpers take the branch owner
+from your Git settings; set `github.user` as shown in
+[PowerShell cmdlets](#powershell-cmdlets) if your display name is not
+branch-safe.
+
+<hr/>
+
+# PowerShell cmdlets
 
 The optional helpers `New-Branch`, `Publish-Branch`, and `Cleanup-Branch` are
 loaded only in an interactive PowerShell session started with
@@ -31,14 +91,14 @@ loaded only in an interactive PowerShell session started with
 opening the workspace with [`.\openide.cmd`](../openide.cmd). Running
 `.\make.cmd` initializes the toolchain but does not load the helpers into an
 ordinary PowerShell window. Start one of those sessions from the repository
-root before running the helper commands below. In VS Code, the `New Branch`,
-`Publish Branch`, and `Cleanup Branch` tasks run the same helpers; see
+root before running the helper commands below. In VS Code, the **New Branch**,
+**Publish Branch**, and **Cleanup Branch** tasks run the same helpers; see
 [docs/vscode.md](./vscode.md#workspace-tasks).
 
 After `.\make.cmd` has initialized the toolchain, the helpers provide the
-guided, recommended workflow for forks. Each helper prepares Git and GitHub CLI
-through `GenXdev\EnsureGithubCLI` when invoked and checks repository state
-before changing anything.
+guided workflow for forks. Each helper prepares Git and GitHub CLI through
+`GenXdev\EnsureGithubCLI` when invoked and checks repository state before
+changing anything.
 
 Your fork is `origin`; the main repository is `upstream`. Pass
 `-Remote upstream` when updating from the main repository and
@@ -46,10 +106,10 @@ Your fork is `origin`; the main repository is `upstream`. Pass
 
 1. **Create a branch from updated `upstream/main`.**
     ```powershell
-    New-Branch map-overlay -Remote upstream
+    New-Branch -Topic map-overlay -Remote upstream
     ```
     Replace `map-overlay` with a short topic; the branch becomes
-    `<owner>/map-overlay`. With no topic, the helper prompts for one.
+    `<owner>/map-overlay`. Without `-Topic`, the helper prompts for one.
 
 2. **Make your changes.**
 
@@ -78,18 +138,18 @@ Your fork is `origin`; the main repository is `upstream`. Pass
     git switch main
     git merge --ff-only upstream/main
     git push origin main
-    Cleanup-Branch map-overlay -Remote origin
+    Cleanup-Branch -Topic map-overlay -Remote origin
     ```
     Updating and pushing your fork's `main` first keeps local `main`,
     `origin/main`, and `upstream/main` in sync so `Cleanup-Branch` can switch
     to and update `main` before deleting the local and fork branch.
 
-Helper reference:
+Helper parameters:
 
-- `New-Branch [-Topic] <topic> [-Owner <name>] [-Remote upstream]` creates
+- `New-Branch -Topic <topic> [-Owner <name>] [-Remote upstream]` creates
   `<owner>/<topic>` from updated `main`. It checks branch collisions and
   current-branch commits, and offers to stash and restore uncommitted changes
-  if you want to keep them. Run it with no topic for an interactive prompt.
+  if you want to keep them. Without `-Topic`, it prompts for one.
 - `Publish-Branch [-Message <text>] [-ForceWithLease] [-Owner <name>] [-Remote origin]`
   builds, lets you commit all changes, commit already staged changes, push
   existing commits only, or abort, then pushes the branch and offers the pull
@@ -101,7 +161,7 @@ Helper reference:
   multiline commit messages. After a rebase, use
   `Publish-Branch -ForceWithLease -Remote origin` or push manually as described
   in [Resolve PR conflicts](#resolve-pr-conflicts).
-- `Cleanup-Branch [-Topic] <topic|owner/branch> [-Owner <name>] [-Remote origin] [-Force]`
+- `Cleanup-Branch -Topic <topic|owner/branch> [-Owner <name>] [-Remote origin] [-Force]`
   switches to updated `main` and deletes the merged local and fork branch. It
   compares the branch with the latest default branch on `-Remote` and detects
   squash-merged branches whose changes are already there. Only when the branch
@@ -112,12 +172,12 @@ Set the branch owner with
 `git config --global github.user <your-github-username>` (or pass `-Owner`) if
 your Git display name is not branch-safe.
 
-## Manual Git workflow (experienced users)
+<hr/>
+
+# Manual Git commands
 
 The repository is cloned, the Git identity is configured, and `.\make.cmd`
 has completed once.
-
-### After the first time
 
 1. **Switch to `main` and update it from the main repository.**
     ```powershell
@@ -183,7 +243,9 @@ has completed once.
     `main`, so Git does not consider the branch merged. Only delete the branch
     after the pull request is merged.
 
-## Resolve PR conflicts
+<hr/>
+
+# Resolve PR conflicts
 
 When `main` moved after you branched and GitHub reports conflicts or that the
 branch is out of date, rebase your branch onto the latest `main` from the main
@@ -228,7 +290,9 @@ run `Publish-Branch` again. The manual steps below use a rebase instead.
     `main`. You can also run
     `Publish-Branch -ForceWithLease -Remote origin` instead of the manual push.
 
-## If something goes wrong
+<hr/>
+
+# If something goes wrong
 
 Recovery commands assume you are in the repository root. Replace branch names
 with your own.
@@ -305,7 +369,9 @@ with your own.
   required, ask a maintainer to review; authors cannot approve their own pull
   requests.
 
-## Rules and local files
+<hr/>
+
+# Rules and local files
 
 - Never push directly to `main`, force-push `main`, or delete `main`.
 - Delete merged branches; do not reuse them. Squash merge creates a new commit

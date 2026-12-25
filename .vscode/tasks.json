@@ -383,10 +383,9 @@
         "echo": true,
         "reveal": "always",
         "focus": true,
-        "panel": "dedicated",
+        "panel": "shared",
         "showReuseMessage": false,
-        "clear": true,
-        "group": "branch"
+        "clear": true
       },
       "problemMatcher": []
     },
@@ -421,10 +420,9 @@
         "echo": true,
         "reveal": "always",
         "focus": true,
-        "panel": "dedicated",
+        "panel": "shared",
         "showReuseMessage": false,
-        "clear": true,
-        "group": "branch"
+        "clear": true
       },
       "problemMatcher": []
     },
@@ -459,10 +457,9 @@
         "echo": true,
         "reveal": "always",
         "focus": true,
-        "panel": "dedicated",
+        "panel": "shared",
         "showReuseMessage": false,
-        "clear": true,
-        "group": "branch"
+        "clear": true
       },
       "problemMatcher": []
     }

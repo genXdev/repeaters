@@ -2,6 +2,26 @@
 
 </hr>
 
+## Git workflow guide restructure
+
+| Date | Author |
+|---|---|
+| 2026-12-25 | genXdev |
+
+- Split the four Git workflow guides into three clearly separated methods:
+  `VS Code tasks` first, `PowerShell cmdlets` through `.\opencli.cmd` second,
+  and `Manual Git commands` last, with `<hr/>` separators between each method.
+- Moved the branch helper parameter reference into the `PowerShell cmdlets`
+  section and showed the `-Topic`, `-Remote`, and other parameters in the
+  example commands.
+- Updated the workflow links in `README.md` and `docs/vscode.md` for the renamed
+  sections.
+- Changed the `New Branch`, `Publish Branch`, and `Cleanup Branch` VS Code tasks
+  to share one terminal panel so each task reuses the same terminal instead of
+  opening another panel beside it.
+
+</hr>
+
 ## Publish and cleanup branch safety checks
 
 | Date | Author |
