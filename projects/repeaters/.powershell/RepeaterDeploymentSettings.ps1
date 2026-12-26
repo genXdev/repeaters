@@ -97,6 +97,7 @@ function New-DefaultRepeaterEndpoints {
         profile          = 'repeater-info.json'
         whep             = 'api/live/whep'
         flv              = 'api/live/flv'
+        hamnet           = 'metadata/hamnet.json'
         aprsEvents       = 'api/aprs/events'
         aprsStations     = 'api/aprs/stations'
     }
@@ -272,7 +273,8 @@ function Resolve-RepeatersPlan {
     param(
         [Parameter(Mandatory)]$RegistryTemplate,
         $ProfileData,
-        [string]$ProfileName = ''
+        [string]$ProfileName = '',
+        [string]$MapProvider = 'openfreemap'
     )
 
     $repeatersSection = $null
@@ -282,9 +284,11 @@ function Resolve-RepeatersPlan {
 
     if ($null -eq $repeatersSection) {
         $registryCopy = Copy-SettingValue -Value $RegistryTemplate
+        $registryCopy['mapProvider'] = $MapProvider
         return [PSCustomObject]@{
             HasProfileApi  = $false
             ApiMode        = 'Proxy'
+            MapProvider    = $MapProvider
             Registry       = $registryCopy
             EnabledIds     = @()
             DirectOrigins  = @()
@@ -431,6 +435,7 @@ function Resolve-RepeatersPlan {
 
     $registry = [ordered]@{
         defaultRepeaterId = $defaultId
+        mapProvider       = $MapProvider
         repeaters         = @($enabledEntries | ForEach-Object { $_.Entry })
     }
 
@@ -453,6 +458,7 @@ function Resolve-RepeatersPlan {
             $upstream = $item.Upstream
             $proxyList.Add([ordered]@{ Path = $apiBase + 'api/'; TargetUrl = $upstream + 'api/{R:1}' })
             $proxyList.Add([ordered]@{ Path = $apiBase + 'history/'; TargetUrl = $upstream + 'history/{R:1}' })
+            $proxyList.Add([ordered]@{ Path = $apiBase + 'metadata/'; TargetUrl = $upstream + 'metadata/{R:1}' })
             $proxyList.Add([ordered]@{ Path = $apiBase + 'repeater-info.json'; TargetUrl = $upstream + 'repeater-info.json' })
         }
         $proxyEndpoints = @($proxyList.ToArray())
@@ -481,6 +487,7 @@ function Resolve-RepeatersPlan {
     return [PSCustomObject]@{
         HasProfileApi  = $true
         ApiMode        = $apiMode
+        MapProvider    = $MapProvider
         Registry       = $registry
         EnabledIds     = $enabledIds
         DirectOrigins  = @($directOrigins.ToArray())
@@ -658,6 +665,12 @@ function Update-DeploymentMetaConfiguration {
             $origins.Add([string]$origin)
         }
     }
+    if ([string]$Plan.MapProvider -eq 'openfreemap') {
+        $openFreeMapOrigin = 'https://tiles.openfreemap.org'
+        if (-not $origins.Contains($openFreeMapOrigin)) {
+            $origins.Add($openFreeMapOrigin)
+        }
+    }
 
     if ((Test-SettingHasKey $Settings 'CspOptimized') -and
         -not [string]::IsNullOrWhiteSpace([string]$Settings['CspOptimized'])) {
@@ -693,18 +706,37 @@ function Invoke-RepeatersDeploymentSettings {
     $projectRoot = [string]$State.ProjectConfiguration.ProjectRootFolder
     $pwaConfigurationPath = Join-Path $projectRoot '.PWA-configuration.json'
     $template = Read-RepeatersRegistryTemplate -ProjectRoot $projectRoot
+    $mapProviderSetting = ([string](Get-SettingValue $settings 'MapProvider' 'OpenFreeMap')).Trim().ToLowerInvariant()
+    if ($mapProviderSetting -eq 'google') {
+        $runtimeMapProvider = 'google'
+    }
+    elseif ($mapProviderSetting -eq 'openfreemap') {
+        $runtimeMapProvider = 'openfreemap'
+    }
+    else {
+        throw ("Deployment profile '{0}': MapProvider must be 'Google' or 'OpenFreeMap'." -f $profileName)
+    }
     $profileData = ConvertTo-RepeatersPlanProfileData -Settings $settings `
         -ProjectRoot $projectRoot -PwaConfigurationPath $pwaConfigurationPath
     $plan = Resolve-RepeatersPlan -RegistryTemplate $template `
-        -ProfileData $profileData -ProfileName $profileName
+        -ProfileData $profileData -ProfileName $profileName -MapProvider $runtimeMapProvider
 
-    $mapsApiKey = [string](Get-SettingValue $settings 'MapsApiKey' '')
-    if ([string]::IsNullOrWhiteSpace($mapsApiKey) -or
-        $mapsApiKey -eq $script:RepeatersGoogleMapsApiKeyPlaceholder) {
-        throw ("Deployment profile '{0}': Google Maps API key is missing. Provide it through the profile editor so it is stored encrypted for this user/machine." -f $profileName)
+    if ($runtimeMapProvider -eq 'google') {
+        $mapsApiKey = [string](Get-SettingValue $settings 'MapsApiKey' '')
+        if ([string]::IsNullOrWhiteSpace($mapsApiKey) -or
+            $mapsApiKey -eq $script:RepeatersGoogleMapsApiKeyPlaceholder) {
+            throw ("Deployment profile '{0}': Google Maps API key is missing. Provide it through the profile editor so it is stored encrypted for this user/machine." -f $profileName)
+        }
+        foreach ($entry in @(Get-SettingValue $plan.Registry 'repeaters' @())) {
+            $entry['googleMapsApiKey'] = $mapsApiKey
+        }
     }
-    foreach ($entry in @(Get-SettingValue $plan.Registry 'repeaters' @())) {
-        $entry['googleMapsApiKey'] = $mapsApiKey
+    else {
+        foreach ($entry in @(Get-SettingValue $plan.Registry 'repeaters' @())) {
+            if ($entry.Contains('googleMapsApiKey')) {
+                $entry.Remove('googleMapsApiKey')
+            }
+        }
     }
 
     $runtimeRegistryPath = Join-Path $projectRoot 'repeaters.json'

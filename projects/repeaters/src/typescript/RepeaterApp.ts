@@ -8,7 +8,7 @@ import { RepeaterMenu } from "./RepeaterMenu.js";
 import { RepeaterMapView } from "./RepeaterMapView.js";
 import { initializeRepeaterScaling } from "./RepeaterScaling.js";
 import { repeaterAppStyles, repeaterDocumentStyles } from "./RepeaterStyles.js";
-import { applyRepeaterTheme, getRepeaterTheme } from "./RepeaterTheme.js";
+import { applyRepeaterTheme, getRepeaterTheme, initializeRepeaterThemeSync } from "./RepeaterTheme.js";
 
 let documentStylesApplied: boolean = false;
 
@@ -35,6 +35,7 @@ export class RepeaterApp extends RepeaterSignalComponentBase {
     }
 
     applyRepeaterTheme(getRepeaterTheme(), false);
+    initializeRepeaterThemeSync();
     initializeRepeaterScaling();
     void this.initialize();
   }

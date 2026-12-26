@@ -8,6 +8,8 @@ import type {
 } from "./shared/RepeaterModels.js";
 import type { ResolvedRepeaterProfile } from "./shared/RepeaterProfileService.js";
 
+export const RepeaterPluginSettingChangedEventName: string = "repeater-plugin-setting-changed";
+
 export interface RepeaterMapPluginContext {
   map: IMapContext;
   entry: RepeaterConfigEntry;

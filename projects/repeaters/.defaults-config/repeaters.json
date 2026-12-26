@@ -1,5 +1,6 @@
 {
   "defaultRepeaterId": "pi2nos",
+  "mapProvider": "openfreemap",
   "repeaters": [
     {
       "id": "pi2nos",
@@ -19,11 +20,50 @@
         "profile": "repeater-info.json",
         "whep": "api/live/whep",
         "flv": "api/live/flv",
+        "hamnet": "metadata/hamnet.json",
         "aprsEvents": "api/aprs/events",
         "aprsStations": "api/aprs/stations"
       },
       "profileOverrides": {
         "map": {
+          "overlayFrames": {
+            "curacaomapblue.png": {
+              "left": 0.284762,
+              "top": 0.009231,
+              "right": 0.774286,
+              "bottom": 0.981538,
+              "strokeWeight": 1
+            },
+            "curacaomapsat.png": {
+              "left": 0.284762,
+              "top": 0.009231,
+              "right": 0.774286,
+              "bottom": 0.981538,
+              "strokeWeight": 1
+            }
+          },
+          "overlayBounds": {
+            "curacaomapblue.png": {
+              "southWest": {
+                "lat": 51.97016517732385,
+                "lon": 2.810260675981877
+              },
+              "northEast": {
+                "lat": 52.42808832817219,
+                "lon": 4.145107717323022
+              }
+            },
+            "curacaomapsat.png": {
+              "southWest": {
+                "lat": 51.97016517732385,
+                "lon": 2.810260675981877
+              },
+              "northEast": {
+                "lat": 52.42808832817219,
+                "lon": 4.145107717323022
+              }
+            }
+          },
           "aprs": {
             "relocations": [
               {
@@ -35,10 +75,10 @@
                   "lonMax": -69.845
                 },
                 "destination": {
-                  "latMin": 52.726,
-                  "lonMin": 2.65,
-                  "latMax": 53.005,
-                  "lonMax": 3.0408
+                  "latMin": 52.547586,
+                  "lonMin": 2.940506,
+                  "latMax": 52.826586,
+                  "lonMax": 3.331306
                 }
               },
               {
@@ -50,10 +90,10 @@
                   "lonMax": -68.720
                 },
                 "destination": {
-                  "latMin": 52.135,
-                  "lonMin": 2.65,
-                  "latMax": 52.6195,
-                  "lonMax": 3.443
+                  "latMin": 51.956586,
+                  "lonMin": 2.940506,
+                  "latMax": 52.441086,
+                  "lonMax": 3.733506
                 }
               },
               {
@@ -65,10 +105,10 @@
                   "lonMax": -68.1565
                 },
                 "destination": {
-                  "latMin": 51.66,
-                  "lonMin": 2.65,
-                  "latMax": 52.0295,
-                  "lonMax": 3.078
+                  "latMin": 51.481586,
+                  "lonMin": 2.940506,
+                  "latMax": 51.851086,
+                  "lonMax": 3.368506
                 }
               }
             ]
@@ -94,6 +134,7 @@
         "profile": "repeater-info.json",
         "whep": "api/live/whep",
         "flv": "api/live/flv",
+        "hamnet": "metadata/hamnet.json",
         "aprsEvents": "api/aprs/events",
         "aprsStations": "api/aprs/stations"
       }

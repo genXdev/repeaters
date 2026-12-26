@@ -19,23 +19,22 @@ const stationsStyles: string = `
 :host {
     position: absolute;
     top: 8.5em;
-    right: 0;
+    right: 0.6em;
     z-index: 3600;
     display: none;
 }
 
 .stationsC {
+    box-sizing: border-box;
     max-height: calc(100vh - var(--repeater-timeline-height, 0em) - 10em);
-    overflow: auto;
     overflow-y: auto;
     overflow-x: hidden;
-    width: 7em;
-    padding: 0.5em;
+    width: 8em;
+    padding: 0.45em 0.5em;
     background-color: var(--repeater-color-stations-bg);
-    border-radius: 1em 0em 0em 1em;
-    border-top: solid 0.2em var(--repeater-color-stations-border-dark);
-    border-left: solid 0.2em var(--repeater-color-stations-border-dark);
-    border-bottom: solid 0.2em var(--repeater-color-stations-border-light);
+    border: 1px solid var(--repeater-color-stations-border-light);
+    border-radius: 0.375em;
+    box-shadow: 0 0.125em 0.75em var(--repeater-color-panel-shadow);
     font-family: var(--repeater-font-family);
     font-size: 1em;
 }
@@ -43,22 +42,35 @@ const stationsStyles: string = `
 .station {
     color: var(--repeater-color-stations-text);
     white-space: nowrap;
-    margin-top: 0.1em;
-    margin-bottom: 0.1em;
+    margin: 0.1em 0;
+    padding: 0.2em 0.35em;
+    border-radius: 0.2em;
     display: flex;
     align-items: center;
-    gap: 0.1em;
+    gap: 0.35em;
 }
 
-.echolinkstation.active {
+.station:hover {
+    background-color: var(--repeater-color-menu-item-hover-bg);
+}
+
+.echolinkstation.active,
+.echolinkstation.active:hover {
     background-color: var(--repeater-color-stations-active-bg);
 }
 
-.station img {
+.station-icon {
     width: 1em;
     height: 1em;
-    object-fit: contain;
+    display: block;
     flex: 0 0 auto;
+    background-color: var(--repeater-color-stations-text);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: contain;
+    mask-size: contain;
 }
 
 .station a,
@@ -70,6 +82,13 @@ const stationsStyles: string = `
 
 .station a:hover {
     text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.station a:focus-visible {
+    outline: 0.125em solid var(--repeater-color-stations-text);
+    outline-offset: 0.06em;
+    border-radius: 0.15em;
 }
 `;
 
@@ -77,7 +96,7 @@ interface TrackedUi {
   station: AprsTrackedStation;
   overlay: IMapDomOverlay;
   element: HTMLElement;
-  iconElement: HTMLImageElement;
+  iconElement: HTMLElement;
   iconWrapper: HTMLElement;
   linkElement: HTMLAnchorElement;
   lineElement: SVGPolylineElement;
@@ -396,9 +415,15 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     iconWrapper.style.fontSize = "120%";
     iconWrapper.style.lineHeight = "0";
 
-    const iconElement: HTMLImageElement = h("img", { alt: "" }) as HTMLImageElement;
+    const iconElement: HTMLElement = h("span", { className: "tracked-icon" }) as HTMLElement;
     iconElement.style.display = "block";
-    iconElement.style.objectFit = "contain";
+    iconElement.style.backgroundColor = "var(--repeater-color-stations-icon-color)";
+    iconElement.style.setProperty("-webkit-mask-repeat", "no-repeat");
+    iconElement.style.setProperty("mask-repeat", "no-repeat");
+    iconElement.style.setProperty("-webkit-mask-position", "center");
+    iconElement.style.setProperty("mask-position", "center");
+    iconElement.style.setProperty("-webkit-mask-size", "contain");
+    iconElement.style.setProperty("mask-size", "contain");
     iconWrapper.appendChild(iconElement);
 
     const linkElement: HTMLAnchorElement = h("a", { target: "_blank", rel: "noopener" }) as HTMLAnchorElement;
@@ -448,7 +473,9 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   private updateTrackedLabel(item: TrackedUi, station: AprsTrackedStation, position: AprsPosition): void {
     const iconInfo: AprsIconInfo = getAprsIconInfo(position);
     const iconUrl: string = this.iconUrls[iconInfo.name] ?? this.iconUrls["aprsUnknown"] ?? emptyPixel;
-    item.iconElement.src = iconUrl;
+    const maskImage: string = "url(\"" + iconUrl.replace(/"/g, "\\\"") + "\")";
+    item.iconElement.style.setProperty("-webkit-mask-image", maskImage);
+    item.iconElement.style.setProperty("mask-image", maskImage);
     item.iconElement.style.width = iconInfo.sizeEm + "em";
     item.iconElement.style.height = iconInfo.sizeEm + "em";
     item.iconElement.style.transform = iconInfo.scale !== 1 ? "scale(" + iconInfo.scale + ")" : "";
@@ -597,16 +624,20 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
       }
     }
 
-    const rows: HTMLElement[] = entries.map((entry: StationEntry): HTMLElement =>
-      h("div", { className: "station " + (entry.kind === "echolink" ? "echolinkstation" : "") + (entry.active ? " active" : "") },
-        h("img", { src: entry.icon, alt: "" }),
+    const rows: HTMLElement[] = entries.map((entry: StationEntry): HTMLElement => {
+      const icon: HTMLElement = h("span", { className: "station-icon", "aria-hidden": "true" }) as HTMLElement;
+      const maskImage: string = "url(\"" + entry.icon.replace(/"/g, "\\\"") + "\")";
+      icon.style.setProperty("-webkit-mask-image", maskImage);
+      icon.style.setProperty("mask-image", maskImage);
+      return h("div", { className: "station " + (entry.kind === "echolink" ? "echolinkstation" : "") + (entry.active ? " active" : "") },
+        icon,
         h("a", {
           href: "https://www.qrz.com/db/" + encodeURIComponent(entry.call),
           target: "_blank",
           rel: "noopener"
         }, entry.call)
-      )
-    );
+      );
+    });
 
     this.listElement.replaceChildren(...rows);
     this.style.display = rows.length > 0 ? "block" : "none";

@@ -1,6 +1,8 @@
 import type {
   AntennaInfo,
+  MapBounds,
   MapOverlay,
+  MapOverlayFrame,
   RepeaterConfigEntry,
   RepeaterInfoResponse,
   RepeaterLocationInfo,
@@ -11,6 +13,7 @@ import {
   loadRepeaterImageManifest,
   RepeaterImageResolver
 } from "./RepeaterImageManifest.js";
+import { isValidOverlayFrame } from "./RepeaterMapOverlayFrame.js";
 
 export interface ResolvedMapOverlay extends MapOverlay {
   resolvedImageUrl: string;
@@ -101,11 +104,34 @@ export class RepeaterProfileService {
 
     const overlayImageUrls: Map<string, string> = new Map<string, string>();
     const overlays: ResolvedMapOverlay[] = [];
+    const overlayFrames: Record<string, MapOverlayFrame> = {};
+    for (const [name, frame] of Object.entries(merged.map?.overlayFrames ?? {})) {
+      if (isValidOverlayFrame(frame)) overlayFrames[name.toLowerCase()] = frame;
+    }
+    const overlayBounds: Record<string, MapBounds> = {};
+    for (const [name, bounds] of Object.entries(merged.map?.overlayBounds ?? {})) {
+      if (bounds && Number.isFinite(bounds.southWest?.lat) && Number.isFinite(bounds.southWest?.lon) &&
+          Number.isFinite(bounds.northEast?.lat) && Number.isFinite(bounds.northEast?.lon)) {
+        overlayBounds[name.toLowerCase()] = bounds;
+      }
+    }
 
     for (const overlay of merged.map?.overlays ?? []) {
       const resolvedImageUrl: string = images.resolve("images", overlay.imageUrl, false);
       overlayImageUrls.set(overlay.imageUrl, resolvedImageUrl);
-      overlays.push({ ...overlay, resolvedImageUrl: resolvedImageUrl });
+      const rawName: string = overlay.imageUrl.trim();
+      const fileName: string = (rawName.includes("/") ? rawName.substring(rawName.lastIndexOf("/") + 1) : rawName).toLowerCase();
+      const resolved: ResolvedMapOverlay = { ...overlay, resolvedImageUrl: resolvedImageUrl };
+      const configuredBounds: MapBounds | undefined = overlayBounds[fileName];
+      if (configuredBounds) resolved.bounds = configuredBounds;
+      const explicitFrame: MapOverlayFrame | undefined = isValidOverlayFrame(overlay.frame) ? overlay.frame : undefined;
+      if (explicitFrame) {
+        resolved.frame = explicitFrame;
+      } else {
+        const configuredFrame: MapOverlayFrame | undefined = overlayFrames[fileName];
+        if (configuredFrame) resolved.frame = configuredFrame;
+      }
+      overlays.push(resolved);
     }
 
     return {

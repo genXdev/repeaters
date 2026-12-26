@@ -208,33 +208,17 @@ tracked generic configuration and hooks.
 | `projects/*/.private/deployment/secrets/*.dpapi` | no (ignored) | DPAPI-encrypted secrets (`<profile>-<key>.dpapi`, lower-case; chars outside `a-z0-9._-` are percent-encoded). |
 | `projects/*/.private/deployment/drafts/<name>.psd1` | no (ignored) | Unfinished profile editor session; auto-saved and offered for resume. |
 | [`buildscripts/build.psm1`](../buildscripts/build.psm1) | yes | `build` wrapper: copies tracked defaults into working config/registry files and forwards `Build-PWAProject` parameters. |
-| [`buildscripts/migrate-legacy-deployment.ps1`](../buildscripts/migrate-legacy-deployment.ps1) | yes | Converts legacy solution-root `.private/deployment` profiles, drafts, and secrets into the project-local stores on the first `ensuretoolchain.ps1` run. |
 
 [.gitignore](../.gitignore) covers the solution-root `.private/` folder (scripts
 and other contributor files), project-local `projects/*/.private/`, and the
-generated working files. The root `.private` folder itself is kept; only
-`.private/deployment` is removed after migration.
+generated working files. The root `.private` folder itself is kept for
+contributor scripts and private files.
 
 Project-local deployment state sits inside the project root, so `GenXdev.PWA`
 hardcodes `.private\*` and `*\.private\*` baseline exclusions so profiles and
 DPAPI secret files cannot enter build output. The repeaters defaults keep the
 same wildcards in both root and `PWAAssetsDeployment` `FileExcludes` as a
 defense in depth when reusing this configuration.
-
-On the first `ensuretoolchain.ps1` invocation,
-[`buildscripts/migrate-legacy-deployment.ps1`](../buildscripts/migrate-legacy-deployment.ps1)
-converts legacy solution-root `.private/deployment` profiles, drafts, and DPAPI
-secrets into both project stores:
-
-- Splits profiles and maps `BuildMode`, `Repeaters.Entries`, and `Deploy` to the
-  current profile shape.
-- Converts legacy `Sftp` transports to `OpenSsh` with the same connection
-  fields, file patterns, mirror behavior, and password secret.
-- Renames secret files without decrypting or overwriting existing files.
-- Removes `.private/deployment` after migration, or archives it under
-  `.private/deployment.migrated` when unmigrated items remain.
-- Leaves the root `.private` folder and unrelated files in place. Existing
-  project-local profiles, drafts, settings, and secrets are never overwritten.
 
 ### 4.2 Private folder and secrets
 
@@ -296,7 +280,8 @@ After the standard questions, the repeaters project questions run:
 3. `Robots` wizard: `Index` and `Follow` booleans (default false/false).
 4. `ServiceWorkerScope` optional string.
 5. `EnableHttpsRedirect`, `WwwRedirect` booleans.
-6. `MapsApiKey` secret.
+6. `MapProvider` selection (`OpenFreeMap` default or `Google`). Its `Google`
+   branch contains the `MapsApiKey` secret question; `OpenFreeMap` skips it.
 7. `Repeaters` wizard:
    - `ApiMode` selection (`Proxy` default or `Direct`).
    - `DefaultRepeaterId` string (default `pi2nos`).
@@ -572,9 +557,8 @@ logs.
 Disable the Cloudflare action in a profile to skip both steps. Cloudflare
 handling is non-critical: missing `ZoneId`, failed cache purge, and failed URL
 warming requests are reported as warnings and do not fail the deployment (the
-files remain deployed). Legacy profiles with `Cloudflare = @{}` are normalized
-on load; stored `ApiToken` secrets resolve normally, and `ZoneId`/`UserAgent`
-are edited through the profile editor.
+files remain deployed). Stored `ApiToken` secrets resolve normally, and
+`ZoneId`/`UserAgent` are edited through the profile editor.
 
 APRS OpenSSH deployment uses declarative `Transports.PostDeploy.OpenSsh` in
 [`projects/aprsserver/.PWA-configuration.json`](../projects/aprsserver/.PWA-configuration.json):
@@ -601,12 +585,12 @@ profile-driven:
 
 | Aspect | Behavior |
 | --- | --- |
-| **Runtime content** | `defaultRepeaterId`, enabled repeaters, per-repeater `apiBase`, endpoints (`config`, `info`, `events`, `history`, `telemetryHistory`, `recordings`, `historyIndex`, `historyRoot`, `profile`, `whep`, `flv`, optional `aprsEvents`/`aprsStations`), and `googleMapsApiKey`. |
+| **Runtime content** | `defaultRepeaterId`, `mapProvider` (`openfreemap` default or `google`), enabled repeaters, per-repeater `apiBase`, endpoints (`config`, `info`, `events`, `history`, `telemetryHistory`, `recordings`, `historyIndex`, `historyRoot`, `profile`, `whep`, `flv`, `hamnet`, optional `aprsEvents`/`aprsStations`), and `googleMapsApiKey` (Google provider only). |
 | **URL resolution** | `new URL(apiBase + endpoint, applicationRoot)` accepts both relative same-origin proxy paths and absolute upstream URLs; absolute endpoint URLs are returned as-is by [`RepeaterUrlBuilder.ts`](../projects/repeaters/src/typescript/shared/RepeaterUrlBuilder.ts). |
 | **Coupling** | Public proxy paths and CSP origins must match these definitions. `WebServer.ReverseProxyEndpoints` and `repeaters.json` are derived from the same profile topology. |
-| **Profile model** | `Settings.Repeaters` has `ApiMode` (`Proxy` or `Direct`), `DefaultRepeaterId`, `PI2NOS`/`PI3UTR` (enabled plus `LocalApiProxyPrefix`, `UpstreamOrigin`, `AprsBaseUrl`), and optional manual `ExtraRepeaters`/`Endpoints`. The Google Maps API key is not stored in the profile; it resolves from the DPAPI secret `secrets/<profile>-mapsapikey.dpapi`. Content data (`id`, `callsign`, `name`, `profileOverrides`) stays in the tracked registry template. |
+| **Profile model** | `Settings.Repeaters` has `ApiMode` (`Proxy` or `Direct`), `DefaultRepeaterId`, `PI2NOS`/`PI3UTR` (enabled plus `LocalApiProxyPrefix`, `UpstreamOrigin`, `AprsBaseUrl`), and optional manual `ExtraRepeaters`/`Endpoints`. `Settings.MapProvider` (`OpenFreeMap` default or `Google`) is written to `repeaters.json` as `mapProvider`. The Google Maps API key is not stored in the profile; it resolves from the DPAPI secret `secrets/<profile>-mapsapikey.dpapi` and is used only for the Google provider. Content data (`id`, `callsign`, `name`, `profileOverrides`) stays in the tracked registry template. |
 | **Generation** | The working `repeaters.json` is generated before compilation by the `0.5` hook for deployments (or copied from the template for plain builds). The PWA build copies and content-hashes it and rewrites references. Tracked defaults are never modified by a build or deployment. |
-| **Derivation and validation** | The profile plan derives `ReverseProxyEndpoints` (Proxy mode) and CSP `connect-src`/`media-src` origins (Direct mode) into the live `PWAMetaPlugin` configuration and derives manifest `Shortcuts` from enabled repeaters. `DefaultRepeaterId` must be enabled; Proxy mode requires an absolute `UpstreamOrigin`; Direct mode sets the upstream origin as `apiBase` and absolute APRS endpoints; empty `AprsBaseUrl` removes APRS endpoints. The `0.5` hook rejects a missing or placeholder Maps API key. |
+| **Derivation and validation** | The profile plan derives `ReverseProxyEndpoints` (Proxy mode) and CSP `connect-src`/`media-src` origins (Direct mode) into the live `PWAMetaPlugin` configuration and derives manifest `Shortcuts` from enabled repeaters. `DefaultRepeaterId` must be enabled; Proxy mode requires an absolute `UpstreamOrigin`; Direct mode sets the upstream origin as `apiBase` and absolute APRS endpoints; empty `AprsBaseUrl` removes APRS endpoints. The `0.5` hook rejects a missing or placeholder Maps API key only when the provider is `Google`; `OpenFreeMap` removes `googleMapsApiKey` from entries and adds `https://tiles.openfreemap.org` to the CSP origins. |
 
 ### 5.0 Configuration and secrets
 

@@ -104,19 +104,80 @@ begin {
         }
     }
 
-    function Test-LegacyDeploymentMigrationNeeded {
-        param([Parameter(Mandatory = $true)][string]$LegacyRoot)
+    function Test-ProjectDeploymentMigrationNeeded {
+        param([Parameter(Mandatory = $true)][string]$SolutionRoot)
 
-        if (-not [System.IO.Directory]::Exists($LegacyRoot)) { return $false }
-        if ([System.IO.File]::Exists((Join-Path $LegacyRoot 'deploy.settings.psd1'))) { return $true }
-        foreach ($folderName in @('profiles', 'secrets', 'drafts')) {
-            $folder = Join-Path $LegacyRoot $folderName
-            if (-not [System.IO.Directory]::Exists($folder)) { continue }
-            foreach ($file in [System.IO.Directory]::EnumerateFiles($folder, '*', [System.IO.SearchOption]::AllDirectories)) {
-                return $true
+        foreach ($projectName in @('repeaters', 'aprsserver')) {
+            $deploymentRoot = Join-Path $SolutionRoot "projects/$projectName/.private/deployment"
+            if (-not [System.IO.Directory]::Exists($deploymentRoot)) { continue }
+
+            $settingsPath = Join-Path $deploymentRoot 'deploy.settings.psd1'
+            if ([System.IO.File]::Exists($settingsPath)) {
+                try {
+                    $settings = Import-PowerShellDataFile -LiteralPath $settingsPath -ErrorAction Stop
+                    if ($settings -is [System.Collections.IDictionary]) {
+                        $profilesKey = @($settings.Keys | Where-Object { [string]$_ -ieq 'Profiles' } | Select-Object -First 1)
+                        if ($profilesKey.Count -gt 0 -and $settings[$profilesKey[0]] -is [System.Collections.IDictionary] -and $settings[$profilesKey[0]].Count -gt 0) {
+                            return $true
+                        }
+                    }
+                }
+                catch {
+                    # Let normal profile loading report unreadable project deployment settings.
+                }
+            }
+
+            foreach ($folderName in @('profiles', 'drafts')) {
+                $folder = Join-Path $deploymentRoot $folderName
+                if (-not [System.IO.Directory]::Exists($folder)) { continue }
+                foreach ($file in [System.IO.Directory]::EnumerateFiles($folder, '*.psd1')) {
+                    try {
+                        $profileData = Import-PowerShellDataFile -LiteralPath $file -ErrorAction Stop
+                    }
+                    catch {
+                        continue
+                    }
+                    if ($profileData -isnot [System.Collections.IDictionary]) { continue }
+                    $settingsKey = @($profileData.Keys | Where-Object { [string]$_ -ieq 'Settings' } | Select-Object -First 1)
+                    if ($settingsKey.Count -eq 0) { return $true }
+                    $profileSettings = $profileData[$settingsKey[0]]
+                    if ($profileSettings -isnot [System.Collections.IDictionary]) { return $true }
+                    if ($projectName -eq 'repeaters') {
+                        $mapProviderKey = @($profileSettings.Keys | Where-Object { [string]$_ -ieq 'MapProvider' } | Select-Object -First 1)
+                        if ($mapProviderKey.Count -eq 0) { return $true }
+                        $raw = [System.IO.File]::ReadAllText($file)
+                        if ($raw -imatch '(GoogleMapsApiKey|MapsApiKey)\s*=') { return $true }
+                    }
+                }
+            }
+
+            $secretsFolder = Join-Path $deploymentRoot 'secrets'
+            if ([System.IO.Directory]::Exists($secretsFolder)) {
+                foreach ($file in [System.IO.Directory]::EnumerateFiles($secretsFolder, '*.dpapi')) {
+                    $secretName = [System.IO.Path]::GetFileNameWithoutExtension($file)
+                    if ($secretName -imatch '^(maps|repeaters|aprs)-') { return $true }
+                }
             }
         }
         return $false
+    }
+
+    function Test-LegacyDeploymentMigrationNeeded {
+        param([Parameter(Mandatory = $true)][string]$SolutionRoot)
+
+        $legacyRoot = Join-Path $SolutionRoot '.private/deployment'
+        if ([System.IO.Directory]::Exists($legacyRoot)) {
+            if ([System.IO.File]::Exists((Join-Path $legacyRoot 'deploy.settings.psd1'))) { return $true }
+            foreach ($folderName in @('profiles', 'secrets', 'drafts')) {
+                $folder = Join-Path $legacyRoot $folderName
+                if (-not [System.IO.Directory]::Exists($folder)) { continue }
+                foreach ($file in [System.IO.Directory]::EnumerateFiles($folder, '*', [System.IO.SearchOption]::AllDirectories)) {
+                    return $true
+                }
+            }
+        }
+
+        return (Test-ProjectDeploymentMigrationNeeded -SolutionRoot $SolutionRoot)
     }
 
     function Install-BuildModule {
@@ -228,8 +289,7 @@ if ($env:TERM_PROGRAM -eq 'vscode' -or $env:VSCODE_PID -or $env:VSCODE_IPC_HOOK_
     Add-PowerShellToUserPath
 
     $solutionRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-    $legacyDeploymentRoot = Join-Path $solutionRoot '.private/deployment'
-    if (Test-LegacyDeploymentMigrationNeeded -LegacyRoot $legacyDeploymentRoot) {
+    if (Test-LegacyDeploymentMigrationNeeded -SolutionRoot $solutionRoot) {
         Write-Host '[build.ps1] Migrating legacy deployment profiles to project-local stores...'
         & (Join-Path $PSScriptRoot 'migrate-legacy-deployment.ps1') -SolutionRoot $solutionRoot
     }

@@ -56,7 +56,6 @@ const timelineStyles: string = `
     display: block;
     background-color: var(--repeater-color-timeline-bg);
     border-top: 1px solid var(--repeater-color-timeline-panel-border);
-    border-radius: 0.75em 0.75em 0 0;
     box-shadow: 0 -0.25em 1em var(--repeater-color-timeline-panel-shadow);
     overflow: hidden;
     font-family: var(--repeater-font-family);

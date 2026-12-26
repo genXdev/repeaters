@@ -17,10 +17,7 @@ $ErrorActionPreference = 'Stop'
 
 $solutionRootPath = [System.IO.Path]::GetFullPath($SolutionRoot)
 $legacyRoot = Join-Path $solutionRootPath '.private/deployment'
-
-if (-not [System.IO.Directory]::Exists($legacyRoot)) {
-    return
-}
+$hasLegacyRoot = [System.IO.Directory]::Exists($legacyRoot)
 
 $legacySettingsPath = Join-Path $legacyRoot 'deploy.settings.psd1'
 $legacyProfilesDirectory = Join-Path $legacyRoot 'profiles'
@@ -119,13 +116,12 @@ function ConvertTo-MigrationPsd1Text {
     throw "Cannot serialize value of type '$($Value.GetType().FullName)' to a PowerShell data file."
 }
 
-function Write-MigrationFileIfMissing {
+function Write-MigrationFileContent {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][string]$Content
     )
 
-    if ([System.IO.File]::Exists($Path)) { return $false }
     $directory = [System.IO.Path]::GetDirectoryName($Path)
     if (-not [System.IO.Directory]::Exists($directory)) {
         [void][System.IO.Directory]::CreateDirectory($directory)
@@ -133,14 +129,24 @@ function Write-MigrationFileIfMissing {
     $temporaryPath = $Path + '.migrating-' + [guid]::NewGuid().ToString('N')
     try {
         [System.IO.File]::WriteAllText($temporaryPath, $Content, [System.Text.UTF8Encoding]::new($false))
-        [System.IO.File]::Move($temporaryPath, $Path)
-        return $true
+        [System.IO.File]::Move($temporaryPath, $Path, $true)
     }
     finally {
         if ([System.IO.File]::Exists($temporaryPath)) {
             [System.IO.File]::Delete($temporaryPath)
         }
     }
+}
+
+function Write-MigrationFileIfMissing {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$Content
+    )
+
+    if ([System.IO.File]::Exists($Path)) { return $false }
+    Write-MigrationFileContent -Path $Path -Content $Content
+    return $true
 }
 
 function Copy-MigrationSecretFileIfMissing {
@@ -483,6 +489,7 @@ function Convert-RepeatersProfileSettings {
 
     $settings['Cloudflare'] = $null
     $settings['Optimized'] = Get-LegacyOptimizedValue -OldProfile $OldProfile
+    $settings['MapProvider'] = 'OpenFreeMap'
     Copy-LegacySiteSettings -OldProfile $OldProfile -Target $settings
 
     if ($oldRepeaters -is [System.Collections.IDictionary]) {
@@ -509,28 +516,130 @@ function Convert-AprsProfileSettings {
     return ,$settings
 }
 
-function Get-LegacyPlaintextMapsKey {
-    param($OldProfile)
+function Test-MigrationSettingsProfile {
+    param($ProfileData)
 
-    $candidates = [System.Collections.Generic.List[object]]::new()
-    foreach ($key in @('GoogleMapsApiKey', 'MapsApiKey')) {
-        $found = Find-DictionaryKey $OldProfile $key
-        if ($null -ne $found) { $candidates.Add($OldProfile[$found]) }
+    if ($ProfileData -isnot [System.Collections.IDictionary]) { return $false }
+    $settingsKey = Find-DictionaryKey $ProfileData 'Settings'
+    return ($null -ne $settingsKey -and $ProfileData[$settingsKey] -is [System.Collections.IDictionary])
+}
+
+function Resolve-MigrationMapsKeyValue {
+    param($Value, [string]$ProfileName = '')
+
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [System.Collections.IDictionary]) {
+        $envKey = [string](Get-DictionaryValue $Value 'EnvVar' '')
+        $envName = $envKey.Trim()
+        if ([string]::IsNullOrWhiteSpace($envName)) { return $null }
+        $resolved = [Environment]::GetEnvironmentVariable($envName)
+        if ([string]::IsNullOrWhiteSpace($resolved) -or $resolved.Trim() -eq $mapsApiKeyPlaceholder) {
+            if (-not [string]::IsNullOrWhiteSpace($ProfileName)) {
+                Write-Warning "Legacy deployment profile '$ProfileName' stored GoogleMapsApiKey in environment variable '$envName', which is not set; no DPAPI secret was created for it."
+            }
+            return $null
+        }
+        return $resolved.Trim()
     }
-    $repeatersKey = Find-DictionaryKey $OldProfile 'Repeaters'
-    if ($null -ne $repeatersKey -and $OldProfile[$repeatersKey] -is [System.Collections.IDictionary]) {
-        $repeaters = $OldProfile[$repeatersKey]
-        $found = Find-DictionaryKey $repeaters 'GoogleMapsApiKey'
-        if ($null -ne $found) { $candidates.Add($repeaters[$found]) }
-        $found = Find-DictionaryKey $repeaters 'MapsApiKey'
-        if ($null -ne $found) { $candidates.Add($repeaters[$found]) }
-    }
-    foreach ($candidate in $candidates) {
-        $text = [string]$candidate
-        if ([string]::IsNullOrWhiteSpace($text) -or $text.Trim() -eq $mapsApiKeyPlaceholder) { continue }
+    if ($Value -is [string] -or $Value -is [System.ValueType]) {
+        $text = [string]$Value
+        if ([string]::IsNullOrWhiteSpace($text) -or $text.Trim() -eq $mapsApiKeyPlaceholder) { return $null }
         return $text.Trim()
     }
     return $null
+}
+
+function Get-LegacyPlaintextMapsKey {
+    param($OldProfile, [string]$ProfileName = '')
+
+    if ($OldProfile -isnot [System.Collections.IDictionary]) { return $null }
+    $containers = [System.Collections.Generic.List[object]]::new()
+    $containers.Add($OldProfile)
+    $settingsKey = Find-DictionaryKey $OldProfile 'Settings'
+    if ($null -ne $settingsKey -and $OldProfile[$settingsKey] -is [System.Collections.IDictionary]) {
+        $containers.Add($OldProfile[$settingsKey])
+    }
+
+    foreach ($container in $containers) {
+        foreach ($key in @('GoogleMapsApiKey', 'MapsApiKey')) {
+            $found = Find-DictionaryKey $container $key
+            if ($null -ne $found) {
+                $resolved = Resolve-MigrationMapsKeyValue -Value $container[$found] -ProfileName $ProfileName
+                if ($null -ne $resolved) { return $resolved }
+            }
+        }
+
+        $repeaters = Get-DictionaryValue $container 'Repeaters' $null
+        if ($repeaters -isnot [System.Collections.IDictionary]) { continue }
+        foreach ($key in @('GoogleMapsApiKey', 'MapsApiKey')) {
+            $found = Find-DictionaryKey $repeaters $key
+            if ($null -ne $found) {
+                $resolved = Resolve-MigrationMapsKeyValue -Value $repeaters[$found] -ProfileName $ProfileName
+                if ($null -ne $resolved) { return $resolved }
+            }
+        }
+
+        $entries = [System.Collections.Generic.List[object]]::new()
+        $entryMap = Get-DictionaryValue $repeaters 'Entries' $null
+        if ($entryMap -is [System.Collections.IDictionary]) {
+            foreach ($entryValue in @($entryMap.Values)) { $entries.Add($entryValue) }
+        }
+        $extraRepeaters = Get-DictionaryValue $repeaters 'ExtraRepeaters' $null
+        if ($extraRepeaters -is [System.Collections.IEnumerable] -and
+            $extraRepeaters -isnot [System.Collections.IDictionary] -and
+            $extraRepeaters -isnot [string]) {
+            foreach ($entryValue in @($extraRepeaters)) { $entries.Add($entryValue) }
+        }
+        foreach ($entry in $entries) {
+            if ($entry -isnot [System.Collections.IDictionary]) { continue }
+            foreach ($key in @('GoogleMapsApiKey', 'MapsApiKey')) {
+                $found = Find-DictionaryKey $entry $key
+                if ($null -ne $found) {
+                    $resolved = Resolve-MigrationMapsKeyValue -Value $entry[$found] -ProfileName $ProfileName
+                    if ($null -ne $resolved) { return $resolved }
+                }
+            }
+        }
+    }
+    return $null
+}
+
+function Remove-MigrationMapsKeyFields {
+    param($Container)
+
+    if ($Container -isnot [System.Collections.IDictionary]) { return $false }
+    $changed = $false
+    foreach ($key in @('GoogleMapsApiKey', 'MapsApiKey')) {
+        $found = Find-DictionaryKey $Container $key
+        if ($null -ne $found) {
+            $Container.Remove($found)
+            $changed = $true
+        }
+    }
+
+    $repeaters = Get-DictionaryValue $Container 'Repeaters' $null
+    if ($repeaters -isnot [System.Collections.IDictionary]) { return $changed }
+    foreach ($key in @('GoogleMapsApiKey', 'MapsApiKey')) {
+        $found = Find-DictionaryKey $repeaters $key
+        if ($null -ne $found) {
+            $repeaters.Remove($found)
+            $changed = $true
+        }
+    }
+    $entryMap = Get-DictionaryValue $repeaters 'Entries' $null
+    if ($entryMap -is [System.Collections.IDictionary]) {
+        foreach ($entry in @($entryMap.Values)) {
+            if ($entry -isnot [System.Collections.IDictionary]) { continue }
+            foreach ($key in @('GoogleMapsApiKey', 'MapsApiKey')) {
+                $found = Find-DictionaryKey $entry $key
+                if ($null -ne $found) {
+                    $entry.Remove($found)
+                    $changed = $true
+                }
+            }
+        }
+    }
+    return $changed
 }
 
 function Get-LegacyDeploySection {
@@ -742,6 +851,211 @@ $skippedExistingProfileCount = 0
 $writtenDraftCount = 0
 $writtenSecretCount = 0
 
+foreach ($project in $projects) {
+    $projectProfilesDirectory = Join-Path $project.PrivateRoot 'profiles'
+    $projectDraftsDirectory = Join-Path $project.PrivateRoot 'drafts'
+    $projectSettingsPath = Join-Path $project.PrivateRoot 'deploy.settings.psd1'
+
+    if ([System.IO.File]::Exists($projectSettingsPath)) {
+        try {
+            $projectSettings = Import-PowerShellDataFile -LiteralPath $projectSettingsPath -ErrorAction Stop
+        }
+        catch {
+            Write-Warning "Existing project deployment settings '$projectSettingsPath' could not be read: $($_.Exception.Message)"
+            $projectSettings = $null
+        }
+        if ($projectSettings -is [System.Collections.IDictionary]) {
+            $inlineProjectProfilesKey = Find-DictionaryKey $projectSettings 'Profiles'
+            if ($null -ne $inlineProjectProfilesKey -and
+                $projectSettings[$inlineProjectProfilesKey] -is [System.Collections.IDictionary] -and
+                $projectSettings[$inlineProjectProfilesKey].Count -gt 0) {
+                $inlineProjectProfiles = $projectSettings[$inlineProjectProfilesKey]
+                $convertedAnyInlineProfile = $false
+                foreach ($inlineName in @($inlineProjectProfiles.Keys | Sort-Object)) {
+                    $inlineNameText = [string]$inlineName
+                    if (-not (Test-ProjectProfileName $inlineNameText)) {
+                        Write-Warning "Legacy project inline deployment profile '$inlineNameText' in '$projectSettingsPath' has an invalid profile name; leaving it unmigrated."
+                        continue
+                    }
+                    $inlineData = $inlineProjectProfiles[$inlineName]
+                    if ($inlineData -isnot [System.Collections.IDictionary]) {
+                        Write-Warning "Ignoring invalid legacy project inline deployment profile '$inlineNameText' in '$projectSettingsPath'."
+                        continue
+                    }
+                    try {
+                        if ($project.Name -eq 'repeaters') {
+                            $inlineConverted = Convert-RepeatersProfileSettings -OldProfile $inlineData -RepeaterKeyMap $repeaterKeyMap
+                            $inlineLegacyKey = Get-LegacyPlaintextMapsKey -OldProfile $inlineData -ProfileName $inlineNameText
+                            if ($null -ne $inlineLegacyKey) {
+                                $destination = Get-ProjectSecretPath -Project $project -ProfileName $inlineNameText -Key 'MapsApiKey'
+                                if (Write-MigrationProtectedSecretIfMissing -DestinationPath $destination -Plaintext $inlineLegacyKey) {
+                                    $writtenSecretCount++
+                                }
+                            }
+                        }
+                        else {
+                            $inlineConverted = Convert-AprsProfileSettings -OldProfile $inlineData
+                        }
+                    }
+                    catch {
+                        Write-Warning "Legacy project inline deployment profile '$inlineNameText' could not be converted: $($_.Exception.Message)"
+                        continue
+                    }
+
+                    $inlineProfilePath = Join-Path $projectProfilesDirectory ($inlineNameText + '.psd1')
+                    if ([System.IO.File]::Exists($inlineProfilePath)) {
+                        $skippedExistingProfileCount++
+                    }
+                    else {
+                        $content = ConvertTo-MigrationPsd1Text -Value ([ordered]@{ Settings = $inlineConverted })
+                        Write-MigrationFileContent -Path $inlineProfilePath -Content $content
+                        $project.ExistingProfiles[$inlineNameText] = $inlineProfilePath
+                        $writtenProfileCount++
+                    }
+                    $project.FinalProfileNames[$inlineNameText] = $inlineNameText
+                    $convertedAnyInlineProfile = $true
+                }
+                if ($convertedAnyInlineProfile) {
+                    $projectSettings.Remove($inlineProjectProfilesKey)
+                    try {
+                        Write-MigrationFileContent -Path $projectSettingsPath -Content (ConvertTo-MigrationPsd1Text -Value $projectSettings)
+                    }
+                    catch {
+                        Write-Warning "Existing project deployment settings '$projectSettingsPath' could not be rewritten after inline profile migration: $($_.Exception.Message)"
+                    }
+                }
+            }
+        }
+    }
+
+    foreach ($folderName in @('profiles', 'drafts')) {
+        $folder = Join-Path $project.PrivateRoot $folderName
+        if (-not [System.IO.Directory]::Exists($folder)) { continue }
+        foreach ($projectFile in ([System.IO.Directory]::GetFiles($folder, '*.psd1') | Sort-Object)) {
+            $profileName = [System.IO.Path]::GetFileNameWithoutExtension($projectFile)
+            if (-not (Test-ProjectProfileName $profileName)) { continue }
+            try {
+                $projectData = Import-PowerShellDataFile -LiteralPath $projectFile -ErrorAction Stop
+            }
+            catch {
+                Write-Warning "Ignoring invalid project deployment $folderName file '$projectFile': $($_.Exception.Message)"
+                continue
+            }
+            if ($projectData -isnot [System.Collections.IDictionary]) {
+                Write-Warning "Ignoring invalid project deployment $folderName file '$projectFile'."
+                continue
+            }
+
+            $isDraft = $folderName -eq 'drafts'
+            if (Test-MigrationSettingsProfile $projectData) {
+                $settingsKey = Find-DictionaryKey $projectData 'Settings'
+                $projectSettingsData = $projectData[$settingsKey]
+                $changed = $false
+                if ($project.Name -eq 'repeaters') {
+                    if ($null -eq (Find-DictionaryKey $projectSettingsData 'MapProvider')) {
+                        $projectSettingsData['MapProvider'] = 'OpenFreeMap'
+                        $changed = $true
+                    }
+                    $legacyKey = Get-LegacyPlaintextMapsKey -OldProfile $projectData -ProfileName $profileName
+                    if ($null -ne $legacyKey) {
+                        $destination = Get-ProjectSecretPath -Project $project -ProfileName $profileName -Key 'MapsApiKey'
+                        if (Write-MigrationProtectedSecretIfMissing -DestinationPath $destination -Plaintext $legacyKey) {
+                            $writtenSecretCount++
+                        }
+                        if (Remove-MigrationMapsKeyFields -Container $projectSettingsData) { $changed = $true }
+                        if (Remove-MigrationMapsKeyFields -Container $projectData) { $changed = $true }
+                    }
+                }
+                if ($changed) {
+                    try {
+                        Write-MigrationFileContent -Path $projectFile -Content (ConvertTo-MigrationPsd1Text -Value $projectData)
+                        if ($isDraft) { $writtenDraftCount++ } else { $writtenProfileCount++ }
+                    }
+                    catch {
+                        Write-Warning "Project deployment $folderName file '$projectFile' could not be rewritten: $($_.Exception.Message)"
+                    }
+                }
+                continue
+            }
+
+            try {
+                if ($project.Name -eq 'repeaters') {
+                    $converted = Convert-RepeatersProfileSettings -OldProfile $projectData -RepeaterKeyMap $repeaterKeyMap
+                    $legacyKey = Get-LegacyPlaintextMapsKey -OldProfile $projectData -ProfileName $profileName
+                    if ($null -ne $legacyKey) {
+                        $destination = Get-ProjectSecretPath -Project $project -ProfileName $profileName -Key 'MapsApiKey'
+                        if (Write-MigrationProtectedSecretIfMissing -DestinationPath $destination -Plaintext $legacyKey) {
+                            $writtenSecretCount++
+                        }
+                    }
+                }
+                else {
+                    $converted = Convert-AprsProfileSettings -OldProfile $projectData
+                }
+            }
+            catch {
+                Write-Warning "Project deployment $folderName file '$projectFile' could not be converted: $($_.Exception.Message)"
+                continue
+            }
+
+            try {
+                $content = ConvertTo-MigrationPsd1Text -Value ([ordered]@{ Settings = $converted })
+                Write-MigrationFileContent -Path $projectFile -Content $content
+                if ($isDraft) { $writtenDraftCount++ } else { $writtenProfileCount++ }
+            }
+            catch {
+                Write-Warning "Project deployment $folderName file '$projectFile' could not be rewritten: $($_.Exception.Message)"
+            }
+        }
+    }
+
+    $projectSecretsDirectory = Join-Path $project.PrivateRoot 'secrets'
+    if ([System.IO.Directory]::Exists($projectSecretsDirectory)) {
+        foreach ($projectSecretFile in ([System.IO.Directory]::GetFiles($projectSecretsDirectory, '*.dpapi') | Sort-Object)) {
+            $secretName = [System.IO.Path]::GetFileNameWithoutExtension($projectSecretFile)
+            $targetProfile = $null
+            $targetKey = $null
+            foreach ($profileName in @($project.ExistingProfiles.Keys)) {
+                if ($project.Name -eq 'repeaters') {
+                    if ($secretName -ieq (Get-LegacyMapsSecretName -ProfileName $profileName)) {
+                        $targetProfile = $profileName
+                        $targetKey = 'MapsApiKey'
+                        break
+                    }
+                    if ($secretName -ieq (Get-LegacyDefaultSecretName -ProfileName $profileName -Prefix 'repeaters-')) {
+                        $targetProfile = $profileName
+                        $targetKey = 'Password'
+                        break
+                    }
+                }
+                elseif ($project.Name -eq 'aprsserver') {
+                    if ($secretName -ieq (Get-LegacyDefaultSecretName -ProfileName $profileName -Prefix 'aprs-')) {
+                        $targetProfile = $profileName
+                        $targetKey = 'Password'
+                        break
+                    }
+                }
+            }
+            if ($null -eq $targetProfile -or $null -eq $targetKey) { continue }
+            $destination = Get-ProjectSecretPath -Project $project -ProfileName $targetProfile -Key $targetKey
+            if ([string]::Equals([System.IO.Path]::GetFullPath($destination), [System.IO.Path]::GetFullPath($projectSecretFile), [System.StringComparison]::OrdinalIgnoreCase)) {
+                continue
+            }
+            if (Copy-MigrationSecretFileIfMissing -SourcePath $projectSecretFile -DestinationPath $destination) {
+                $writtenSecretCount++
+            }
+            if ([System.IO.File]::Exists($destination)) {
+                try {
+                    [System.IO.File]::Delete($projectSecretFile)
+                }
+                catch {
+                    Write-Warning "Legacy project secret '$projectSecretFile' was migrated but could not be removed: $($_.Exception.Message)"
+                }
+            }
+        }
+    }
+}
+
 foreach ($profile in @($profileMap.Values | Sort-Object Name)) {
     $profileName = $profile.Name
     if (-not (Test-ProjectProfileName $profileName)) {
@@ -789,7 +1103,7 @@ foreach ($profile in @($profileMap.Values | Sort-Object Name)) {
         }
     }
 
-    $plaintextMapsKey = Get-LegacyPlaintextMapsKey -OldProfile $profile.Data
+    $plaintextMapsKey = Get-LegacyPlaintextMapsKey -OldProfile $profile.Data -ProfileName $profileName
     if ($null -ne $plaintextMapsKey) {
         $destination = Get-ProjectSecretPath -Project ($projects[0]) -ProfileName $profileName -Key 'MapsApiKey'
         if (Write-MigrationProtectedSecretIfMissing -DestinationPath $destination -Plaintext $plaintextMapsKey) {
@@ -899,35 +1213,37 @@ foreach ($secretName in @($secretFiles.Keys | Sort-Object)) {
     }
 }
 
-foreach ($file in [System.IO.Directory]::EnumerateFiles($legacyRoot, '*', [System.IO.SearchOption]::AllDirectories)) {
-    $relativePath = [System.IO.Path]::GetRelativePath($legacyRoot, $file).Replace('\', '/')
-    if ($relativePath -ieq 'deploy.settings.psd1' -or
-        $relativePath -match '^profiles/[^/]+\.psd1$' -or
-        $relativePath -match '^secrets/[^/]+\.dpapi$' -or
-        $relativePath -match '^drafts/[^/]+\.psd1$') {
-        continue
-    }
-    Write-Warning "Legacy deployment state file '$relativePath' is not recognized; preserving it in the archived legacy folder."
-    $hasUnmigratedLegacyData = $true
-}
-
-if ($hasUnmigratedLegacyData) {
-    $privateRoot = Split-Path -Parent $legacyRoot
-    $archivePath = Join-Path $privateRoot 'deployment.migrated'
-    if ([System.IO.Directory]::Exists($archivePath) -or [System.IO.File]::Exists($archivePath)) {
-        $suffix = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
-        $archivePath = Join-Path $privateRoot ("deployment.migrated-$suffix")
-        $counter = 1
-        while ([System.IO.Directory]::Exists($archivePath) -or [System.IO.File]::Exists($archivePath)) {
-            $counter++
-            $archivePath = Join-Path $privateRoot ("deployment.migrated-$suffix-$counter")
+if ($hasLegacyRoot) {
+    foreach ($file in [System.IO.Directory]::EnumerateFiles($legacyRoot, '*', [System.IO.SearchOption]::AllDirectories)) {
+        $relativePath = [System.IO.Path]::GetRelativePath($legacyRoot, $file).Replace('\', '/')
+        if ($relativePath -ieq 'deploy.settings.psd1' -or
+            $relativePath -match '^profiles/[^/]+\.psd1$' -or
+            $relativePath -match '^secrets/[^/]+\.dpapi$' -or
+            $relativePath -match '^drafts/[^/]+\.psd1$') {
+            continue
         }
+        Write-Warning "Legacy deployment state file '$relativePath' is not recognized; preserving it in the archived legacy folder."
+        $hasUnmigratedLegacyData = $true
     }
-    [System.IO.Directory]::Move($legacyRoot, $archivePath)
-    Write-Warning "Legacy deployment state contained unmigrated items and was archived to '$archivePath'."
-}
-else {
-    [System.IO.Directory]::Delete($legacyRoot, $true)
+
+    if ($hasUnmigratedLegacyData) {
+        $privateRoot = Split-Path -Parent $legacyRoot
+        $archivePath = Join-Path $privateRoot 'deployment.migrated'
+        if ([System.IO.Directory]::Exists($archivePath) -or [System.IO.File]::Exists($archivePath)) {
+            $suffix = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
+            $archivePath = Join-Path $privateRoot ("deployment.migrated-$suffix")
+            $counter = 1
+            while ([System.IO.Directory]::Exists($archivePath) -or [System.IO.File]::Exists($archivePath)) {
+                $counter++
+                $archivePath = Join-Path $privateRoot ("deployment.migrated-$suffix-$counter")
+            }
+        }
+        [System.IO.Directory]::Move($legacyRoot, $archivePath)
+        Write-Warning "Legacy deployment state contained unmigrated items and was archived to '$archivePath'."
+    }
+    else {
+        [System.IO.Directory]::Delete($legacyRoot, $true)
+    }
 }
 
 Write-Host ("[build.ps1] Migrated legacy deployment state to project-local stores: {0} profile file(s), {1} draft file(s), {2} secret file(s)." -f $writtenProfileCount, $writtenDraftCount, $writtenSecretCount)

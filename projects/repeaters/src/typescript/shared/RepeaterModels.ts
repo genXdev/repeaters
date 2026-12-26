@@ -1,3 +1,5 @@
+export type RepeaterMapProviderId = "google" | "openfreemap";
+
 export type RepeaterEndpointKey = keyof RepeaterEndpoints;
 
 export interface RepeaterEndpoints {
@@ -12,6 +14,7 @@ export interface RepeaterEndpoints {
   profile: string;
   whep: string;
   flv: string;
+  hamnet?: string;
   aprsEvents?: string;
   aprsStations?: string;
 }
@@ -30,6 +33,7 @@ export interface RepeaterConfigEntry {
 
 export interface RepeaterRegistryFile {
   defaultRepeaterId?: string;
+  mapProvider?: RepeaterMapProviderId;
   repeaters: RepeaterConfigEntry[];
 }
 
@@ -104,11 +108,21 @@ export interface MapBounds {
   northEast: Coordinates;
 }
 
+export interface MapOverlayFrame {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  color?: string;
+  strokeWeight?: number;
+}
+
 export interface MapOverlay {
   type: "Image";
   bounds: MapBounds;
   imageUrl: string;
   mapType?: string;
+  frame?: MapOverlayFrame;
 }
 
 export interface AprsRelocation {
@@ -127,6 +141,8 @@ export interface RepeaterProfileMapConfig {
   defLocImageUrl: string;
   translations: Record<string, { name: string; menuItem: string }>;
   overlays: MapOverlay[];
+  overlayFrames?: Record<string, MapOverlayFrame>;
+  overlayBounds?: Record<string, MapBounds>;
   aprs?: { relocations: AprsRelocation[] };
   plugins?: { layerProviders?: LayerProviderConfig };
 }

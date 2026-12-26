@@ -24,10 +24,12 @@ and tooltip.
   “Multilateration”, or “Waiting”. Failed or degenerate geometry produces no
   estimate.
 - When an estimate exists, the plugin shows:
-  - A circle around the estimated transmitter location.
-  - A crosshair through the estimate.
+  - A purple circle around the estimated transmitter location with a 3 px
+    stroke.
+  - A purple crosshair through the estimate with 3 px strokes. Circle and
+    crosshair use `--repeater-color-multilateration-circle`.
   - A tooltip labeled “Estimated transmitter (uncalibrated signal-level
-    heuristic)”.
+    heuristic)”; its pointer arrow uses the same purple multilateration color.
 - Hovering the estimate circle shows the tooltip; leaving hides it unless
   pinned. Clicking pins the tooltip; clicking a pinned circle hides and unpins
   it. Map clicks outside 10 km of the estimate hide and unpin the tooltip;

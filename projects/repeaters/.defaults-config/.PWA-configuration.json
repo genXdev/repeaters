@@ -98,8 +98,8 @@
           },
           "SiteUrlOptimized": "https://pi2nos.hamnet.nl/",
           "SiteUrlUnoptimized": "https://source-pi2nos.hamnet.nl/",
-          "ContentSecurityPolicyOptimized": "default-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https: wss://pi2nos.hamnet.nl wss://source-pi2nos.hamnet.nl  wss://pi3utr.hamnet.nl wss://source-pi3utr.hamnet.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
-          "ContentSecurityPolicyUnoptimized": "default-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https: wss://pi2nos.hamnet.nl wss://source-pi2nos.hamnet.nl  wss://pi3utr.hamnet.nl wss://source-pi3utr.hamnet.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
+          "ContentSecurityPolicyOptimized": "default-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://tiles.openfreemap.org https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https: wss://pi2nos.hamnet.nl wss://source-pi2nos.hamnet.nl  wss://pi3utr.hamnet.nl wss://source-pi3utr.hamnet.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
+          "ContentSecurityPolicyUnoptimized": "default-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; script-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://maps.googleapis.com https://maps.gstatic.com https://hobbyscoop.nl 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://fonts.googleapis.com https://hobbyscoop.nl 'unsafe-inline'; img-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https: data: blob:; font-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://fonts.gstatic.com https: data:; connect-src 'self' https://tiles.openfreemap.org https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https: wss://pi2nos.hamnet.nl wss://source-pi2nos.hamnet.nl  wss://pi3utr.hamnet.nl wss://source-pi3utr.hamnet.nl wss://hobbyscoop.nl; media-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://www.youtube-nocookie.com https://www.youtube.com https://hobbyscoop.nl blob:; frame-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors *; worker-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; child-src 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl blob:; manifest-src 'self'; base-uri 'self'; form-action 'self' https://pi2nos.hamnet.nl https://source-pi2nos.hamnet.nl https://pi3utr.hamnet.nl https://source-pi3utr.hamnet.nl https://hobbyscoop.nl; object-src 'none'; upgrade-insecure-requests",
           "AppFileName": "repeaters",
           "OgType": "website",
           "Author": "genXdev",
@@ -300,6 +300,10 @@
               "TargetUrl": "https://pi2nos.hamnet.nl/history/{R:1}"
             },
             {
+              "Path": "metadata/",
+              "TargetUrl": "https://pi2nos.hamnet.nl/metadata/{R:1}"
+            },
+            {
               "Path": "repeater-info.json",
               "TargetUrl": "https://pi2nos.hamnet.nl/repeater-info.json"
             },
@@ -310,6 +314,10 @@
             {
               "Path": "pi3utr/history/",
               "TargetUrl": "https://pi3utr.hamnet.nl/history/{R:1}"
+            },
+            {
+              "Path": "pi3utr/metadata/",
+              "TargetUrl": "https://pi3utr.hamnet.nl/metadata/{R:1}"
             },
             {
               "Path": "pi3utr/repeater-info.json",
@@ -410,10 +418,28 @@
                 "default": false
               },
               {
-                "type": "secret",
-                "key": "MapsApiKey",
-                "label": "Google Maps API key",
-                "description": "The site uses the Google Maps JavaScript API for the map. A referrer-restricted browser API key is needed for production and staging deployments.\n- New profile: enter the key to store it DPAPI-encrypted for this user and machine, or leave empty to skip and set it later with the profile editor.\n- Existing stored key: enter a new key to replace it, or leave empty to keep the stored key."
+                "type": "selection",
+                "key": "MapProvider",
+                "label": "Map provider",
+                "description": "Choose the map engine used by the web app. Default: OpenFreeMap.\n- OpenFreeMap: MapLibre GL vector maps with OpenFreeMap basemaps; no API key is required.\n- Google: Google Maps JavaScript API with map themes approximated through Google map styles; asks for the Google Maps API key below.",
+                "default": "OpenFreeMap",
+                "choices": {
+                  "OpenFreeMap": "OpenFreeMap / MapLibre GL (no API key)",
+                  "Google": "Google Maps (API key)"
+                },
+                "branches": {
+                  "Google": {
+                    "type": "wizard",
+                    "items": [
+                      {
+                        "type": "secret",
+                        "key": "MapsApiKey",
+                        "label": "Google Maps API key",
+                        "description": "The Google Maps provider uses the Google Maps JavaScript API and requires a referrer-restricted browser API key for production and staging deployments.\n- New profile: enter the key to store it DPAPI-encrypted for this user and machine, or leave empty to skip and set it later with the profile editor.\n- Existing stored key: enter a new key to replace it, or leave empty to keep the stored key."
+                      }
+                    ]
+                  }
+                }
               },
               {
                 "type": "wizard",

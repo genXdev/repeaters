@@ -15,7 +15,9 @@ Project paths in the guides are relative to `projects/repeaters/` unless noted.
 
 - [`src/typescript/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/typescript)
   — main browser app, `RepeaterMapView`, `RepeaterMenu`, `RepeaterStyles.ts`,
-  `RepeaterTheme.ts`, `RepeaterSignalComponentBase.ts`, and `plugins/`.
+  `RepeaterTheme.ts`, `RepeaterSignalComponentBase.ts`, map providers
+  (`MapProviders.ts`, `GoogleMapProvider.ts`, `OpenFreeMapProvider.ts`,
+  `GoogleMapContext.ts`, `MapLibreMapContext.ts`), and `plugins/`.
 - [`src/apiworker/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/apiworker)
   — SharedWorker (`RepeaterSignalWorker`, sessions, live SSE, APRS feed, history
   service, IndexedDB cache).
@@ -29,8 +31,9 @@ Project paths in the guides are relative to `projects/repeaters/` unless noted.
   [feature-images-and-assets.md](./feature-images-and-assets.md).
 - [`projects/repeaters/.defaults-config/repeaters.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/repeaters.json)
   — tracked repeater registry template: ids, callsigns, names, endpoint shapes,
-  and optional `profileOverrides`. For plain builds the build wrapper copies it
-  to the working `projects/repeaters/repeaters.json`; for `-Deploy` the
+  `mapProvider` (default `openfreemap`), and optional `profileOverrides`. For
+  plain builds the build wrapper copies it to the working
+  `projects/repeaters/repeaters.json`; for `-Deploy` the
   repeaters `.powershell/0.5_Process_DeploymentSettings.ps1` hook writes the
   working registry from the active deployment profile plus the resolved Maps
   key. The PWA build copies and content-hashes it and rewrites client

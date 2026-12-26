@@ -10,7 +10,7 @@ amateur radio repeaters **PI2NOS** and **PI3UTR**, operated by
 
 The app is a rewrite of the old PC7X AngularJS status map, using a dependency-less WebComponents architecture. It
 keeps the familiar map view and behavior of the original client and adds a
-modern PWA shell, offline support, and an own APRS backend.
+modern installable PWA shell and an own APRS backend.
 
 <hr/>
 
@@ -19,12 +19,85 @@ that is delivered through the web but can be installed on a user's device to fun
 
 Essentially, it combines the reach and accessibility of a website with the look, feel, and capabilities of a traditional mobile or desktop application. Once installed, a PWA gets its own icon on the home screen or taskbar and opens in a standalone window, separate from the browser's interface.
 
-Unlike a regular website, a PWA can work offline, send push notifications, and access certain hardware features, providing a more reliable and integrated user experience. Because it is built on a single codebase, it can run on any device and be updated directly on the web, bypassing the need for app store submissions.
+Unlike a regular website, a PWA can be installed on the home screen or taskbar, receive push notifications, and access certain hardware features, providing a more integrated user experience. Because it is built on a single codebase, it can run on any device and be updated directly on the web, bypassing the need for app store submissions.
 
 <hr/>
 
+# History
+
+Hobbyscoop is the work of generations of Dutch radio amateurs. The name began
+as an NOS radio programme on Hilversum 2, and the first PI2NOS repeater went on
+air in 1986 on 430.125 MHz. When the programme ended in 1993, Stichting Scoop
+Hobbyfonds was founded to keep its technical and community work alive. PI3UTR
+on 145.575 MHz, the 23 cm repeater PI6NOS, packet radio, the MEETNET
+measurement network, APRS and more followed, maintained by volunteers such as
+Rob (PE1CHL), Patrick (PE1DNE), Mischa (PA1OKZ) and many others. The full story
+is on the [Hobbyscoop history page](https://hobbyscoop.nl/historie/).
+
+In 2014 Hobbyscoop opened a public API for its repeater status. René (then PC7X,
+now PA1KOS) built the PC7X status map on top of it. A first concept appeared in
+January 2015, showing receiver activity as growing circles and bars; over the
+years it grew into a rich live view with site photos, coverage maps, signal
+history, APRS and other tools. It served the network for many years, went
+offline when circumstances changed, and was restored in autumn 2020 at
+Hobbyscoop's request. The original map and its images were later offered back
+to Hobbyscoop so that parts of that work could be reused.
+
+The repeaters themselves continued to change. Persistent abuse of analogue FM
+reception, which offers limited ways to block individual users, led Hobbyscoop
+to rebuild the receiver chain ([the 2024 announcement](https://hobbyscoop.nl/2024/het-bovenregionale-roer-gaat-om/)).
+C4FM reception was added first, later DMR, while the FM transmitters stayed on
+air for everyone. New receivers, MEETNET, APRS, LoRa-APRS and FT8 reception
+followed; HAMNET sites and links are being added. On 22 November 2026 the live
+map returned as
+[Repeaters Live](https://hobbyscoop.nl/2026/de-kaartweergave-is-terug/),
+built by Wim (PA0WJF), who also works on the receiver software.
+
+This repository is an independent, framework-free rewrite of the PC7X map. It
+follows the look and many improvements of Hobbyscoop's current Repeaters Live
+map, with credit to Wim and Hobbyscoop for the ideas and improvements it
+shares, and adds the original site information, history playback, APRS backend
+and installable PWA shell. It is a companion to Repeaters Live, not a
+replacement for it. The two share the same community, the same data and the
+same goal: clear, reliable insight into a network built by volunteers.
+
+# Motivation and vision
+
+A repeater status map belongs to the community that built the network, and it
+should last longer than any one contributor's spare time. The motivation behind
+this project is to keep the rich experience of the old PC7X map alive and to
+give Hobbyscoop's volunteers and radio amateurs room to build the next
+generation of features together. The network is already moving through C4FM,
+DMR, MEETNET, APRS, LoRa-APRS, FT8 and HAMNET. Those changes should be chances
+to create useful and enjoyable views and tools, not reasons for another rewrite
+or conflict.
+
+The vision is simple: many people contributing, with room for every idea and
+no need for anyone to win. New features are opt-in by default. Nothing becomes
+the default just because one contributor prefers it; a default changes only
+when there is shared agreement among the maintainers and users. That keeps
+experimentation safe: a new idea can be tried, compared, improved or removed
+without forcing it on anyone. Receiver bars, circles, site information,
+history, APRS, HAMNET and future digital-mode views can each grow on their own
+while the core stays stable.
+
+Good features and robustness matter most. Every change should aim for no bugs,
+an adaptive layout that fits every screen, and a clear, pleasant UX. The code
+is plain and readable, so it stays easy to adopt and maintain for the long
+term, but the project is judged by what it lets radio amateurs see and do, not
+by its architecture. Radio amateurs who are not full-time developers, and
+those working with AI coding assistants, should be able to propose and build a
+feature with the written guides and automated build check helping them along.
+
+The code is released under GPLv3. It is offered to Hobbyscoop and Wim as a
+shared place to continue the work, with credit for every contributor. The aim
+is to let the map grow with many hands, whoever is available and whatever the
+next radio innovation brings.
+
 ## Contents
 
+- [History](#history)
+- [Motivation and vision](#motivation-and-vision)
 - [What it shows](#what-it-shows)
 - [Deployments](#deployments)
 - [Contributing](#contributing)
@@ -64,8 +137,14 @@ Unlike a regular website, a PWA can work offline, send push notifications, and a
 - Live audio monitoring (WHEP / WebRTC with HTTP-FLV fallback) and the parrot
   replay feature.
 - APRS overlay with tracked stations, QRV/QRT markers, and station tracks.
+- HAMNET receiver network overlay with RSSI legend and route filtering.
 - Measure and multilateration tools.
-- Themes: default dark and the opt-in `pc7x-blue` theme.
+- Theme list: `positron` (light default), `dark` (dark default when the OS
+  prefers dark), `bright`, `liberty`, `openfreemap-dark`, `fiord`, and the
+  legacy `pc7x-blue` theme, each with matching map styling.
+- Pluggable map providers through `repeaters.json`: OpenFreeMap / MapLibre GL
+  is the default and needs no API key; Google Maps is available with an API
+  key.
 - Installable PWA with service worker caching, mobile layout, and native
   scrolling behavior on Android and iOS.
 - Map status label for service worker updates and offline services.
@@ -74,8 +153,6 @@ Unlike a regular website, a PWA can work offline, send push notifications, and a
 
 | Instance | URL | Notes |
 |---|---|---|
-| PI2NOS | <https://pi2nos.hamnet.nl/> | Production |
-| PI3UTR | <https://pi3utr.hamnet.nl/> | Production |
 | Prototype | <https://repeaters.genxdev.net/> | René/[genXdev](https://genxdev.net/)/PA1KOS (fka PC7X) |
 
 
@@ -169,12 +246,14 @@ commands in detail.
 | [docs/feature-plugin-receiver-circles.md](docs/feature-plugin-receiver-circles.md) | Receiver circles plugin functionality |
 | [docs/feature-plugin-tx-circles.md](docs/feature-plugin-tx-circles.md) | TX circles plugin functionality |
 | [docs/feature-plugin-stations.md](docs/feature-plugin-stations.md) | Stations plugin functionality: APRS/EchoLink sidebar and tracks |
+| [docs/feature-plugin-hamnet.md](docs/feature-plugin-hamnet.md) | HAMNET overlay plugin functionality: feed, filtering, status panel, and health |
 | [docs/feature-plugin-site-info.md](docs/feature-plugin-site-info.md) | Site info plugin functionality |
 | [docs/feature-plugin-audio-levels.md](docs/feature-plugin-audio-levels.md) | Audio levels plugin functionality |
 | [docs/feature-plugin-multilateration.md](docs/feature-plugin-multilateration.md) | Multilateration plugin functionality |
 | [docs/feature-plugin-measure.md](docs/feature-plugin-measure.md) | Measure plugin functionality |
 | [docs/feature-plugin-search.md](docs/feature-plugin-search.md) | Search plugin functionality |
 | [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) | Image resolver, image manifest, missing coverage images, and SVG-map icons |
+| [docs/feature-map-providers.md](docs/feature-map-providers.md) | Map provider abstraction, Google Maps and OpenFreeMap providers, runtime selection, themes, controls, CSP, and vendored assets |
 | [docs/feature-map-status.md](docs/feature-map-status.md) | Map status label for service worker updates and offline endpoints |
 | [docs/vscode.md](docs/vscode.md) | Visual Studio Code launcher, workspace tasks, and terminal bootstrap |
 | [AGENTS.md](AGENTS.md) | Agent reading protocol, subject guides, and documentation map for contributors and AI assistants |
@@ -187,11 +266,16 @@ commands in detail.
    see [docs/buildtools.md#toolchain-bootstrap](docs/buildtools.md#toolchain-bootstrap).
 2. A static web server, preferably with TLS (letsencrypt or otherwise)
 3. Apache with mod_rewrite + mod_headers or IIS with Application Request Routing (ARR) module
-4. A Google Maps JavaScript API key enabled for Maps JavaScript API. Get your key
-   from [Google Cloud Console](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com),
-   store it through the repeaters profile editor (DPAPI-encrypted in
-   `projects/repeaters/.private/deployment/secrets/<profile>-mapsapikey.dpapi`),
-   and restrict it by HTTP referrer for the deployed origin.
+4. A map provider:
+   - `MapProvider = OpenFreeMap` (default): MapLibre GL with OpenFreeMap
+     vector basemaps; no API key is required.
+   - `MapProvider = Google`: a Google Maps JavaScript API key enabled for Maps
+     JavaScript API. Get your key from
+     [Google Cloud Console](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com),
+     store it through the repeaters profile editor (DPAPI-encrypted in
+     `projects/repeaters/.private/deployment/secrets/<profile>-mapsapikey.dpapi`),
+     and restrict it by HTTP referrer for the deployed origin.
+   See [docs/feature-map-providers.md](docs/feature-map-providers.md).
 5. The companion APRS server in [`projects/aprsserver`](projects/aprsserver)
    (PHP 8 + Apache + systemd or an equivalent service manager). See
    [docs/feature-aprsserver.md](docs/feature-aprsserver.md).
@@ -419,7 +503,7 @@ the heavy lifting, so the repository stays plain source code:
 | **Web server configuration** | Generates `web.config` (IIS) and `.htaccess` (Apache) with MIME types (including `.kml`), cache headers, HTTPS redirects, security headers, CSP, and reverse-proxy rules from the live `PWAMetaPlugin` configuration, including profile settings applied by the project `0.5` hook (such as proxy rules derived from the profile's `Repeaters` topology). |
 | **Image manifest** | Generates `assets/images/image-manifest.json` mapping historical image names from the live profile to content-hashed files. This runs in the pre-deployment phase (`-Deploy`) through [`projects/repeaters/.powershell/7_PreDeployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/7_PreDeployment.ps1); see [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md). |
 | **Optimization** | Minification and optional obfuscation for production builds, long-lived caching for hashed assets, and short cache headers for entry files. |
-| **Profile settings and runtime registry** | Before calling `Build-PWAProject`, the `build` wrapper copies tracked `.defaults-config/.PWA-configuration.json` and `repeaters.json` to ignored working files. With `-Deploy`, the `GenXdev.PWA` `DeploymentPlugin` asks standard `Transport`/`Cloudflare` questions before project questions, resolves the project-local profile, applies a profile `Optimized` setting when present, and runs `projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`; that hook applies the remaining profile metadata to the live `PWAMetaPlugin` configuration/state and writes the effective `repeaters.json` with the resolved Maps API key. APRS also applies a profile `Optimized` value when present and needs no `0.5` hook. |
+| **Profile settings and runtime registry** | Before calling `Build-PWAProject`, the `build` wrapper copies tracked `.defaults-config/.PWA-configuration.json` and `repeaters.json` to ignored working files. With `-Deploy`, the `GenXdev.PWA` `DeploymentPlugin` asks standard `Transport`/`Cloudflare` questions before project questions, resolves the project-local profile, applies a profile `Optimized` setting when present, and runs `projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`; that hook applies the remaining profile metadata to the live `PWAMetaPlugin` configuration/state and writes the effective `repeaters.json` with `mapProvider` (OpenFreeMap by default) and the resolved Maps API key when the Google provider is selected. APRS also applies a profile `Optimized` value when present and needs no `0.5` hook. |
 | **Deployment hooks** | The `GenXdev.PWA` `DeploymentPlugin` executes the configured transport (`None`, `Local`, `OpenSsh`, or `Custom`) after a successful build, then standard Cloudflare cache purge and URL warming when enabled (warming sends the profile `UserAgent` secret or a random `GenXDevWarmBot<10 uppercase letters>/1.0` value so parallel requests are not treated as a DDoS source). There is no project `8_Deployment.ps1`. The APRS project uses the standard questions and declarative `PostDeploy` OpenSSH recipe, which attempts to restart `genxdev-aprs-ingest` after upload; `Custom` scripts handle their own restart behavior. See [CustomPowerShellPlugin](docs/buildtools-plugins-custompowershell.md) and [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md). |
 | **Incremental builds** | Caches build results and rebuilds only what changed unless `-Force` is given. |
 
@@ -475,8 +559,10 @@ The current configuration hides the cross-origin calls from the browser:
   exist upstream.
 - A deployment profile's `Repeaters` settings own the effective topology:
   `ApiMode`, enabled repeaters, `LocalApiProxyPrefix`, `UpstreamOrigin`,
-  `AprsBaseUrl`, and optional manual endpoint overrides. The Google Maps API
-  key is resolved from the profile's stored DPAPI secret. Before compilation,
+  `AprsBaseUrl`, and optional manual endpoint overrides. `MapProvider`
+  (`OpenFreeMap` by default, or `Google`) is written to `repeaters.json` as
+  `mapProvider`; the Google Maps API key is resolved from the profile's stored
+  DPAPI secret only for the Google provider. Before compilation,
   the repeaters `0.5` hook writes the resulting
   `projects/repeaters/repeaters.json`, which the PWA build copies and
   content-hashes like a normal client asset.

@@ -17,6 +17,7 @@ import { getReceiverMapLocation } from "./PluginHelpers.js";
 import {
   clampSignalLevel,
   createRxLabelElements,
+  getRxCircleThemeColor,
   getRxStatusColors,
   normalizeRxSqlStatus,
   RepeaterReceiverClickEventName,
@@ -26,6 +27,7 @@ import type { RepeaterReceiverEventDetail } from "./RepeaterRxPresenterHelpers.j
 
 const DrawThrottleMilliseconds: number = 500;
 const IdleCollapseMilliseconds: number = 2000;
+const RxCircleZIndex: number = 2000;
 
 interface CircleEntry {
   receiverId: string;
@@ -99,10 +101,10 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
         radiusMeters: 0,
         strokeColor: "#FFFFFF",
         strokeOpacity: 0,
-        strokeWeight: 2,
+        strokeWeight: 3,
         fillColor: "#808080",
         fillOpacity: 0,
-        zIndex: 100,
+        zIndex: RxCircleZIndex,
         visible: false
       });
       const outerCircle: IMapCircle = context.map.createCircle({
@@ -111,10 +113,10 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
         radiusMeters: 0,
         strokeColor: "#FFFFFF",
         strokeOpacity: 0,
-        strokeWeight: 2,
+        strokeWeight: 3,
         fillColor: "#808080",
         fillOpacity: 0,
-        zIndex: 101,
+        zIndex: RxCircleZIndex + 1,
         visible: false
       });
 
@@ -380,6 +382,7 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
 
     const profile = context.profile.raw;
     const isTerrain: boolean = context.map.getMapTypeId() === "terrain";
+    const rxCircleColor: string = getRxCircleThemeColor();
     const profileCallsign: string = String(profile.callsign ?? "").toUpperCase();
     const statusMap: Map<string, RxCircleStatus> = new Map<string, RxCircleStatus>();
     let haveActiveReceiver: boolean = false;
@@ -460,24 +463,24 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
       entry.innerCircle.setCenter(location.lat, location.lon);
       entry.innerCircle.setRadius(props.radiusInner);
       entry.innerCircle.setOptions({
-        strokeColor: colors.inner.color,
+        strokeColor: rxCircleColor,
         strokeOpacity: props.radiusInner > 0 ? colors.inner.colorOpacity : 0,
-        strokeWeight: 2,
+        strokeWeight: 3,
         fillColor: colors.inner.backgroundColor,
         fillOpacity: props.radiusInner > 0 ? colors.inner.backgroundColorOpacity : 0,
-        zIndex: 100 + (index * 2)
+        zIndex: RxCircleZIndex + (index * 2)
       });
       entry.innerCircle.setVisible(props.radiusInner > 0);
 
       entry.outerCircle.setCenter(location.lat, location.lon);
       entry.outerCircle.setRadius(props.radiusOuter);
       entry.outerCircle.setOptions({
-        strokeColor: colors.outer.color,
+        strokeColor: rxCircleColor,
         strokeOpacity: props.radiusOuter > 0 ? colors.outer.colorOpacity : 0,
-        strokeWeight: 2,
+        strokeWeight: 3,
         fillColor: colors.outer.backgroundColor,
         fillOpacity: props.radiusOuter > 0 ? colors.outer.backgroundColorOpacity : 0,
-        zIndex: 100 + (index * 2) + 1
+        zIndex: RxCircleZIndex + (index * 2) + 1
       });
       entry.outerCircle.setVisible(props.radiusOuter > 0);
 

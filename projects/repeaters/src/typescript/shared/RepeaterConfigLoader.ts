@@ -1,6 +1,7 @@
 import type {
   RepeaterConfigEntry,
   RepeaterEndpoints,
+  RepeaterMapProviderId,
   RepeaterRegistryFile
 } from "./RepeaterModels.js";
 
@@ -61,7 +62,7 @@ function parseRepeaterEntry(value: unknown, index: number): RepeaterConfigEntry 
       requireString(endpointsRecord[key], "repeaters[" + index + "].endpoints." + key);
   }
 
-  for (const optionalKey of ["aprsEvents", "aprsStations"] as const) {
+  for (const optionalKey of ["hamnet", "aprsEvents", "aprsStations"] as const) {
     if (endpointsRecord[optionalKey] !== undefined) {
       (endpoints as unknown as Record<string, string>)[optionalKey] =
         requireString(endpointsRecord[optionalKey], "repeaters[" + index + "].endpoints." + optionalKey);
@@ -118,6 +119,16 @@ export function parseRepeaterRegistryFile(value: unknown): RepeaterRegistryFile 
   }
 
   const result: RepeaterRegistryFile = { repeaters: repeaters };
+
+  let mapProvider: RepeaterMapProviderId = "openfreemap";
+  if (root.mapProvider !== undefined) {
+    const parsedMapProvider: string = requireString(root.mapProvider, "mapProvider").trim().toLowerCase();
+    if (parsedMapProvider !== "google" && parsedMapProvider !== "openfreemap") {
+      throw new Error("Invalid repeaters.json: mapProvider must be 'google' or 'openfreemap'");
+    }
+    mapProvider = parsedMapProvider as RepeaterMapProviderId;
+  }
+  result.mapProvider = mapProvider;
 
   if (root.defaultRepeaterId !== undefined) {
     const defaultRepeaterId = requireString(root.defaultRepeaterId, "defaultRepeaterId").toLowerCase();

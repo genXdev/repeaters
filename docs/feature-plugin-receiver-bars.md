@@ -25,12 +25,16 @@ distance estimate circles, and level labels on the map.
   - `moveIt` relocates the receiver to the offset map position.
   - Non-`moveIt` keeps the receiver at its raw location and visually offsets the
     bar, with an offset circle and connector line showing the relationship.
+  - Locations translated by APRS relocations skip these profile offsets.
 - Receivers sharing a location (or rounded coordinates when no location name
   exists) are grouped to one representative: active beats open, then higher
   level; the first receiver in order wins ties. Non-representative receivers
   and their circles are hidden.
-- Open and active receivers with a valid distance estimate show a white
-  distance-estimate circle at the visual location.
+- Open and active receivers with a valid distance estimate show a
+  theme-colored distance-estimate circle at the visual location with a 3 px
+  stroke; the outline is white on `dark`, `openfreemap-dark`, `fiord`, and
+  `pc7x-blue` and black on `positron`, `bright`, and `liberty`, matching Wim's
+  receiver circles. Offset circles also use a 3 px stroke.
 - Active receivers are drawn last so their bars appear on top. Each bar shows
   its level or raw status text in a label; labels are shown even at level 0.
 - Hovering or clicking a bar, outline, offset circle, or label selects that

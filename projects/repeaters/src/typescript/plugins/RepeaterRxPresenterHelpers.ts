@@ -1,3 +1,5 @@
+import { getRepeaterThemeColor } from "../RepeaterTheme.js";
+
 export interface RxShapeColors {
   color: string;
   colorOpacity: number;
@@ -28,6 +30,10 @@ export function clampSignalLevel(value: number): number {
   const level: number = Number(value);
   if (!Number.isFinite(level)) return 0;
   return Math.min(100, Math.max(0, level));
+}
+
+export function getRxCircleThemeColor(): string {
+  return getRepeaterThemeColor("--repeater-color-rx-circle", "#FFFFFF");
 }
 
 export function normalizeRxSqlStatus(status: string, level: number): string {

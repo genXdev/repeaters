@@ -4,6 +4,7 @@ import type {
   RepeaterCachedState,
   RepeaterConfigEntry,
   RepeaterConnectionState,
+  RepeaterMapProviderId,
   RepeaterRegistryFile
 } from "./shared/RepeaterModels.js";
 import type {
@@ -116,6 +117,11 @@ export class RepeaterSignalClient {
   public async getDefaultRepeaterId(): Promise<string> {
     const registry = await this.waitForRegistry();
     return registry.defaultRepeaterId ?? registry.repeaters[0].id;
+  }
+
+  public async getMapProvider(): Promise<RepeaterMapProviderId> {
+    const registry = await this.waitForRegistry();
+    return registry.mapProvider ?? "openfreemap";
   }
 
   public getCachedState(repeaterId: string): RepeaterCachedState | undefined {
