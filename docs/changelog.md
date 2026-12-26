@@ -2,6 +2,19 @@
 
 </hr>
 
+## MapLibre assets in optimized builds
+
+| Date | Author |
+|---|---|
+| 2026-12-26 | genXdev |
+
+- Fixed the `/assets/scripts/maplibre-gl.css` 404 in optimized builds. The
+  vendored MapLibre module, worker, and stylesheet are emitted as
+  content-hashed assets, `MapLibreLoader` references the hashed filenames, and
+  the service worker precaches them.
+
+</hr>
+
 ## With help of AI, adopted more of Wim's improvements
 
 | Date | Author |
