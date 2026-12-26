@@ -2,6 +2,92 @@
 
 </hr>
 
+## With help of AI, adopted more of Wim's improvements
+
+| Date | Author |
+|---|---|
+| 2026-12-26 | genXdev |
+
+- Added the `hamnetLayerProvider` plugin, matching the PI2NOS HAMNET receiver
+  network overlay: `/metadata/hamnet.json` feed fetch and validation, 5-minute
+  refresh with 15-minute staleness detection, receiver-location matching,
+  shortest-path route filtering, show-all option, RSSI legend, tooltips,
+  HamnetDB/CC attribution popups, and a status panel.
+- Added `metadata/` reverse-proxy routes, the optional `hamnet` repeater
+  endpoint, and `hamnet` endpoint health reporting in the map status label.
+- Added the Positron, Bright, Liberty, Dark, and Fiord themes with matching
+  map styles, and moved the theme selection from the Layers menu into a radio
+  theme list in the Settings menu.
+- Updated plugin, theming, map status, API proxy, and deployment
+  documentation, including the new [HAMNET plugin guide](./feature-plugin-hamnet.md).
+- Added a map provider abstraction with Google Maps and OpenFreeMap/MapLibre GL
+  providers selected through `repeaters.json` `mapProvider` (OpenFreeMap
+  default), a `MapProvider` deployment question, conditional Google Maps API
+  key validation, vendored MapLibre GL assets, theme-to-OpenFreeMap style
+  mapping, matching zoom controls and attribution layout, and the new
+  [map provider guide](./feature-map-providers.md).
+- Added crisp 1 px image overlay frames (`map.overlayFrames` / overlay `frame`)
+  for the Curaçao map overlays, device-pixel snapping for MapLibre canvas
+  rectangle strokes and integer stroke widths, and normalized remaining 2 px UI
+  borders to 1 px.
+- Updated legacy deployment migration to always write
+  `MapProvider = 'OpenFreeMap'` on converted repeaters profiles and drafts
+  while still migrating the legacy Maps API key secret for later Google use.
+  Migration now also runs over legacy profiles, drafts, inline `Profiles`, and
+  secret files already stored under `projects/*/.private/deployment`, including
+  plaintext `GoogleMapsApiKey`/`MapsApiKey` values at profile, `Repeaters`, or
+  per-repeater entry level.
+- Added theme-aware Curaçao overlay frame colors from Wim's Curaçao inset
+  palette, `map.overlayBounds` overrides moving the Pi2NOS Curaçao overlays
+  28 km true south-east (with matching APRS relocation destinations), and
+  fixed MapLibre stacking so `belowVectors`/track layers (APRS) render beneath
+  receiver vector shapes.
+- Made the default theme follow `prefers-color-scheme` (`positron`, or `dark`
+  when dark is preferred) with live OS preference updates when no explicit
+  theme is stored.
+- Replaced the fixed default map center/zoom with a fitted default view of the
+  Netherlands KML bounds plus always-visible repeater logo overlays, reused by
+  the Center Map button.
+- Changed TX circles to near-red `#ff1a1a` with a 1 px stroke and transparency
+  toggling between 0.9 and 0 (only visible red rings are shown); receiver
+  circles now use a 3 px stroke in every theme and stack above TX circles on
+  both map providers; receiver distance-estimate and offset circles in the bars
+  representation also use a 3 px stroke.
+- Applied APRS relocation destinations to receiver and transmitter display
+  locations (bars, circles, TX circles, search panning), while multilateration
+  excludes relocated receivers. Relocated locations skip profile `barOffset`
+  values so the Curacao antenna's large `moveIt` offset is not applied twice.
+- Removed top corner rounding from the timeline panel in all themes.
+- Changed the multilateration estimate circle, crosshair, and tooltip arrow to
+  purple through `--repeater-color-multilateration-circle` (`#9575cd` on dark
+  themes and `#5e35b1` on light themes) with 3 px strokes.
+- Restyled the stations sidebar as an inset floating card with a 1 px border,
+  rounded corners, soft shadow, row hover and keyboard focus states; sidebar
+  APRS/EchoLink icons now use the station text color for contrast on the dark
+  card.
+- Added a shared top map overlay layer above plugin panels for `abovePlugins`
+  DOM overlays, and moved HAMNET station tooltips and popups into it so other
+  plugins no longer cover them on Google Maps or OpenFreeMap. Scaled HAMNET
+  station tooltips and popups up by 1.5×.
+- Removed 156 unreferenced assets (about 17 MB) after auditing code references
+  and both live PI2NOS/PI3UTR profiles: 99 obsolete root UI icons, legacy
+  overlays, and removed-repeater logos, plus 57 unreferenced station images.
+  All coverage maps were left untouched, and the station fallback
+  `unknown.png` was retained.
+- Recolored APRS/EchoLink icons through CSS alpha masks and themeable
+  `--repeater-color-stations-icon-color` tokens (dark blue `#0d47a1` on light
+  themes, white on dark and PC7X blue themes), with transparent icon backdrops
+  on light themes.
+- Matched receiver circle outline colors to Wim's theme palette through the
+  `--repeater-color-rx-circle` token: white on `dark`, `openfreemap-dark`,
+  `fiord`, and `pc7x-blue`, black on `positron`, `bright`, and `liberty`,
+  applied to both receiver circles and bars distance-estimate circles.
+- Added the History and Motivation and vision sections to the root README,
+  crediting Hobbyscoop and Wim (PA0WJF) and explaining the project's shared,
+  opt-in direction.
+
+</hr>
+
 ## Skip builds for Markdown-only changes
 
 | Date | Author |

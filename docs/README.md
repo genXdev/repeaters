@@ -29,12 +29,14 @@ Related documents:
 | [feature-plugin-receiver-circles.md](./feature-plugin-receiver-circles.md) | Receiver circles plugin functionality. |
 | [feature-plugin-tx-circles.md](./feature-plugin-tx-circles.md) | TX circles plugin functionality. |
 | [feature-plugin-stations.md](./feature-plugin-stations.md) | Stations plugin functionality: APRS/EchoLink sidebar and tracks. |
+| [feature-plugin-hamnet.md](./feature-plugin-hamnet.md) | HAMNET overlay plugin functionality: feed, filtering, status panel, and health. |
 | [feature-plugin-site-info.md](./feature-plugin-site-info.md) | Site info plugin functionality. |
 | [feature-plugin-audio-levels.md](./feature-plugin-audio-levels.md) | Audio levels plugin functionality. |
 | [feature-plugin-multilateration.md](./feature-plugin-multilateration.md) | Multilateration plugin functionality. |
 | [feature-plugin-measure.md](./feature-plugin-measure.md) | Measure plugin functionality. |
 | [feature-plugin-search.md](./feature-plugin-search.md) | Search plugin functionality. |
 | [feature-images-and-assets.md](./feature-images-and-assets.md) | Image resolver, image manifest, missing coverage images, and SVG-map icons. |
+| [feature-map-providers.md](./feature-map-providers.md) | Map provider abstraction, Google Maps and OpenFreeMap providers, runtime selection, themes, controls, CSP, and vendored assets. |
 | [feature-map-status.md](./feature-map-status.md) | Map status label for service worker updates and offline endpoints. |
 | [vscode.md](./vscode.md) | Visual Studio Code launcher, workspace tasks, and terminal bootstrap. |
 | [git-reference-contributers-first-time.md](./git-reference-contributers-first-time.md) | First-time Git setup and first pull request for collaborators with write access. |
@@ -58,11 +60,18 @@ Related documents:
    see [buildtools.md#toolchain-bootstrap](./buildtools.md#toolchain-bootstrap).
 2. A static web server, preferably with TLS (letsencrypt or otherwise)
 3. Apache with mod_rewrite + mod_headers or IIS with Application Request Routing (ARR) module
-4. A Google Maps JavaScript API key enabled for Maps JavaScript API. Get your key
-   from [Google Cloud Console](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com),
-   store it through the repeaters profile editor (DPAPI-encrypted in
-   `projects/repeaters/.private/deployment/secrets/<profile>-mapsapikey.dpapi`),
-   and restrict it by HTTP referrer for the deployed origin.
+4. A map provider (`MapProvider` in the deployment profile or `mapProvider` in
+   `repeaters.json`):
+   - `OpenFreeMap` / `openfreemap` (default): MapLibre GL with OpenFreeMap
+     vector basemaps; no API key is required, and the CSP adds
+     `https://tiles.openfreemap.org` to `connect-src`. See
+     [feature-map-providers.md](./feature-map-providers.md).
+   - `Google` / `google`: a Google Maps JavaScript API key enabled for Maps
+     JavaScript API. Get your key from
+     [Google Cloud Console](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com),
+     store it through the repeaters profile editor (DPAPI-encrypted in
+     `projects/repeaters/.private/deployment/secrets/<profile>-mapsapikey.dpapi`),
+     and restrict it by HTTP referrer for the deployed origin.
 5. The companion APRS server in [`../projects/aprsserver`](../projects/aprsserver)
    (PHP 8 + Apache + systemd or an equivalent service manager). See
    [feature-aprsserver.md](./feature-aprsserver.md).
@@ -133,9 +142,11 @@ Related documents:
   tracked project-root `sitemap.xml` when present).
 - The generated `web.config`, `.htaccess`, and CSP already reflect the active
   deployment profile. For another frontend, copy the CSP and security headers
-  from the generated `web.config` or `.htaccess`, adapted to your origin. The app needs Google Maps scripts and map resources
-  (`maps.googleapis.com`, `maps.gstatic.com`) and the API paths or upstream
-  origins selected by the profile.
+  from the generated `web.config` or `.htaccess`, adapted to your origin. For
+  the Google provider the app needs Google Maps scripts and map resources
+  (`maps.googleapis.com`, `maps.gstatic.com`); for the OpenFreeMap provider it
+  needs `https://tiles.openfreemap.org` in `connect-src`. Both also need the
+  API paths or upstream origins selected by the profile.
 - Unoptimized staging/prototype builds contain hundreds more source files than
   optimized builds, and the service worker precaches all deployed files. Each
   staging deployment can therefore trigger a large cache update that briefly
@@ -148,8 +159,8 @@ Related documents:
 When a repeaters deployment profile defines `Repeaters` in `Proxy` mode, the
 project `0.5` hook derives the proxy rules below from its
 `LocalApiProxyPrefix`, `UpstreamOrigin`, and `AprsBaseUrl` values (APRS routes
-first, then `api/`, `history/`, and `repeater-info.json` per repeater) and
-applies them to the live `PWAMetaPlugin` configuration. The tracked
+first, then `api/`, `history/`, `metadata/`, and `repeater-info.json` per
+repeater) and applies them to the live `PWAMetaPlugin` configuration. The tracked
 `.defaults-config/.PWA-configuration.json` holds the production defaults used
 when no profile is configured. The paths are:
 
@@ -158,9 +169,11 @@ when no profile is configured. The paths are:
 | `repeater-info.json` | `https://pi2nos.hamnet.nl/repeater-info.json` | Profile/UI configuration |
 | `api/` | `https://pi2nos.hamnet.nl/api/` | Includes `api/info`, `api/events` (SSE), `api/history`, `api/telemetry/history`, `api/recordings/{id}`, `api/live/whep`, `api/live/flv` |
 | `history/` | `https://pi2nos.hamnet.nl/history/` | Static history index and buckets |
+| `metadata/` | `https://pi2nos.hamnet.nl/metadata/` | HAMNET overlay GeoJSON (`metadata/hamnet.json`) |
 | `pi3utr/repeater-info.json` | `https://pi3utr.hamnet.nl/repeater-info.json` | PI3UTR profile |
 | `pi3utr/api/` | `https://pi3utr.hamnet.nl/api/` | PI3UTR live/history/live-audio API |
 | `pi3utr/history/` | `https://pi3utr.hamnet.nl/history/` | PI3UTR history files |
+| `pi3utr/metadata/` | `https://pi3utr.hamnet.nl/metadata/` | PI3UTR HAMNET overlay GeoJSON |
 | `api/aprs/` | `https://pi2nos.hamnet.nl/api/aprs/` | APRS server |
 | `pi3utr/api/aprs/` | `https://pi2nos.hamnet.nl/api/aprs/` | Same APRS server, PI3UTR base prefix |
 
@@ -226,15 +239,16 @@ See [feature-aprsserver.md](./feature-aprsserver.md#deployment).
 ## Verification checklist
 
 1. The built output contains a content-hashed runtime registry (`repeaters_cachable_*.json`)
-   referenced by the built client. It contains your resolved Google Maps key
+   referenced by the built client. It contains the selected `mapProvider`, the
+   resolved Google Maps key for Google deployments
    ([get your key from Google](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com)),
    only the enabled repeaters, and the expected endpoint paths or absolute
    upstream URLs.
 2. The enabled repeaters' profile documents (`repeater-info.json` and any
    configured API proxy prefix) return the live profile documents.
-3. `api/info` and `api/events` are proxied to the correct upstream origins (in
-   `Proxy` mode), or the upstream origins allow the app origin (in `Direct`
-   mode) and appear in the CSP `connect-src`.
+3. `api/info`, `api/events`, and `metadata/hamnet.json` are proxied to the
+   correct upstream origins (in `Proxy` mode), or the upstream origins allow
+   the app origin (in `Direct` mode) and appear in the CSP `connect-src`.
 4. `api/aprs/health`, `api/aprs/stations`, and `api/aprs/events` reach the APRS
    server, and the APRS routes match before the generic `api/` route.
 5. `/assets/images/image-manifest.json` exists after a deployment build

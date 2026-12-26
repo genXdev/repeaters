@@ -10,6 +10,7 @@ import { RepeaterSearchPlugin } from "./plugins/RepeaterSearchPlugin.js";
 import { RepeaterSiteInfoPlugin } from "./plugins/RepeaterSiteInfoPlugin.js";
 import { RepeaterMultilaterationPlugin } from "./plugins/RepeaterMultilaterationPlugin.js";
 import { RepeaterStationsPlugin } from "./plugins/RepeaterStationsPlugin.js";
+import { RepeaterHamnetPlugin } from "./plugins/RepeaterHamnetPlugin.js";
 import { RepeaterTimelinePlugin } from "./plugins/RepeaterTimelinePlugin.js";
 
 export type RepeaterMapPluginDependency = "map" | "profile" | "info";
@@ -135,6 +136,15 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     defaultEnabled: true,
     requires: ["map", "profile"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterStationsPlugin()
+  },
+  {
+    id: "hamnetLayerProvider",
+    title: "HAMNET receiver network",
+    icon: "hamnet.png",
+    tagName: "repeater-hamnet-plugin",
+    defaultEnabled: false,
+    requires: ["map", "profile", "info"],
+    create: (): RepeaterMapPluginComponentBase => new RepeaterHamnetPlugin()
   },
   {
     id: "timelineLayerProvider",

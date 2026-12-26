@@ -21,11 +21,14 @@ import {
   computeSphericalDistanceMeters,
   computeSphericalHeading,
   computeSphericalOffset,
-  getReceiverLocation
+  getReceiverDisplayLocation,
+  getReceiverLocation,
+  isRelocatedLocation
 } from "./PluginHelpers.js";
 import {
   clampSignalLevel,
   createRxLabelElements,
+  getRxCircleThemeColor,
   normalizeRxSqlStatus,
   RepeaterReceiverClickEventName,
   RepeaterReceiverHoverEventName
@@ -121,21 +124,25 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
       const rawLocation: LatLon | null = getReceiverLocation(context.profile, context.info, receiverId);
       if (!rawLocation) continue;
 
-      const offset: BarOffset | null = profile.antenna?.[receiver.antenna]?.map?.barOffset
-        ?? profile.location?.[receiver.location]?.map?.barOffset
-        ?? null;
+      const displayLocation: LatLon = getReceiverDisplayLocation(context.profile, context.info, receiverId) ?? rawLocation;
+      const relocated: boolean = isRelocatedLocation(context.profile, rawLocation);
+      const offset: BarOffset | null = relocated
+        ? null
+        : profile.antenna?.[receiver.antenna]?.map?.barOffset
+          ?? profile.location?.[receiver.location]?.map?.barOffset
+          ?? null;
       const moveIt: boolean = Boolean(offset?.moveIt);
-      const location: LatLon = moveIt && offset ? applyBarOffset(rawLocation, offset) : rawLocation;
+      const location: LatLon = moveIt && offset ? applyBarOffset(displayLocation, offset) : displayLocation;
       const initialBounds: MapBounds = boundsAround(location, 0.001);
 
       const distanceCircle: IMapCircle = context.map.createCircle({
         lat: location.lat,
         lon: location.lon,
         radiusMeters: 0,
-        strokeColor: "#FFFFFF",
+        strokeColor: getRxCircleThemeColor(),
         strokeOpacity: 0,
-        strokeWeight: 1,
-        fillColor: "#FFFFFF",
+        strokeWeight: 3,
+        fillColor: getRxCircleThemeColor(),
         fillOpacity: 0,
         zIndex: DistanceCircleZIndex,
         visible: false,
@@ -172,7 +179,7 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
           radiusMeters: 30,
           strokeColor: "#FFFFFF",
           strokeOpacity: 0,
-          strokeWeight: 2,
+          strokeWeight: 3,
           fillColor: "#FFFFFF",
           fillOpacity: 0,
           zIndex: 10,
@@ -205,7 +212,7 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
       const entry: BarEntry = {
         receiverId: receiverId,
         receiver: receiver,
-        rawLocation: rawLocation,
+        rawLocation: displayLocation,
         location: location,
         offset: offset,
         fillBar: fillBar,
@@ -506,13 +513,14 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
       }
 
       const center: LatLon = this.getMapPoint(entry, entry.location.lat, entry.location.lon);
+      const distanceCircleColor: string = getRxCircleThemeColor();
       entry.distanceCircle.setCenter(center.lat, center.lon);
       entry.distanceCircle.setRadius(radiusMeters);
       entry.distanceCircle.setOptions({
-        strokeColor: "#FFFFFF",
+        strokeColor: distanceCircleColor,
         strokeOpacity: 1,
-        strokeWeight: 1,
-        fillColor: "#FFFFFF",
+        strokeWeight: 3,
+        fillColor: distanceCircleColor,
         fillOpacity: 0,
         zIndex: DistanceCircleZIndex
       });
@@ -649,7 +657,7 @@ export class RepeaterBarsPlugin extends RepeaterMapPluginComponentBase {
     entry.offsetCircle.setOptions({
       strokeColor: barColor,
       strokeOpacity: 1,
-      strokeWeight: 2,
+      strokeWeight: 3,
       fillOpacity: 0,
       zIndex: 10 + (index * 2),
       visible: true

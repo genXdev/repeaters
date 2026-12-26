@@ -11,6 +11,9 @@ import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { getTransmitterMapLocation } from "./PluginHelpers.js";
 
 const TxCircleZIndex: number = 1000;
+const TxCircleStrokeColor: string = "#ff1a1a";
+const TxCircleHighOpacity: number = 0.9;
+const TxCircleLowOpacity: number = 0;
 
 interface RingGroup {
   handles: Array<IMapCircle | IMapPolyline>;
@@ -146,7 +149,9 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
         for (let ringIndex = 0; ringIndex < 5; ringIndex++) {
           const radius: number = (ringIndex + 1) * ((circleSettings.distanceKm * 1000) / 5);
           const opacity: number = this.transmitting
-            ? (((5 - ringIndex) + this.ringUpdatePosition + this.ringGroups.length) % 3 === 0 ? 0.8 : 0.2)
+            ? (((5 - ringIndex) + this.ringUpdatePosition + this.ringGroups.length) % 3 === 0
+              ? TxCircleHighOpacity
+              : TxCircleLowOpacity)
             : 0;
 
           if (circleSettings.type === "Polyline") {
@@ -158,9 +163,9 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
 
             handles.push(this.mapContext.createPolyline({
               path: path,
-              strokeColor: "#ffffff",
+              strokeColor: TxCircleStrokeColor,
               strokeOpacity: opacity,
-              strokeWeight: 2,
+              strokeWeight: 1,
               zIndex: TxCircleZIndex
             }));
           } else {
@@ -168,10 +173,10 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
               lat: location.lat,
               lon: location.lon,
               radiusMeters: radius,
-              strokeColor: "#ffffff",
+              strokeColor: TxCircleStrokeColor,
               strokeOpacity: opacity,
-              strokeWeight: 2,
-              fillColor: "#ffffff",
+              strokeWeight: 1,
+              fillColor: TxCircleStrokeColor,
               fillOpacity: 0,
               zIndex: TxCircleZIndex
             }));
@@ -193,7 +198,9 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
 
       for (let ringIndex = 0; ringIndex < handles.length; ringIndex++) {
         const opacity: number = this.transmitting
-          ? (((5 - ringIndex) + this.ringUpdatePosition + groupIndex) % 3 === 0 ? 0.8 : 0.2)
+          ? (((5 - ringIndex) + this.ringUpdatePosition + groupIndex) % 3 === 0
+            ? TxCircleHighOpacity
+            : TxCircleLowOpacity)
           : 0;
         handles[ringIndex].setStrokeOpacity(opacity);
       }

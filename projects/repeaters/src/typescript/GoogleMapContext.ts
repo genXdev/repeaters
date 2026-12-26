@@ -18,11 +18,15 @@ import type {
   MapPixel,
   MapPolylineOptions,
   MapRectangleOptions,
+  MapShapeEventName,
   MapShapeStyleOptions
 } from "./shared/RepeaterMapContext.js";
-import type { MapBounds as Bounds } from "./shared/RepeaterModels.js";
+import type { MapBounds as Bounds, MapOverlayFrame } from "./shared/RepeaterModels.js";
+import type { RepeaterKmlPolygon } from "./shared/RepeaterKml.js";
 import { getGoogleMapStyles } from "./GoogleMapStyles.js";
-import { getRepeaterTheme } from "./RepeaterTheme.js";
+import { DefaultRepeaterMapCenter, getDefaultRepeaterMapZoom } from "./shared/RepeaterMapDefaults.js";
+import { resolveOverlayFrameBounds } from "./shared/RepeaterMapOverlayFrame.js";
+import { getRepeaterTheme, getRepeaterThemeColor, isRepeaterThemeDark } from "./RepeaterTheme.js";
 
 function toLatLng(google: any, lat: number, lon: number): any {
   return new google.maps.LatLng(lat, lon);
@@ -51,36 +55,43 @@ function fromBounds(bounds: any): Bounds | null {
   };
 }
 
-const defaultMapCenter: LatLon = { lat: 51.919074382, lon: 4.7880115 };
 const DarkThemeCountryOverlayOpacityFactor: number = 0.72;
 
-function getDefaultMapZoom(): number {
-  const screenSize: number = window.innerWidth > window.innerHeight
-    ? window.innerHeight / 1050
-    : window.innerWidth / 1050;
-  return Math.round(6 + (2 * screenSize));
+interface GoogleMapTypeOverlayEntry {
+  overlay: any;
+  allowedTypes: string[] | null;
+  colorResolver?: () => string;
+}
+
+function getOverlayFrameColor(frame: MapOverlayFrame): string {
+  return frame.color ?? getRepeaterThemeColor("--repeater-color-curacao-border", "#184777");
 }
 
 export class GoogleMapContext implements IMapContext {
 
   private readonly map: any;
   private readonly projectionOverlay: any;
-  private readonly mapTypeOverlays: Array<{ overlay: any; allowedTypes: string[] | null }> = [];
+  private readonly mapTypeOverlays: GoogleMapTypeOverlayEntry[] = [];
   private countryPolygons: Array<{ polygon: any; fillOpacity: number }> = [];
   private highlightCountry: boolean = true;
+  private destroyed: boolean = false;
+  private readonly defaultBounds: Bounds | null;
 
   constructor(
     private readonly google: any,
     private readonly container: HTMLElement,
-    kmlUrl?: string,
-    highlightCountry: boolean = true
+    countryPolygons?: ReadonlyArray<RepeaterKmlPolygon>,
+    highlightCountry: boolean = true,
+    defaultBounds?: Bounds | null,
+    private readonly topOverlayContainer?: HTMLElement
   ) {
     this.highlightCountry = highlightCountry;
+    this.defaultBounds = defaultBounds ?? null;
     const initialMapType: string = "terrain";
 
     this.map = new google.maps.Map(container, {
-      center: { lat: defaultMapCenter.lat, lng: defaultMapCenter.lon },
-      zoom: getDefaultMapZoom(),
+      center: { lat: DefaultRepeaterMapCenter.lat, lng: DefaultRepeaterMapCenter.lon },
+      zoom: getDefaultRepeaterMapZoom(),
       mapTypeId: initialMapType,
       panControl: false,
       zoomControl: true,
@@ -96,8 +107,8 @@ export class GoogleMapContext implements IMapContext {
       styles: this.stylesForMapType(initialMapType)
     });
 
-    if (kmlUrl) {
-      void this.loadCountryOverlay(kmlUrl);
+    if (countryPolygons && countryPolygons.length > 0) {
+      this.createCountryOverlays(countryPolygons);
     }
 
     const self = this;
@@ -172,10 +183,16 @@ export class GoogleMapContext implements IMapContext {
         fillOpacity: this.getCountryFillOpacity(entry.fillOpacity)
       });
     }
+    for (const entry of this.mapTypeOverlays) {
+      if (entry.colorResolver) {
+        const color: string = entry.colorResolver();
+        entry.overlay.setOptions({ strokeColor: color, fillColor: color });
+      }
+    }
   }
 
   private getCountryFillOpacity(fillOpacity: number): number {
-    return getRepeaterTheme() === "dark"
+    return isRepeaterThemeDark(getRepeaterTheme())
       ? fillOpacity * DarkThemeCountryOverlayOpacityFactor
       : fillOpacity;
   }
@@ -194,115 +211,46 @@ export class GoogleMapContext implements IMapContext {
     }
   }
 
-  private async loadCountryOverlay(kmlUrl: string): Promise<void> {
+  private createCountryOverlays(polygons: ReadonlyArray<RepeaterKmlPolygon>): void {
+    const google = this.google;
+    for (const sourcePolygon of polygons) {
+      const rings: any[][] = sourcePolygon.rings.map((ring: LatLon[]): any[] =>
+        ring.map((point: LatLon): any => ({ lat: point.lat, lng: point.lon })));
+
+      const polygon: any = new google.maps.Polygon({
+        paths: rings,
+        clickable: false,
+        fillColor: sourcePolygon.fillColor,
+        fillOpacity: this.getCountryFillOpacity(sourcePolygon.fillOpacity),
+        strokeOpacity: sourcePolygon.outline ? 1 : 0,
+        strokeColor: sourcePolygon.fillColor,
+        strokeWeight: sourcePolygon.outline ? 1 : 0,
+        zIndex: 1,
+        map: this.shouldShowKml() ? this.map : null
+      });
+
+      this.countryPolygons.push({ polygon: polygon, fillOpacity: sourcePolygon.fillOpacity });
+    }
+  }
+
+  public destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    for (const entry of this.mapTypeOverlays) entry.overlay.setMap(null);
+    this.mapTypeOverlays.length = 0;
+    for (const entry of this.countryPolygons) entry.polygon.setMap(null);
+    this.countryPolygons.length = 0;
+    this.projectionOverlay.setMap(null);
     try {
-      const response: Response = await fetch(kmlUrl, { cache: "no-cache" });
-      if (!response.ok) return;
-
-      const xmlText: string = await response.text();
-      const xml: Document = new DOMParser().parseFromString(xmlText, "application/xml");
-      if (xml.getElementsByTagName("parsererror").length > 0) return;
-
-      const styles: Record<string, { fillColor: string; fillOpacity: number; outline: boolean }> = {};
-      const styleMaps: Record<string, string> = {};
-
-      for (const styleElement of Array.from(xml.getElementsByTagName("Style"))) {
-        const id: string = styleElement.getAttribute("id") ?? "";
-        const polyStyle: Element | null = styleElement.getElementsByTagName("PolyStyle")[0] ?? null;
-        if (!polyStyle) continue;
-
-        const colorElement: Element | undefined = Array.from(polyStyle.getElementsByTagName("color"))[0];
-        const outlineElement: Element | undefined = Array.from(polyStyle.getElementsByTagName("outline"))[0];
-        const argb: string = (colorElement?.textContent ?? "").trim();
-        styles[id] = {
-          fillColor: this.kmlColorToRgb(argb),
-          fillOpacity: this.kmlColorToOpacity(argb),
-          outline: (outlineElement?.textContent ?? "1").trim() !== "0"
-        };
-      }
-
-      for (const styleMap of Array.from(xml.getElementsByTagName("StyleMap"))) {
-        const id: string = styleMap.getAttribute("id") ?? "";
-        for (const pair of Array.from(styleMap.getElementsByTagName("Pair"))) {
-          const key: string = (pair.getElementsByTagName("key")[0]?.textContent ?? "").trim();
-          const url: string = (pair.getElementsByTagName("styleUrl")[0]?.textContent ?? "").replace(/^#/, "").trim();
-          if (key === "normal" && url.length > 0) {
-            styleMaps[id] = url;
-          }
-        }
-      }
-
-      const google = this.google;
-      for (const placemark of Array.from(xml.getElementsByTagName("Placemark"))) {
-        const polygonElement: Element | null = placemark.getElementsByTagName("Polygon")[0] ?? null;
-        if (!polygonElement) continue;
-
-        const styleUrl: string = (placemark.getElementsByTagName("styleUrl")[0]?.textContent ?? "")
-          .replace(/^#/, "").trim();
-        const resolvedStyleId: string = styleMaps[styleUrl] ?? styleUrl;
-        const style = styles[resolvedStyleId] ?? { fillColor: "#abffb1", fillOpacity: 0.25, outline: false };
-
-        const rings: any[][] = [];
-        const outer: Element | null = polygonElement.getElementsByTagName("outerBoundaryIs")[0] ?? null;
-
-        for (const boundary of [outer, ...Array.from(polygonElement.getElementsByTagName("innerBoundaryIs"))]) {
-          if (!boundary) continue;
-          const coordinatesElement: Element | undefined = Array.from(boundary.getElementsByTagName("coordinates"))[0];
-          if (!coordinatesElement) continue;
-
-          const path = this.parseKmlCoordinates(coordinatesElement.textContent ?? "");
-          if (path.length >= 3) rings.push(path);
-        }
-
-        if (rings.length === 0) continue;
-
-        const polygon: any = new google.maps.Polygon({
-          paths: rings,
-          clickable: false,
-          fillColor: style.fillColor,
-          fillOpacity: this.getCountryFillOpacity(style.fillOpacity),
-          strokeOpacity: style.outline ? 1 : 0,
-          strokeColor: style.fillColor,
-          strokeWeight: style.outline ? 1 : 0,
-          zIndex: 1,
-          map: this.shouldShowKml() ? this.map : null
-        });
-
-        this.countryPolygons.push({ polygon: polygon, fillOpacity: style.fillOpacity });
-      }
+      this.container.replaceChildren();
     } catch (error) {
-      // overlay is optional
+      // container may already be detached
     }
-  }
-
-  private parseKmlCoordinates(text: string): any[] {
-    const path: any[] = [];
-
-    for (const tuple of text.trim().split(/\s+/)) {
-      if (tuple.length === 0) continue;
-      const parts: string[] = tuple.split(",");
-      if (parts.length < 2) continue;
-      const lon: number = Number(parts[0]);
-      const lat: number = Number(parts[1]);
-      if (Number.isFinite(lat) && Number.isFinite(lon)) {
-        path.push({ lat: lat, lng: lon });
-      }
+    try {
+      this.topOverlayContainer?.replaceChildren();
+    } catch (error) {
+      // overlay container may already be detached
     }
-
-    return path;
-  }
-
-  private kmlColorToRgb(color: string): string {
-    if (color.length !== 8) return "#ffffff";
-    const blue: string = color.substring(2, 4);
-    const green: string = color.substring(4, 6);
-    const red: string = color.substring(6, 8);
-    return "#" + red + green + blue;
-  }
-
-  private kmlColorToOpacity(color: string): number {
-    if (color.length !== 8) return 0.25;
-    return parseInt(color.substring(0, 2), 16) / 255;
   }
 
   public getBounds(): Bounds | null {
@@ -310,8 +258,12 @@ export class GoogleMapContext implements IMapContext {
   }
 
   public resetView(): void {
-    this.setCenter(defaultMapCenter.lat, defaultMapCenter.lon);
-    this.setZoom(getDefaultMapZoom());
+    if (this.defaultBounds) {
+      this.map.fitBounds(toBounds(this.google, this.defaultBounds));
+      return;
+    }
+    this.setCenter(DefaultRepeaterMapCenter.lat, DefaultRepeaterMapCenter.lon);
+    this.setZoom(getDefaultRepeaterMapZoom());
   }
 
   public setCenter(lat: number, lon: number): void {
@@ -433,6 +385,13 @@ export class GoogleMapContext implements IMapContext {
         element.addEventListener("click", handler);
         return (): void => element.removeEventListener("click", handler);
       },
+      addListener: (eventName: MapShapeEventName, handler: () => void): (() => void) => {
+        const domEventName: string = eventName === "mouseover"
+          ? "mouseenter"
+          : eventName === "mouseout" ? "mouseleave" : eventName;
+        element.addEventListener(domEventName, handler);
+        return (): void => element.removeEventListener(domEventName, handler);
+      },
       remove: (): void => {
         overlay.remove();
       }
@@ -454,6 +413,10 @@ export class GoogleMapContext implements IMapContext {
       setStrokeColor: (strokeColor: string): void => line.setOptions({ strokeColor: strokeColor }),
       setStrokeOpacity: (strokeOpacity: number): void => line.setOptions({ strokeOpacity: strokeOpacity }),
       setVisible: (visible: boolean): void => line.setVisible(visible),
+      addListener: (eventName: MapShapeEventName, handler: () => void): (() => void) => {
+        const listener = line.addListener(eventName, (): void => handler());
+        return (): void => listener.remove();
+      },
       remove: (): void => {
         line.setMap(null);
       }
@@ -531,6 +494,7 @@ export class GoogleMapContext implements IMapContext {
   }
 
   public createImageOverlay(options: MapImageOverlayOptions): IMapImageOverlay {
+    const allowedTypes: string[] | null = options.mapTypes && options.mapTypes.length > 0 ? options.mapTypes : null;
     const overlay: any = new this.google.maps.GroundOverlay(
       options.imageUrl,
       toBounds(this.google, options.bounds),
@@ -541,20 +505,52 @@ export class GoogleMapContext implements IMapContext {
       }
     );
 
-    const overlayEntry = {
+    const overlayEntries: GoogleMapTypeOverlayEntry[] = [{
       overlay: overlay,
-      allowedTypes: options.mapTypes && options.mapTypes.length > 0 ? options.mapTypes : null
-    };
-    this.mapTypeOverlays.push(overlayEntry);
+      allowedTypes: allowedTypes
+    }];
+    this.mapTypeOverlays.push(overlayEntries[0]);
+
+    let frameOverlay: any = null;
+    if (options.frame) {
+      const frameBounds: Bounds | null = resolveOverlayFrameBounds(options.bounds, options.frame);
+      if (frameBounds) {
+        const frame: MapOverlayFrame = options.frame;
+        const frameColor: string = getOverlayFrameColor(frame);
+        frameOverlay = new this.google.maps.Rectangle({
+          bounds: toBounds(this.google, frameBounds),
+          map: this.map,
+          clickable: false,
+          fillColor: frameColor,
+          fillOpacity: 0,
+          strokeColor: frameColor,
+          strokeOpacity: 1,
+          strokeWeight: Math.max(1, frame.strokeWeight ?? 1),
+          zIndex: 10
+        });
+        const frameEntry: GoogleMapTypeOverlayEntry = {
+          overlay: frameOverlay,
+          allowedTypes: allowedTypes,
+          colorResolver: (): string => getOverlayFrameColor(frame)
+        };
+        overlayEntries.push(frameEntry);
+        this.mapTypeOverlays.push(frameEntry);
+      }
+    }
 
     this.applyMapTypeOverlays();
 
     return {
-      setVisible: (visible: boolean): void => overlay.setVisible(visible),
+      setVisible: (visible: boolean): void => {
+        overlay.setVisible(visible);
+        frameOverlay?.setVisible(visible);
+      },
       remove: (): void => {
-        const index: number = this.mapTypeOverlays.indexOf(overlayEntry);
-        if (index >= 0) this.mapTypeOverlays.splice(index, 1);
-        overlay.setMap(null);
+        for (const entry of overlayEntries) {
+          const index: number = this.mapTypeOverlays.indexOf(entry);
+          if (index >= 0) this.mapTypeOverlays.splice(index, 1);
+          entry.overlay.setMap(null);
+        }
       }
     };
   }
@@ -562,6 +558,8 @@ export class GoogleMapContext implements IMapContext {
   public createDomOverlay(element: HTMLElement, options: MapDomOverlayOptions): IMapDomOverlay {
     const google = this.google;
     const maps = google.maps;
+    const topOverlayContainer: HTMLElement | undefined = this.topOverlayContainer;
+    element.style.pointerEvents = options.clickable === false ? "none" : "auto";
 
     function PositionedOverlay(this: any, lat: number, lon: number): void {
       maps.OverlayView.call(this);
@@ -571,6 +569,10 @@ export class GoogleMapContext implements IMapContext {
 
     PositionedOverlay.prototype = Object.create(maps.OverlayView.prototype);
     PositionedOverlay.prototype.onAdd = function (this: any): void {
+      if (options.abovePlugins && topOverlayContainer) {
+        topOverlayContainer.appendChild(this.div);
+        return;
+      }
       const pane = this.getPanes();
       if (options.belowVectors) {
         if (pane.overlayLayer.firstChild) {

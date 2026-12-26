@@ -1,4 +1,4 @@
-import type { MapBounds } from "./RepeaterModels.js";
+import type { MapBounds, MapOverlayFrame } from "./RepeaterModels.js";
 
 export interface LatLon {
   lat: number;
@@ -28,6 +28,7 @@ export interface IMapMarker {
   setVisible(visible: boolean): void;
   setZIndex(zIndex: number): void;
   onClick(handler: () => void): () => void;
+  addListener(eventName: MapShapeEventName, handler: () => void): () => void;
   remove(): void;
 }
 
@@ -44,6 +45,7 @@ export interface IMapPolyline {
   setStrokeColor(strokeColor: string): void;
   setStrokeOpacity(strokeOpacity: number): void;
   setVisible(visible: boolean): void;
+  addListener(eventName: MapShapeEventName, handler: () => void): () => void;
   remove(): void;
 }
 
@@ -99,6 +101,7 @@ export interface MapImageOverlayOptions {
   imageUrl: string;
   opacity?: number;
   mapTypes?: string[];
+  frame?: MapOverlayFrame;
 }
 
 export interface IMapImageOverlay {
@@ -113,6 +116,7 @@ export interface MapDomOverlayOptions {
   anchorY?: string;
   clickable?: boolean;
   belowVectors?: boolean;
+  abovePlugins?: boolean;
 }
 
 export interface IMapDomOverlay {
@@ -175,4 +179,8 @@ export interface IMapContext {
   createBoundsOverlay(element: HTMLElement, bounds: MapBounds, onDraw?: (heightPixels: number) => void): IMapBoundsOverlay;
   onMapEvent(eventName: MapEventName, handler: (payload?: any) => void): () => void;
   getMapElement(): HTMLElement;
+  resize(): void;
+  setHighlightCountry(enabled: boolean): void;
+  refreshTheme(): void;
+  destroy(): void;
 }

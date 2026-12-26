@@ -8,6 +8,7 @@ export type RepeaterServiceKey =
   | "timeline"
   | "audio"
   | "audiolevel"
+  | "hamnet"
   | "profile"
   | "info"
   | "config";
@@ -28,13 +29,14 @@ const endpointServiceKeys: Record<RepeaterEndpointKey, RepeaterServiceKey> = {
   recordings: "timeline",
   whep: "audio",
   flv: "audio",
+  hamnet: "hamnet",
   profile: "profile",
   info: "info",
   config: "config"
 };
 
 const serviceOrder: ReadonlyArray<RepeaterServiceKey> = [
-  "aprs", "signal", "timeline", "audio", "audiolevel", "profile", "info", "config"
+  "aprs", "signal", "timeline", "audio", "audiolevel", "hamnet", "profile", "info", "config"
 ];
 
 const ClientFailureConfirmationCount: number = 2;

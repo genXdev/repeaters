@@ -82,14 +82,26 @@ export function getReceiverLocation(
   return { lat: location.lat, lon: location.lon };
 }
 
+export function getReceiverDisplayLocation(
+  profile: ResolvedRepeaterProfile,
+  info: RepeaterInfoResponse,
+  receiverId: string
+): LatLon | null {
+  const location = getReceiverLocation(profile, info, receiverId);
+  return location ? translateRelocatedLocation(profile, location) : null;
+}
+
 export function getReceiverMapLocation(
   profile: ResolvedRepeaterProfile,
   info: RepeaterInfoResponse,
   receiverId: string
 ): LatLon | null {
   const receiver = profile.raw.rx?.[receiverId] ?? info.rx?.[receiverId];
-  const location = getReceiverLocation(profile, info, receiverId);
-  if (!receiver || !location) return null;
+  const rawLocation = getReceiverLocation(profile, info, receiverId);
+  if (!receiver || !rawLocation) return null;
+
+  const location: LatLon = translateRelocatedLocation(profile, rawLocation);
+  if (isRelocatedLocation(profile, rawLocation)) return location;
 
   const offset = profile.raw.antenna?.[receiver.antenna]?.map?.barOffset
     ?? profile.raw.location?.[receiver.location]?.map?.barOffset;
@@ -111,14 +123,26 @@ export function getTransmitterLocation(
   return { lat: location.lat, lon: location.lon };
 }
 
+export function getTransmitterDisplayLocation(
+  profile: ResolvedRepeaterProfile,
+  info: RepeaterInfoResponse,
+  transmitterId: string
+): LatLon | null {
+  const location = getTransmitterLocation(profile, info, transmitterId);
+  return location ? translateRelocatedLocation(profile, location) : null;
+}
+
 export function getTransmitterMapLocation(
   profile: ResolvedRepeaterProfile,
   info: RepeaterInfoResponse,
   transmitterId: string
 ): LatLon | null {
   const transmitter = profile.raw.tx?.[transmitterId];
-  const location = getTransmitterLocation(profile, info, transmitterId);
-  if (!transmitter || !location) return null;
+  const rawLocation = getTransmitterLocation(profile, info, transmitterId);
+  if (!transmitter || !rawLocation) return null;
+
+  const location: LatLon = translateRelocatedLocation(profile, rawLocation);
+  if (isRelocatedLocation(profile, rawLocation)) return location;
 
   const offset = profile.raw.antenna?.[transmitter.antenna]?.map?.barOffset
     ?? profile.raw.location?.[transmitter.location]?.map?.barOffset;
@@ -172,6 +196,11 @@ export function translateRelocatedLocation(profile: ResolvedRepeaterProfile, loc
   }
 
   return { lat: lat, lon: lon };
+}
+
+export function isRelocatedLocation(profile: ResolvedRepeaterProfile, location: LatLon): boolean {
+  const translated: LatLon = translateRelocatedLocation(profile, location);
+  return translated.lat !== location.lat || translated.lon !== location.lon;
 }
 
 export function translateAprsPosition(profile: ResolvedRepeaterProfile, position: AprsPosition): AprsPosition {

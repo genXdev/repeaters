@@ -3,7 +3,7 @@ import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
 import { searchPluginStyles } from "./RepeaterMapPluginStyles.js";
 import { translateRepeater } from "../RepeaterTranslations.js";
-import { getReceiverLocation, getTransmitterLocation } from "./PluginHelpers.js";
+import { getReceiverDisplayLocation, getTransmitterDisplayLocation } from "./PluginHelpers.js";
 
 interface SearchEntry {
   label: string;
@@ -80,7 +80,7 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     }
 
     for (const receiverId of Object.keys(context.profile.raw.rx ?? {})) {
-      const location = getReceiverLocation(context.profile, context.info, receiverId);
+      const location = getReceiverDisplayLocation(context.profile, context.info, receiverId);
       const name = context.profile.raw.rx[receiverId]?.name ?? receiverId;
       if (location) {
         this.entries.push({ label: receiverLabel + ": " + name, lat: location.lat, lon: location.lon });
@@ -88,7 +88,7 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     }
 
     for (const transmitterId of Object.keys(context.profile.raw.tx ?? {})) {
-      const location = getTransmitterLocation(context.profile, context.info, transmitterId);
+      const location = getTransmitterDisplayLocation(context.profile, context.info, transmitterId);
       const name = context.profile.raw.tx[transmitterId]?.name ?? transmitterId;
       if (location) {
         this.entries.push({ label: transmitterLabel + ": " + name, lat: location.lat, lon: location.lon });

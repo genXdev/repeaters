@@ -181,6 +181,8 @@ a separate, currently unused field.
 | `defLocImageUrl` | string | Default location background image. |
 | `translations` | object | Map keyed by language code; each entry has `name` and `menuItem` strings. |
 | `overlays` | object[] | Map image overlays. See [Overlays](#overlays). |
+| `overlayFrames` | object | Optional map keyed by overlay image filename with normalized frame rectangles for crisp 1 px borders. See [Overlays](#overlays). |
+| `overlayBounds` | object | Optional map keyed by overlay image filename overriding the overlay `bounds` rectangle. See [Overlays](#overlays). |
 | `aprs` | object | APRS presentation settings; contains `relocations`. See [APRS relocations](#aprs-relocations). |
 | `plugins` | object | Layer-provider plugin settings; contains `layerProviders`. See [Layer provider plugin settings](#layer-provider-plugin-settings). |
 
@@ -195,11 +197,25 @@ Each overlay entry describes an image pinned to a geographic rectangle.
 | `bounds.northEast` | object | `{ lat, lon }` of the overlay's north-east corner in decimal degrees. |
 | `imageUrl` | string | Overlay image name. |
 | `mapType` | string | Optional semicolon-separated list of map types on which the overlay is shown: `roadmap`, `hybrid`, `terrain`, `satellite`. Omit to show on all map types. |
+| `frame` | object | Optional crisp frame outline in normalized image coordinates: `{ left, top, right, bottom, color?, strokeWeight? }`, with fractions from `0` to `1` and default stroke weight `1`. |
 | `category` | string | Optional overlay category present in older configuration data. |
 | `mapTarget` | string | Optional Google Maps pane name present in older configuration data (`overlayLayer` or `overlayShadow`). |
 
 Current live profiles use `type`, `bounds`, `imageUrl`, and optional `mapType`.
 Overlays are added with opacity `0.75`.
+
+The `map.overlayFrames` object can supply frames keyed by overlay image filename
+(case-insensitive basename); it is deep-merged through `profileOverrides`. An
+explicit overlay `frame` takes precedence over the filename lookup. Frames are
+drawn by both providers as a 1 px crisp rectangle using Web Mercator
+interpolation inside the overlay bounds, independent of image downscaling.
+Frame colors default to the active theme's `--repeater-color-curacao-border`
+token (matching Wim's Curacao inset palette) and update on theme changes.
+
+The `map.overlayBounds` object overrides an overlay's `bounds` rectangle by
+image filename; it is deep-merged through `profileOverrides`. The Pi2NOS
+Curacao overlays use it to position the inset 28 km true south-east while
+keeping the original image metadata in the live profile.
 
 ### APRS relocations
 
@@ -225,8 +241,14 @@ Current TypeScript behavior:
 - Matching does not stop after the first relocation; later relocations whose
   source bounds contain the already-translated position can translate it again.
 - APRS station and track positions pass through this translation in the stations
-  plugin. Site info also uses the same location translation when panning to a
-  selected transmitter location.
+  plugin.
+- Receiver and transmitter display locations pass through this translation for
+  receiver bars, receiver circles, TX circles, and search result panning. Site
+  info uses the same translation when panning to a selected transmitter
+  location. Relocated locations skip profile `barOffset` values, so the
+  relocation is not combined with the Curacao antenna's large `moveIt` offset.
+  Multilateration excludes receivers whose locations are relocated so island
+  receivers do not distort the main geographic estimate.
 
 ### Layer provider plugin settings
 
@@ -269,10 +291,10 @@ first and falls back to the location value through the nullish chain
 | `distanceMeters` | number | Offset distance in meters. |
 | `moveIt` | boolean | Controls whether the offset also moves the map location used by graphics. |
 
-- `applyBarOffset` is used for receiver map locations and transmitter map
-  locations, including circles, multilateration, and transmitter ring centers.
-  It returns the original location unless `moveIt` is true and `distanceMeters`
-  is positive.
+- For locations not translated by APRS relocations, `applyBarOffset` is used
+  for receiver and transmitter map locations, including circles,
+  multilateration, and transmitter ring centers. It returns the original
+  location unless `moveIt` is true and `distanceMeters` is positive.
 - The bars plugin has two offset modes when `distanceMeters > 0`:
   - `moveIt: true`: bars are placed at the offset position and no connector
     anchor/line is drawn.

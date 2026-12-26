@@ -36,8 +36,8 @@ no status applies and remains hidden until the map finishes its initial setup.
   `[aprs, signal]`. Service groups are `aprs` (`aprsEvents`, `aprsStations`),
   `signal` (`events`), `timeline` (`history`, `telemetryHistory`,
   `historyIndex`, `historyRoot`, `recordings`), `audio` (`whep`, `flv`),
-  `audiolevel` (synthetic client-observed status), `profile`, `info`, and
-  `config`.
+  `audiolevel` (synthetic client-observed status), `hamnet`, `profile`, `info`,
+  and `config`.
 - Each bracketed service is a translated `<span>` with a translated `title`
   tooltip:
   - The tooltip describes its technical endpoint keys and default paths
@@ -59,9 +59,11 @@ Endpoint health is tracked per repeater:
   `RepeaterEndpointStatusTracker`. Changes are sent to clients as
   `endpoint-status` worker messages and included in subscribe snapshots as
   `offlineEndpoints`.
-- Renderer-observed media endpoints (`whep`, `flv`, `recordings`) report through
+- Renderer-observed endpoints (`whep`, `flv`, `recordings`, and the optional
+  `hamnet` endpoint reported by the HAMNET plugin) report through
   `RepeaterEndpointStatus`. `RepeaterSignalClient` merges the worker statuses
-  into the same per-repeater notification event.
+  into the same per-repeater notification event. The HAMNET plugin clears its
+  `hamnet` status when it detaches.
 - `audiolevel` is a client-observed synthetic group, not an endpoint. The
   audio-levels plugin reports it through `setRepeaterAudioLevelOffline` when:
   - The plugin is attached to the active repeater.
@@ -83,5 +85,6 @@ Endpoint health is tracked per repeater:
 
 The label uses the `--repeater-color-status-*` tokens in
 [`RepeaterStyles.ts`](../projects/repeaters/src/typescript/RepeaterStyles.ts)
-for both the default dark theme and the `pc7x-blue` theme. The `pc7x-blue`
-label uses a blue background with light text.
+for every configured theme: `dark`, `positron`, `bright`, `liberty`,
+`openfreemap-dark`, `fiord`, and `pc7x-blue`. The `pc7x-blue` label uses a blue
+background with light text.

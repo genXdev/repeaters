@@ -9,6 +9,7 @@ menu behavior, and shared layout. Every plugin has its own functionality guide:
 | Receiver circles | [feature-plugin-receiver-circles.md](./feature-plugin-receiver-circles.md) |
 | TX circles | [feature-plugin-tx-circles.md](./feature-plugin-tx-circles.md) |
 | Stations (APRS/EchoLink) | [feature-plugin-stations.md](./feature-plugin-stations.md) |
+| HAMNET | [feature-plugin-hamnet.md](./feature-plugin-hamnet.md) |
 | Site info | [feature-plugin-site-info.md](./feature-plugin-site-info.md) |
 | Audio levels | [feature-plugin-audio-levels.md](./feature-plugin-audio-levels.md) |
 | Multilateration | [feature-plugin-multilateration.md](./feature-plugin-multilateration.md) |
@@ -42,6 +43,7 @@ mount.
 | Site info | `siteInfoOverlayProvider` | landscape only | map, profile, info | Enabled state is stored per orientation. |
 | Multilateration | `multilaterationLayerProvider` | enabled | map, profile, info | |
 | Stations | `stationsLayerProvider` | enabled | map, profile | |
+| HAMNET | `hamnetLayerProvider` | disabled | map, profile, info | See [feature-plugin-hamnet.md](./feature-plugin-hamnet.md). |
 | Timeline | `timelineLayerProvider` | enabled | none | See [feature-plugin-timeline.md](./feature-plugin-timeline.md). |
 
 ## Enablement and persistence
@@ -96,17 +98,24 @@ The header menu is built after icons load from the image manifest.
 - **Audiostream item:** appears in the repeater menu only while the timeline
   plugin is disabled for the active repeater. Its checked state follows the
   effective live stream state, and clicking toggles the stream.
-- **Map type menu:** offers terrain, satellite, roadmap, and hybrid. The
+- **Map type menu:** appears only when the active map provider supports map
+  types (Google Maps) and offers terrain, satellite, roadmap, and hybrid. The
   selected map type is persisted per repeater.
 - **Representations menu:** contains receiver bars and receiver circles as
   exclusive radio items.
 - **Layers menu:** contains every registry plugin except the presenters and
-  measure, in registry order, plus the `pc7x-blue` theme checkbox. Clicking a
-  plugin item persists the toggled state and updates the map. The theme item
-  toggles between `dark` and `pc7x-blue`.
-- **Settings menu:** contains measure distances, fullscreen, and country
-  highlight. Country highlight is enabled by default; only the literal value
-  `"false"` disables it.
+  measure, in registry order. Clicking a plugin item persists the toggled state
+  and updates the map. The HAMNET item is followed by the “All HAMNET sites and
+  links” option, which persists the `showAll` setting of `hamnetLayerProvider`
+  and dispatches `repeater-plugin-setting-changed` with
+  `{ pluginId: "hamnetLayerProvider", key: "showAll", value }`.
+- **Settings menu:** contains measure distances, fullscreen, country highlight,
+  and the theme list. Country highlight is enabled by default; only the literal
+  value `"false"` disables it. The theme list is a radio list of `dark`,
+  `positron`, `bright`, `liberty`, `openfreemap-dark`, `fiord`, and
+  `pc7x-blue`; the default follows `prefers-color-scheme` (`positron` or
+  `dark`). Selecting an item calls `setRepeaterTheme` and persists the
+  selection in `localStorage` under `repeaters.theme`.
 - Clicking a menu item performs its action, closes the menu, and rerenders.
   Menu buttons toggle open/closed state.
 - The header title shows `<CALLSIGN> LIVE` and switches to `<CALLSIGN> REC`
@@ -142,7 +151,8 @@ The header menu is built after icons load from the image manifest.
   - Receiver hover and click events drive site-info image and pin selection.
   - Timeline control events drive playback and navigation from site-info
     shortcuts.
-  - Plugin toggles, map-type changes, country-highlight changes, fullscreen,
-    theme, language, and audio-stream changes update affected plugins and UI.
+  - Plugin toggles, plugin setting changes, map-type changes,
+    country-highlight changes, fullscreen, theme, language, and audio-stream
+    changes update affected plugins and UI.
 - Feature behavior contracts for individual plugins are in the linked
   `feature-plugin-*.md` documents.

@@ -3,8 +3,9 @@ import {
   ServiceWorkerIsUpdating,
   ServiceWorkerUpdateStateEventName
 } from "../../../../shared/typescript/AppHelpers/ServiceWorkerHelper.js";
-import { GoogleMapContext } from "./GoogleMapContext.js";
-import { loadGoogleMapsApi } from "./GoogleMapsLoader.js";
+import { getRepeaterMapProvider } from "./MapProviders.js";
+import type { IRepeaterMapProvider } from "./shared/RepeaterMapProvider.js";
+import { getRepeaterTheme } from "./RepeaterTheme.js";
 import {
   getRepeaterLayoutOrientation,
   getRepeaterSiteInfoWidthEm,
@@ -29,6 +30,7 @@ import type { RepeaterMapPluginDefinition } from "./RepeaterMapPluginRegistry.js
 import type { RepeaterMapPluginComponentBase, RepeaterMapPluginContext } from "./RepeaterMapPlugin.js";
 import type { IMapContext, IMapImageOverlay } from "./shared/RepeaterMapContext.js";
 import type {
+  MapBounds,
   RepeaterConfigEntry,
   RepeaterInfoResponse,
   RepeaterProfile
@@ -36,6 +38,9 @@ import type {
 import { getApplicationRoot, RepeaterProfileService } from "./shared/RepeaterProfileService.js";
 import type { ResolvedRepeaterProfile } from "./shared/RepeaterProfileService.js";
 import { loadRepeaterImageManifest } from "./shared/RepeaterImageManifest.js";
+import { loadRepeaterKmlPolygons } from "./shared/RepeaterKml.js";
+import type { RepeaterKmlPolygon } from "./shared/RepeaterKml.js";
+import { computeRepeaterDefaultBounds } from "./shared/RepeaterMapDefaults.js";
 import {
   isRepeaterAudioStreamEnabled,
   RepeaterAudioStreamToggleEventName
@@ -72,6 +77,7 @@ const statusServiceTitleFallbacks: Record<RepeaterServiceKey, string> = {
   timeline: "Timeline endpoints: history/index.json, history/ buckets, api/history, api/telemetry/history, api/recordings/{id}",
   audio: "Live audio endpoints: api/live/whep (WHEP), api/live/flv (HTTP-FLV)",
   audiolevel: "Audio-level telemetry: Audio:level event on api/events (SSE)",
+  hamnet: "HAMNET endpoint: metadata/hamnet.json",
   profile: "Repeater profile endpoint: repeater-info.json",
   info: "Repeater info endpoint: api/info",
   config: "API config endpoint: api/config"
@@ -87,12 +93,27 @@ const mapViewStyles: string = `
     background-color: var(--repeater-color-map-background);
 }
 
-.map {
+.map,
+.map.maplibregl-map {
     position: absolute;
     left: var(--repeater-site-info-width, 0em);
     top: 0;
     right: 0;
     bottom: var(--repeater-timeline-height, 0em);
+}
+
+.map.maplibregl-map {
+    font-size: var(--repeater-font-size);
+}
+
+.map-top-overlay {
+    position: absolute;
+    left: var(--repeater-site-info-width, 0em);
+    top: 0;
+    right: 0;
+    bottom: var(--repeater-timeline-height, 0em);
+    z-index: 4500;
+    pointer-events: none;
 }
 
 .plugin-layer {
@@ -140,7 +161,7 @@ const mapViewStyles: string = `
     z-index: 5000;
     padding: 12px 16px;
     background-color: var(--repeater-color-map-error-bg);
-    border: 2px solid var(--repeater-color-map-error-border);
+    border: 1px solid var(--repeater-color-map-error-border);
     border-radius: 4px;
     color: var(--repeater-color-map-error-text);
     font-family: var(--repeater-font-family);
@@ -242,6 +263,19 @@ const mapViewStyles: string = `
 .map-status-services.hidden {
     display: none;
 }
+
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl {
+    margin: 0.6em 0.6em 0 0;
+}
+
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group {
+    border-radius: 0.125em;
+}
+
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button {
+    width: 2.4em;
+    height: 2.4em;
+}
 `;
 
 export class RepeaterMapView extends RepeaterSignalComponentBase {
@@ -251,6 +285,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
   }
 
   private mapElement: HTMLElement | null = null;
+  private topOverlayLayer: HTMLElement | null = null;
   private pluginLayer: HTMLElement | null = null;
   private loadingElement: HTMLElement | null = null;
   private statusElement: HTMLElement | null = null;
@@ -263,7 +298,6 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
   private initializationComplete: boolean = false;
   private mapContextValue: IMapContext | null = null;
-  private googleMapContext: GoogleMapContext | null = null;
   private resolvedProfileValue: ResolvedRepeaterProfile | null = null;
   private repeaterInfoValue: RepeaterInfoResponse | null = null;
   private pluginContextValue: RepeaterMapPluginContext | null = null;
@@ -317,6 +351,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
   protected render(): void {
     const mapElement: HTMLElement = h("div", { className: "map" });
+    const topOverlayLayer: HTMLElement = h("div", { className: "map-top-overlay" });
     const pluginLayer: HTMLElement = h("div", { className: "plugin-layer" });
     const loadingElement: HTMLElement = h("div", {
       className: "map-loading",
@@ -351,6 +386,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     }
 
     this.mapElement = mapElement;
+    this.topOverlayLayer = topOverlayLayer;
     this.pluginLayer = pluginLayer;
     this.loadingElement = loadingElement;
     this.statusElement = statusElement;
@@ -360,7 +396,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     this.fullscreenImage = fullscreenImage;
 
     this.Shadow.replaceChildren(
-      mapElement, pluginLayer, loadingElement, centerButton, fullscreenButton, statusContainer);
+      mapElement, topOverlayLayer, pluginLayer, loadingElement, centerButton, fullscreenButton, statusContainer);
     this.updateStatusLabel();
   }
 
@@ -389,10 +425,11 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       if (!entry) throw new Error("Unknown repeater '" + repeaterId + "'");
       if (generation !== this.generation || !this.isConnected || !this.mapElement) return;
 
-      const apiKey: string = entry.googleMapsApiKey ?? "<replacewithyourapikey>";
+      const provider: IRepeaterMapProvider = getRepeaterMapProvider(await this.getMapProvider());
+      if (generation !== this.generation || !this.isConnected || !this.mapElement) return;
+
       const profilePromise: Promise<RepeaterProfile> = this.requestRepeaterProfile(repeaterId);
       const infoPromise: Promise<RepeaterInfoResponse> = this.requestRepeaterInfo(repeaterId);
-      const googlePromise: Promise<any> = loadGoogleMapsApi(apiKey);
       const manifestPromise = loadRepeaterImageManifest(getApplicationRoot());
 
       const view: RepeaterMapView = this;
@@ -413,28 +450,6 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       };
       this.mountEnabledPlugins(entry);
 
-      const profileTask: Promise<void> = profilePromise
-        .then(async (profile: RepeaterProfile): Promise<void> => {
-          await manifestPromise;
-          const resolvedProfile: ResolvedRepeaterProfile = await RepeaterProfileService.resolve(entry, profile, null);
-          if (generation !== this.generation || !this.isConnected) return;
-
-          this.resolvedProfileValue = resolvedProfile;
-          if (this.centerImage) {
-            this.centerImage.src = resolvedProfile.images.resolveRootImage("center.png", false);
-          }
-          if (this.fullscreenImage) {
-            this.fullscreenImage.src = resolvedProfile.images.resolveRootImage("fullscreen.png", false);
-          }
-          if (this.mapContextValue !== null) {
-            this.addOverlays(this.mapContextValue, resolvedProfile);
-          }
-          this.mountEnabledPlugins(entry);
-        })
-        .catch((error: unknown): void => {
-          this.reportSetupError(generation, error);
-        });
-
       const infoTask: Promise<void> = infoPromise
         .then((info: RepeaterInfoResponse): void => {
           if (generation !== this.generation || !this.isConnected) return;
@@ -445,9 +460,6 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
           this.reportSetupError(generation, error);
         });
 
-      const google: any = await googlePromise;
-      if (generation !== this.generation || !this.isConnected || !this.mapElement) return;
-
       let highlightCountry: boolean = true;
       try {
         highlightCountry = window.localStorage.getItem("repeaters.mapnl") !== "false";
@@ -455,15 +467,58 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
         highlightCountry = true;
       }
       const kmlUrl: string = new URL(CountryHighlightKmlPath, new URL(".", document.baseURI).href).href;
-      const context: GoogleMapContext = new GoogleMapContext(google, this.mapElement, kmlUrl, highlightCountry);
+      const profileResultPromise: Promise<{ resolved: ResolvedRepeaterProfile | null; error: unknown }> = profilePromise
+        .then(async (profile: RepeaterProfile): Promise<{ resolved: ResolvedRepeaterProfile | null; error: unknown }> => {
+          await manifestPromise;
+          const resolvedProfile: ResolvedRepeaterProfile = await RepeaterProfileService.resolve(entry, profile, null);
+          return { resolved: resolvedProfile, error: null };
+        })
+        .catch((error: unknown): { resolved: ResolvedRepeaterProfile | null; error: unknown } => ({
+          resolved: null,
+          error: error
+        }));
+      const kmlPromise: Promise<RepeaterKmlPolygon[]> = loadRepeaterKmlPolygons(kmlUrl)
+        .catch((): RepeaterKmlPolygon[] => []);
+
+      const [profileResult, countryPolygons] = await Promise.all([profileResultPromise, kmlPromise]);
+      if (generation !== this.generation || !this.isConnected || !this.mapElement) return;
+
+      if (profileResult.resolved !== null) {
+        this.resolvedProfileValue = profileResult.resolved;
+        if (this.centerImage) {
+          this.centerImage.src = profileResult.resolved.images.resolveRootImage("center.png", false);
+        }
+        if (this.fullscreenImage) {
+          this.fullscreenImage.src = profileResult.resolved.images.resolveRootImage("fullscreen.png", false);
+        }
+      } else if (profileResult.error !== null) {
+        this.reportSetupError(generation, profileResult.error);
+      }
+
+      const defaultBounds: MapBounds | null = computeRepeaterDefaultBounds(
+        countryPolygons,
+        profileResult.resolved?.overlays ?? []);
+      const context: IMapContext = await provider.createMap({
+        container: this.mapElement,
+        topOverlayContainer: this.topOverlayLayer ?? undefined,
+        apiKey: entry.googleMapsApiKey,
+        theme: getRepeaterTheme(),
+        countryPolygons: countryPolygons,
+        defaultBounds: defaultBounds,
+        highlightCountry: highlightCountry
+      });
+      if (generation !== this.generation || !this.isConnected || !this.mapElement) {
+        context.destroy();
+        return;
+      }
       this.mapContextValue = context;
-      this.googleMapContext = context;
 
       this.audioService?.stop();
       this.audioService = new RepeaterAudioService(entry);
       this.audioLive = false;
 
-      this.restoreMapView(repeaterId, context);
+      const restored: boolean = this.restoreMapView(repeaterId, context);
+      if (!restored) context.resetView();
       if (this.resolvedProfileValue !== null) {
         this.addOverlays(context, this.resolvedProfileValue);
       }
@@ -476,7 +531,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
       this.initializationComplete = true;
       this.updateStatusLabel();
 
-      await Promise.all([profileTask, infoTask]);
+      await infoTask;
     } catch (error) {
       if (generation !== this.generation) return;
       this.hideLoading();
@@ -516,8 +571,9 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     this.audioService = null;
     this.audioLive = false;
 
+    this.mapContextValue?.destroy();
     this.mapContextValue = null;
-    this.googleMapContext = null;
+    this.topOverlayLayer?.replaceChildren();
     this.resolvedProfileValue = null;
     this.repeaterInfoValue = null;
     this.pluginContextValue = null;
@@ -533,7 +589,8 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
         bounds: overlay.bounds,
         imageUrl: overlay.resolvedImageUrl,
         opacity: 0.75,
-        mapTypes: mapTypes
+        mapTypes: mapTypes,
+        frame: overlay.frame
       }));
     }
   }
@@ -650,7 +707,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     }
 
     requestAnimationFrame((): void => {
-      this.googleMapContext?.resize();
+      this.mapContextValue?.resize();
     });
   }
 
@@ -707,11 +764,11 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
   private onHighlightCountryToggle = (event: Event): void => {
     const enabled: boolean = Boolean((event as CustomEvent).detail?.enabled);
-    this.googleMapContext?.setHighlightCountry(enabled);
+    this.mapContextValue?.setHighlightCountry(enabled);
   };
 
   private onThemeChanged = (): void => {
-    this.googleMapContext?.refreshTheme();
+    this.mapContextValue?.refreshTheme();
   };
 
   private onLanguageChanged = (): void => {
@@ -916,7 +973,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     }
   }
 
-  private restoreMapView(repeaterId: string, context: IMapContext): void {
+  private restoreMapView(repeaterId: string, context: IMapContext): boolean {
     const key: string = this.getViewportKey();
     this.activeViewportKey = key;
 
@@ -929,15 +986,16 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
       const saved: PersistedMapView | undefined = store.views.find(
         (view: PersistedMapView): boolean => view.key === key);
-      if (!saved) return;
+      if (!saved) return false;
 
       context.setCenter(saved.lat, saved.lon);
       context.setZoom(saved.zoom);
       saved.lastUsed = Date.now();
       this.pruneMapViewStore(store);
       this.writeMapViewStore(repeaterId, store);
+      return true;
     } catch (error) {
-      // ignore invalid stored settings
+      return false;
     }
   }
 

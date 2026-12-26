@@ -137,9 +137,10 @@ build script runs:
    (`LocalMachine`, `CurrentUser`, or `Process`), places `$PSHOME\Modules`
    first in `PSModulePath`, and adds the running PowerShell directory to the
    user `PATH` when missing.
-2. Detects legacy solution-root `.private/deployment` profiles, drafts, and
-   DPAPI secrets and migrates them once into the project-local deployment
-   stores with `buildscripts/migrate-legacy-deployment.ps1`.
+2. Detects legacy solution-root or project-local `.private/deployment`
+   profiles, drafts, and DPAPI secrets and migrates them into the current
+   project-local deployment stores with
+   `buildscripts/migrate-legacy-deployment.ps1`.
 3. Looks for exactly `GenXdev.PWA` version 3.45.0. If missing, it installs that
    version from PSGallery for the current user (ensuring the NuGet provider and
    PSGallery repository exist and marking PSGallery trusted), deletes an

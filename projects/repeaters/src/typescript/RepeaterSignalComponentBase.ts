@@ -10,6 +10,7 @@ import type {
   RepeaterConfigEntry,
   RepeaterConnectionState,
   RepeaterInfoResponse,
+  RepeaterMapProviderId,
   RepeaterProfile,
   Recording,
   TelemetryEntry,
@@ -57,6 +58,10 @@ export abstract class RepeaterSignalComponentBase extends WebComponentBase {
 
   protected getSupportedRepeaters(): Promise<RepeaterConfigEntry[]> {
     return this.signalClient.getSupportedRepeaters();
+  }
+
+  protected getMapProvider(): Promise<RepeaterMapProviderId> {
+    return this.signalClient.getMapProvider();
   }
 
   protected getCachedState(repeaterId: string): RepeaterCachedState | undefined {

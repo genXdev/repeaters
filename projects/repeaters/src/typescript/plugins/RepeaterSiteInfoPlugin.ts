@@ -176,7 +176,7 @@ h3 {
 select {
     width: 100%;
     box-sizing: border-box;
-    border: 0.15em solid var(--repeater-color-input-border);
+    border: 1px solid var(--repeater-color-input-border);
     border-radius: 0.2em;
     background-color: var(--repeater-color-input-bg);
     color: var(--repeater-color-input-text);

@@ -10,7 +10,8 @@ import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import {
   getReceiverLocation,
-  getReceiverMapLocation
+  getReceiverMapLocation,
+  isRelocatedLocation
 } from "./PluginHelpers.js";
 import {
   computeDistanceEstimate,
@@ -198,7 +199,7 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   }
 
   private getEstimateColor(): string {
-    return getRepeaterThemeColor("--repeater-color-multilateration-circle", "#ff0000");
+    return getRepeaterThemeColor("--repeater-color-multilateration-circle", "#9575cd");
   }
 
   private ensureEstimateCircle(): IMapCircle {
@@ -210,7 +211,7 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
         radiusMeters: EstimateCircleRadiusMeters,
         strokeColor: color,
         strokeOpacity: 1,
-        strokeWeight: 1,
+        strokeWeight: 3,
         fillColor: color,
         fillOpacity: EstimateFillOpacity,
         zIndex: EstimateZIndex,
@@ -302,14 +303,14 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
         path: horizontalPath,
         strokeColor: color,
         strokeOpacity: 1,
-        strokeWeight: 1,
+        strokeWeight: 3,
         zIndex: EstimateCrosshairZIndex
       });
       this.estimateCrosshairVertical = this.mapContext.createPolyline({
         path: verticalPath,
         strokeColor: color,
         strokeOpacity: 1,
-        strokeWeight: 1,
+        strokeWeight: 3,
         zIndex: EstimateCrosshairZIndex
       });
       return;
@@ -381,8 +382,9 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
     arrow.style.left = placeLeft ? "auto" : "-6px";
     arrow.style.right = placeLeft ? "-6px" : "auto";
     arrow.style.borderWidth = placeLeft ? "5px 0 5px 6px" : "5px 6px 5px 0";
-    arrow.style.borderLeftColor = placeLeft ? background : "transparent";
-    arrow.style.borderRightColor = placeLeft ? "transparent" : background;
+    const arrowColor: string = this.getEstimateColor();
+    arrow.style.borderLeftColor = placeLeft ? arrowColor : "transparent";
+    arrow.style.borderRightColor = placeLeft ? "transparent" : arrowColor;
   }
 
   private hideAll(): void {
@@ -466,8 +468,9 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
       if (!receiver) continue;
 
       const location: LatLon | null = getReceiverLocation(context.profile, context.info, receiverId);
+      if (!location || isRelocatedLocation(context.profile, location)) continue;
       const mapLocation: LatLon | null = getReceiverMapLocation(context.profile, context.info, receiverId);
-      if (!location || !mapLocation) continue;
+      if (!mapLocation) continue;
 
       const status = state.rx?.[receiverId];
       const agl: number | undefined = profile.antenna?.[receiver.antenna]?.agl
@@ -502,7 +505,7 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
     circle.setOptions({
       strokeColor: color,
       strokeOpacity: 1,
-      strokeWeight: 1,
+      strokeWeight: 3,
       fillColor: color,
       fillOpacity: EstimateFillOpacity,
       zIndex: EstimateZIndex,

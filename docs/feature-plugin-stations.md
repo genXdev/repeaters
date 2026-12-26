@@ -11,7 +11,10 @@ sidebar and shows tracked APRS stations and their tracks on the map.
 ## Sidebar functionality
 
 - The sidebar is hidden when it has no rows. Each row shows an icon and a QRZ
-  link; active EchoLink rows use active styling.
+  link; active EchoLink rows use active styling. Rows have hover highlighting
+  and keyboard focus outlines.
+- The sidebar is an inset floating card with a 1 px theme border, rounded
+  corners, a soft panel shadow, and compact row padding.
 - Live EchoLink clients come from EchoLink client lists. The most recent client
   is remembered and appended to the list when not already present
   (case-insensitive comparison).
@@ -49,6 +52,13 @@ sidebar and shows tracked APRS stations and their tracks on the map.
 - Track lines use a distinct QRV color when the station’s base call is in the
   QRV list, otherwise the normal track color. Theme changes refresh track colors
   and icons.
+- APRS/EchoLink icon artwork is white-on-transparent; it is rendered as a CSS
+  alpha mask so the icon color comes from the theme.
+  `--repeater-color-stations-icon-color` is dark blue (`#0d47a1`) on the light
+  themes (`positron`, `bright`, `liberty`) and white on dark and PC7X blue
+  themes for map markers. Sidebar icons use `--repeater-color-stations-text`
+  to stay legible on the dark sidebar card. Light themes draw no grey map icon
+  backdrop.
 - APRS symbol codes map to the configured `aprs*` image set, with a fallback to
   `aprsUnknown` and then an empty image when unresolved.
 - Events arriving before attach are buffered or queued and applied in order

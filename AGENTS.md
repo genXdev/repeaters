@@ -27,8 +27,8 @@ regardless of domain or other subject guides.
 | [docs/agents-codebase-architecture.md](docs/agents-codebase-architecture.md) | Project layout, components and worker events, and configuration/data architecture |
 | [docs/agents-coding-rules.md](docs/agents-coding-rules.md) | Writing or changing source code, refactoring, naming, and code comments |
 | [docs/agents-build-and-validation.md](docs/agents-build-and-validation.md) | Building, deployment, toolchains, generated files, validation, verification, or root-cause fixes |
-| [docs/agents-google-maps.md](docs/agents-google-maps.md) | Google Maps, map context, markers, shapes, overlays, and map options |
-| [docs/agents-theming.md](docs/agents-theming.md) | Colors, styles, themes, CSS custom properties, and canvas/Google Maps restyling |
+| [docs/agents-google-maps.md](docs/agents-google-maps.md) | Map providers (Google Maps and OpenFreeMap), map context, markers, shapes, overlays, and map options |
+| [docs/agents-theming.md](docs/agents-theming.md) | Colors, styles, themes, CSS custom properties, and canvas/map restyling |
 | [docs/agents-user-interaction.md](docs/agents-user-interaction.md) | App UX and interactions, platform behavior, and CLI prompts |
 | [docs/agents-documentation-editing.md](docs/agents-documentation-editing.md) | Documentation, README files, links/indexes, source comments, or behavior that docs describe |
 
@@ -104,12 +104,14 @@ Agent subject guides are listed in the routing table above.
 | [docs/feature-plugin-receiver-circles.md](docs/feature-plugin-receiver-circles.md) | Receiver inner/outer range circles and labels. |
 | [docs/feature-plugin-tx-circles.md](docs/feature-plugin-tx-circles.md) | Animated transmitter range rings. |
 | [docs/feature-plugin-stations.md](docs/feature-plugin-stations.md) | APRS/EchoLink sidebar, tracked stations, and APRS tracks. |
+| [docs/feature-plugin-hamnet.md](docs/feature-plugin-hamnet.md) | HAMNET receiver network overlay, feed filtering, status panel, and endpoint health. |
 | [docs/feature-plugin-site-info.md](docs/feature-plugin-site-info.md) | Site-info sidebar, receiver/transmitter selection, coverage, and shortcuts. |
 | [docs/feature-plugin-audio-levels.md](docs/feature-plugin-audio-levels.md) | Measured, live, and historical audio-level display and availability status. |
 | [docs/feature-plugin-multilateration.md](docs/feature-plugin-multilateration.md) | Estimated transmitter location circle, crosshair, and tooltip. |
 | [docs/feature-plugin-measure.md](docs/feature-plugin-measure.md) | Two-point distance measuring on the map. |
 | [docs/feature-plugin-search.md](docs/feature-plugin-search.md) | Search panel for profile locations, receivers, and transmitters. |
 | [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) | Image resolver, manifest rules, missing coverage images, and SVG-map icons. |
+| [docs/feature-map-providers.md](docs/feature-map-providers.md) | Map provider abstraction, `repeaters.json` `mapProvider`, Google Maps and OpenFreeMap providers, themes, controls, and assets. |
 | [docs/feature-map-status.md](docs/feature-map-status.md) | Map status label, service worker update state, and endpoint health tracking. |
 
 ### Domain and repository guides

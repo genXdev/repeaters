@@ -18,9 +18,12 @@ radio transmitter is keyed.
   a resolvable transmitter location create rings. Each configured distance
   entry produces five evenly spaced rings; polyline entries draw arc segments
   while other entries draw circles.
-- Rings are animated with phase-shifted pulsing while transmitting. Stopping
-  hides all rings and clears the animation; transmitting again reuses the
-  existing rings and phase.
+- Rings are drawn in near-red (`#ff1a1a`) with a 1 px stroke to distinguish
+  them from receiver circles and are animated by toggling transparency between
+  0.9 (visible red ring) and 0 (hidden) in phase-shifted groups while
+  transmitting, so only red rings are shown. Stopping hides all rings and
+  clears the animation; transmitting again reuses the existing rings and
+  phase.
 - During historical playback the rings pause and become invisible. Live
   transmit events continue updating stored state; ending history resumes using
   the latest stored live transmit state.
