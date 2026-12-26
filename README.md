@@ -126,6 +126,8 @@ next radio innovation brings.
 
 <hr/>
 
+<img src="./projects/repeaters/assets/images/screenshots/.portrait.png" width="200" align="right" />
+
 - Interactive map with all repeater sites, coverage maps, and the Netherlands
   country highlight.
 - Live transmitter and receiver state, signal strength bars and circles,
