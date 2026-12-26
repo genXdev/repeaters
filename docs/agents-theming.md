@@ -26,6 +26,11 @@ component styles, CSS custom properties, or canvas/map restyling.
   and MapLibre/OpenFreeMap style mapping and restyles live in
   [`MapLibreMapStyles.ts`](../projects/repeaters/src/typescript/MapLibreMapStyles.ts).
   The selected theme is persisted in `localStorage` under `repeaters.theme`.
+  The site-info sidebar background uses each theme's
+  `--repeater-color-site-info-bg-top` and
+  `--repeater-color-site-info-bg-bottom` gradient tokens. Its smart receiver
+  list uses `--repeater-color-site-info-receiver-list-text` and
+  `--repeater-color-site-info-receiver-list-text-shadow`.
 - Use
   [`RepeaterTheme.ts`](../projects/repeaters/src/typescript/RepeaterTheme.ts)
   for theme access, theme metadata (`RepeaterThemes`), dark-theme checks, and

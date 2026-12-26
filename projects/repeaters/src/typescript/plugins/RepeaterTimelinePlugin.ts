@@ -1100,10 +1100,12 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   private onKeyDown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
 
-    const target: HTMLElement | null = event.target as HTMLElement | null;
-    if (target) {
-      const tagName: string = target.tagName;
-      if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT" || target.isContentEditable) return;
+    for (const node of event.composedPath()) {
+      if (!(node instanceof HTMLElement)) continue;
+      const tagName: string = node.tagName;
+      if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT" || tagName === "BUTTON" || node.isContentEditable) {
+        return;
+      }
     }
 
     const key: string = event.key.length === 1 ? event.key.toLowerCase() : event.key;

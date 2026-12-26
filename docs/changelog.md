@@ -2,6 +2,44 @@
 
 </hr>
 
+## Station images, sidebar gradients, and receiver list
+
+| Date | Author |
+|---|---|
+| 2026-12-26 | genXdev |
+
+- Added PI2NOS and PI3UTR `profileOverrides` in `.defaults-config/repeaters.json`
+  for location `map.imageUrl` and `map.defLocImageUrl` values, using the
+  deployed `.png` station assets and covering locations without an image URL in
+  the live profiles.
+- Replaced the flat site-info sidebar background with per-theme top-to-bottom
+  gradients, including the legacy sky-blue `#87ceeb` to `#5f90a5` gradient for
+  `pc7x-blue`.
+- Styled the smart receiver list with white receiver names and levels and a
+  dark text shadow across all themes, leaving the sidebar image visible.
+- Added hover and click selection for smart receiver-list rows so they update
+  the sidebar background like receiver map signals, and made the receiver values
+  follow historical `Voter:sql_state` telemetry during historical playback.
+- Let site-info row captions use the available width instead of a fixed 50%
+  split, preventing long captions such as the smart receiver list toggle from
+  being truncated prematurely.
+- Moved the search plugin panel to vertical center in the map area and aligned
+  its left edge with the map status panel, added Unicode-symbol search and close
+  buttons, added APRS tracked stations to search results with APRS relocation
+  translation on pan, and added HAMNET point sites and links from the `hamnet`
+  endpoint, respecting the HAMNET `showAll` setting and shared HAMNET GeoJSON
+  filtering.
+- Stopped timeline keyboard shortcuts from intercepting typing inside the
+  search input by checking the event's composed path for editable elements and
+  buttons and stopping propagation on the search input.
+- Fixed search result selection to center the map with `setCenter` before
+  zooming; the previous MapLibre `panTo` animation was canceled by the
+  immediate zoom and left the map centered on the previous location.
+- Reset the map to its default view when closing the search panel and focus the
+  search input when the search panel is enabled.
+
+</hr>
+
 ## MapLibre assets in optimized builds
 
 | Date | Author |

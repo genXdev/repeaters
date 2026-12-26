@@ -7,7 +7,7 @@ import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { getRepeaterLanguage, translateRepeater } from "../RepeaterTranslations.js";
 import { getRepeaterSiteInfoScale, RepeaterSiteInfoBaseWidthEm } from "../RepeaterPlatform.js";
-import { formatFrequencyMhz, getSqlColor, translateRelocatedLocation } from "./PluginHelpers.js";
+import { formatFrequencyMhz, translateRelocatedLocation } from "./PluginHelpers.js";
 import {
   RepeaterReceiverClickEventName,
   RepeaterReceiverHoverEventName
@@ -25,7 +25,7 @@ const siteInfoStyles: string = `
     display: block;
     overflow: hidden;
     box-sizing: border-box;
-    background-color: var(--repeater-color-site-info-bg);
+    background: linear-gradient(to bottom, var(--repeater-color-site-info-bg-top) 0%, var(--repeater-color-site-info-bg-bottom) 100%);
     color: var(--repeater-color-text);
     font-family: var(--repeater-font-family);
     text-shadow: 1px 1px 2px var(--repeater-color-site-info-text-shadow);
@@ -113,7 +113,8 @@ h3 {
 }
 
 .title {
-    width: 50%;
+    flex: 1 1 auto;
+    min-width: 0;
     font-size: 80%;
     color: var(--repeater-color-text);
     text-shadow: 1px 1px 4px var(--repeater-color-site-info-text-shadow);
@@ -123,10 +124,12 @@ h3 {
 }
 
 .value {
-    width: 50%;
+    flex: 0 0 auto;
+    max-width: 50%;
     text-align: right;
     font-size: 80%;
     color: var(--repeater-color-text);
+    padding-left: 0.3em;
     padding-right: 0.4em;
     box-sizing: border-box;
     text-shadow: 1px 1px 4px var(--repeater-color-site-info-text-shadow);
@@ -144,13 +147,20 @@ h3 {
     color: var(--repeater-color-text);
 }
 
+.smart-values {
+    padding: 0.15em 0.2em;
+}
+
 .level-row {
+    cursor: pointer;
     font-size: 80%;
     padding: 0.05em 0.2em;
 }
 
-.level-name {
-    color: var(--repeater-color-sql-open);
+.level-name,
+.level-value {
+    color: var(--repeater-color-site-info-receiver-list-text);
+    text-shadow: 1px 1px 1px var(--repeater-color-site-info-receiver-list-text-shadow), 0 0 0.35em var(--repeater-color-site-info-receiver-list-text-shadow);
 }
 
 .level-value {
@@ -201,6 +211,7 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
   private backgroundElement: HTMLElement | null = null;
   private smartValues: boolean = false;
   private lastVoterState: VoterSqlStateEvent | null = null;
+  private historicalVoterState: VoterSqlStateEvent | null = null;
   private liveReceiverId: string | null = null;
   private historicalReceiverId: string | null = null;
   private historical: boolean = false;
@@ -212,6 +223,9 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
 
   protected render(): void {
     this.contentElement = h("div", { className: "content" });
+    this.contentElement.addEventListener("mouseover", this.onSmartValueMouseOver);
+    this.contentElement.addEventListener("mouseout", this.onSmartValueMouseOut);
+    this.contentElement.addEventListener("click", this.onSmartValueClick);
     const background: HTMLElement = h("div", { className: "bg" });
     this.backgroundElement = background;
     this.Shadow.replaceChildren(
@@ -239,6 +253,10 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
     window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     window.removeEventListener(RepeaterReceiverHoverEventName, this.onReceiverHover);
     window.removeEventListener(RepeaterReceiverClickEventName, this.onReceiverClick);
+    this.contentElement?.removeEventListener("mouseover", this.onSmartValueMouseOver);
+    this.contentElement?.removeEventListener("mouseout", this.onSmartValueMouseOut);
+    this.contentElement?.removeEventListener("click", this.onSmartValueClick);
+    this.historicalVoterState = null;
     this.hoveredReceiverId = null;
     this.pinnedReceiverId = null;
     this.removeCoverageOverlay();
@@ -254,8 +272,51 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
   private onReceiverClick = (event: Event): void => {
     const detail: RepeaterReceiverEventDetail = (event as CustomEvent<RepeaterReceiverEventDetail>).detail;
     if (!detail || detail.repeaterId !== this.repeaterId || !detail.receiverId) return;
-    this.pinnedReceiverId = this.pinnedReceiverId === detail.receiverId ? null : detail.receiverId;
+    this.togglePinnedReceiver(detail.receiverId);
+  };
+
+  private togglePinnedReceiver(receiverId: string): void {
+    this.pinnedReceiverId = this.pinnedReceiverId === receiverId ? null : receiverId;
     this.updateAutoBackground();
+  }
+
+  private smartValueReceiverRow(event: Event): HTMLElement | null {
+    const target = event.target as HTMLElement | null;
+    return target?.closest<HTMLElement>(".level-row[data-receiver-id]") ?? null;
+  }
+
+  private onSmartValueMouseOver = (event: MouseEvent): void => {
+    const row = this.smartValueReceiverRow(event);
+    if (!row) return;
+
+    const related = event.relatedTarget as Node | null;
+    if (related && row.contains(related)) return;
+
+    const receiverId: string | undefined = row.dataset.receiverId;
+    if (!receiverId || this.hoveredReceiverId === receiverId) return;
+
+    this.hoveredReceiverId = receiverId;
+    this.updateAutoBackground();
+  };
+
+  private onSmartValueMouseOut = (event: MouseEvent): void => {
+    const row = this.smartValueReceiverRow(event);
+    if (!row) return;
+
+    const related = event.relatedTarget as Node | null;
+    if (related && row.contains(related)) return;
+
+    const receiverId: string | undefined = row.dataset.receiverId;
+    if (!receiverId || this.hoveredReceiverId !== receiverId) return;
+
+    this.hoveredReceiverId = null;
+    this.updateAutoBackground();
+  };
+
+  private onSmartValueClick = (event: MouseEvent): void => {
+    const row = this.smartValueReceiverRow(event);
+    const receiverId: string | undefined = row?.dataset.receiverId;
+    if (receiverId) this.togglePinnedReceiver(receiverId);
   };
 
   private pickActiveReceiver(rxState: Record<string, ReceiverSqlState> | undefined): string | null {
@@ -319,12 +380,15 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
     if (detail.active && detail.state?.available) {
       const voterEvent = (detail.state.events["Voter:sql_state"]
         ?? detail.state.events["Voter_sql_state"]) as VoterSqlStateEvent | undefined;
+      this.historicalVoterState = voterEvent ?? null;
       this.historicalReceiverId = this.pickActiveReceiver(voterEvent?.rx);
     } else {
+      this.historicalVoterState = null;
       this.historicalReceiverId = null;
     }
 
     this.updateAutoBackground();
+    if (this.smartValues) this.refreshSmartValues();
   };
 
   private removeCoverageOverlay(): void {
@@ -593,7 +657,8 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
     if (!container) return;
 
     const context: RepeaterMapPluginContext = this.pluginContext;
-    const rxState = this.lastVoterState?.rx ?? {};
+    const voterState = this.historical ? this.historicalVoterState : this.lastVoterState;
+    const rxState = voterState?.rx ?? {};
     const rows: HTMLElement[] = [];
     const receiverIds: string[] = context.profile.raw.rxlist ?? context.info.rxlist ?? Object.keys(rxState);
 
@@ -603,9 +668,8 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
 
       const name: string = context.profile.raw.rx?.[receiverId]?.name ?? receiverId;
       const levelText: HTMLElement = h("span", { className: "level-value" }, String(state.lvl));
-      levelText.style.color = getSqlColor(state.sql);
 
-      rows.push(h("div", { className: "level-row" },
+      rows.push(h("div", { className: "level-row", "data-receiver-id": receiverId },
         h("span", { className: "level-name" }, name),
         levelText
       ));

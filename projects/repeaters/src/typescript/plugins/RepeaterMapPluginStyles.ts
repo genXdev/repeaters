@@ -88,9 +88,38 @@ export const measurePluginStyles: string = mapPluginPanelStyles + `
 
 export const searchPluginStyles: string = mapPluginPanelStyles + `
 :host {
-    left: 8px;
-    top: 98px;
+    left: calc(var(--repeater-site-info-width, 0em) + 0.6em);
+    top: calc(50% - var(--repeater-timeline-height, 0em) / 2);
+    transform: translateY(-50%);
     max-width: 240px;
+}
+
+.search-row {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+}
+
+.search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.search-button,
+.close-button {
+    flex: 0 0 auto;
+    width: 1.8em;
+    padding: 0;
+    border: 1px solid var(--repeater-color-panel-border);
+    border-radius: 3px;
+    background-color: transparent;
+    color: inherit;
+    line-height: 1;
+}
+
+.search-button:hover,
+.close-button:hover {
+    background-color: var(--repeater-color-panel-hover);
 }
 
 .results {

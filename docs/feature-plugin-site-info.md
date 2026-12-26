@@ -32,14 +32,22 @@ sidebar width.
     then historical active receiver during history, then live active receiver.
   - A receiver’s image comes from its location image; missing images fall back
     to the profile default location image.
-  - The selected image is drawn over the theme site-info background color with
-    the theme site-info tint overlay. The `pc7x-blue` theme uses the legacy
-    `rgba(220, 220, 223, 0.23)` tint from the old web client.
-- Hovering a receiver updates the hovered receiver (including clearing hover)
-  and refreshes the background.
-- Clicking a receiver toggles its pin. Pinning persists across hover. Hover and
-  pin clicks while a transmitter is selected are stored but do not change the
-  background until the transmitter is deselected.
+  - The selected image is drawn over a per-theme top-to-bottom gradient from
+    `--repeater-color-site-info-bg-top` to
+    `--repeater-color-site-info-bg-bottom` with the theme site-info tint
+    overlay. The `pc7x-blue` theme uses the legacy sky-blue `#87ceeb` to
+    `#5f90a5` gradient and legacy `rgba(220, 220, 223, 0.23)` tint from the old
+    web client.
+  - Theme sidebar gradients: `dark` `#3c4045`→`#191b1e`, `positron`
+    `#5f6f7b`→`#3a4650`, `bright` `#995c22`→`#5d3110`, `liberty`
+    `#3a73a5`→`#1b3f66`, `fiord` `#3d5670`→`#1e2c3a`, `openfreemap-dark`
+    `#3a3f47`→`#121417`.
+- Hovering a receiver signal or smart receiver-list row updates the hovered
+  receiver (including clearing hover) and refreshes the background.
+- Clicking a receiver signal or smart receiver-list row toggles its pin.
+  Pinning persists across hover. Hover and pin clicks while a transmitter is
+  selected are stored but do not change the background until the transmitter is
+  deselected.
 - During historical playback with available state, the historical active
   receiver comes from historical voter state and is used for the automatic
   background when no hover, pin, or manual transmitter overrides it. Live
@@ -54,9 +62,12 @@ sidebar width.
   coverage sets. Changing it reapplies the selected coverage overlay. Missing
   coverage images create no overlay.
 - Smart values are toggled by a clickable row. While active, it lists receivers
-  with live voter state, showing names, levels, and status styling. Smart values
-  update on live voter events/snapshots and continue showing live values during
-  historical playback.
+  with voter state, showing names and levels in white text with a dark text
+  shadow (`--repeater-color-site-info-receiver-list-text` and
+  `--repeater-color-site-info-receiver-list-text-shadow`) without replacing the
+  sidebar background image. Smart values update on live voter
+  events/snapshots, switch to the historical `Voter:sql_state` receiver values
+  during historical playback, and return to live values when playback stops.
 - Timeline shortcut rows are hidden unless the timeline is visible. Rows provide
   advance (spacebar), pause (`P`), stop (`Q`), center (`C`), next (`Z`), prior
   (`X`), next block (`A`), and prior block (`S`) controls.

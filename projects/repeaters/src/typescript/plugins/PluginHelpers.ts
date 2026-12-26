@@ -6,7 +6,6 @@ import type {
   RepeaterInfoResponse
 } from "../shared/RepeaterModels.js";
 import type { ResolvedRepeaterProfile } from "../shared/RepeaterProfileService.js";
-import { getRepeaterThemeColor } from "../RepeaterTheme.js";
 
 export function computeSphericalOffset(origin: LatLon, distanceMeters: number, headingDegrees: number): LatLon {
   const earthRadius: number = 6378137;
@@ -156,19 +155,6 @@ export function getReceiverDisplayName(
   receiverId: string
 ): string {
   return profile.raw.rx?.[receiverId]?.name ?? info.rx?.[receiverId]?.name ?? receiverId;
-}
-
-export function getSqlColor(sql: string): string {
-  switch (sql) {
-    case "active":
-      return getRepeaterThemeColor("--repeater-color-sql-active", "#00e000");
-    case "open":
-      return getRepeaterThemeColor("--repeater-color-sql-open", "#ffc400");
-    case "off":
-      return getRepeaterThemeColor("--repeater-color-sql-off", "#555555");
-    default:
-      return getRepeaterThemeColor("--repeater-color-sql-unknown", "#9a9a9a");
-  }
 }
 
 export function createCircleIconDataUri(color: string, diameterPixels: number = 14): string {

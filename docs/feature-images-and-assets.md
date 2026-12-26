@@ -46,7 +46,8 @@
   `resolve`/`resolveRootImage` apply fallback behavior.
 - `RepeaterProfileService.resolve` resolves profile image URLs through
   `RepeaterImageResolver`; profile location and coverage images are only mapped
-  when the corresponding manifest entry exists. See
+  when the corresponding manifest entry exists. Corrected runtime image names
+  are supplied through `profileOverrides` in `repeaters.json`. See
   [feature-repeater-profile-data.md](./feature-repeater-profile-data.md).
 - Never edit `assets/images/image-manifest.json` by hand; see
   [agents-build-and-validation.md](./agents-build-and-validation.md#generated-files).

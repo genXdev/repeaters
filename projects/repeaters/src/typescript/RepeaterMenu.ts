@@ -112,6 +112,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     window.addEventListener("resize", this.onWindowResize);
     window.addEventListener("orientationchange", this.onWindowResize);
     window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
+    window.addEventListener("repeater-plugin-toggle", this.onPluginToggle);
     this.audioStreamEnabled = isRepeaterAudioStreamEnabled();
     if (this.repeatersValue.length === 0) {
       void this.getSupportedRepeaters().then((entries: RepeaterConfigEntry[]): void => {
@@ -134,7 +135,12 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     window.removeEventListener("resize", this.onWindowResize);
     window.removeEventListener("orientationchange", this.onWindowResize);
     window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
+    window.removeEventListener("repeater-plugin-toggle", this.onPluginToggle);
   }
+
+  private onPluginToggle = (): void => {
+    this.pluginEnabled.clear();
+  };
 
   private onHistoryState = (event: Event): void => {
     const detail: RepeaterHistoryStateDetail = (event as CustomEvent<RepeaterHistoryStateDetail>).detail;

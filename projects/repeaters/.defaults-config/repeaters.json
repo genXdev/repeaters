@@ -26,6 +26,7 @@
       },
       "profileOverrides": {
         "map": {
+          "defLocImageUrl": "hilversum.png",
           "overlayFrames": {
             "curacaomapblue.png": {
               "left": 0.284762,
@@ -113,6 +114,33 @@
               }
             ]
           }
+        },
+        "location": {
+          "Hilversum": { "map": { "imageUrl": "hilversum.png" } },
+          "IJsselstein": { "map": { "imageUrl": "lopik.png" } },
+          "Zierikzee": { "map": { "imageUrl": "zierikzee.png" } },
+          "Leeuwarden": { "map": { "imageUrl": "leeuwarden2.png" } },
+          "Rotterdam": { "map": { "imageUrl": "rotterdam.png" } },
+          "Wormer": { "map": { "imageUrl": "wormer.png" } },
+          "Goes": { "map": { "imageUrl": "goestx.png" } },
+          "Kampen": { "map": { "imageUrl": "kampen.png" } },
+          "Portabel": { "map": { "imageUrl": "portabel.png" } },
+          "Almere": { "map": { "imageUrl": "almere.png" } },
+          "Lelystad": { "map": { "imageUrl": "lelystad.png" } },
+          "Eindhoven": { "map": { "imageUrl": "eindhoven3.png" } },
+          "Sittard": { "map": { "imageUrl": "sittard2.png" } },
+          "Nijmegen": { "map": { "imageUrl": "nymegen.png" } },
+          "Vlissingen": { "map": { "imageUrl": "vlissingen.png" } },
+          "Den Bosch": { "map": { "imageUrl": "denbosch.png" } },
+          "Tilburg": { "map": { "imageUrl": "tilburg.png" } },
+          "Breda": { "map": { "imageUrl": "breda.png" } },
+          "Vlissingen.UK": { "map": { "imageUrl": "vlissingenuk.png" } },
+          "Riemst": { "map": { "imageUrl": "riemst.png" } },
+          "Emsland": { "map": { "imageUrl": "emsland.png" } },
+          "Smilde": { "map": { "imageUrl": "smilde.png" } },
+          "Curacao": { "map": { "imageUrl": "curacao.png" } },
+          "Geertruidenberg": { "map": { "imageUrl": "geertruidenberg.png" } },
+          "Roosendaal": { "map": { "imageUrl": "roosendaal.png" } }
         }
       }
     },
@@ -137,6 +165,31 @@
         "hamnet": "metadata/hamnet.json",
         "aprsEvents": "api/aprs/events",
         "aprsStations": "api/aprs/stations"
+      },
+      "profileOverrides": {
+        "map": {
+          "defLocImageUrl": "lopik.png"
+        },
+        "location": {
+          "Den Bosch": { "map": { "imageUrl": "denbosch.png" } },
+          "Tilburg": { "map": { "imageUrl": "tilburg.png" } },
+          "Leeuwarden": { "map": { "imageUrl": "leeuwarden2.png" } },
+          "IJsselstein": { "map": { "imageUrl": "lopik.png" } },
+          "Hilversum": { "map": { "imageUrl": "hilversum.png" } },
+          "Goes": { "map": { "imageUrl": "goestx.png" } },
+          "PI4Z": { "map": { "imageUrl": "PI4Z.png" } },
+          "Zierikzee": { "map": { "imageUrl": "zierikzee.png" } },
+          "Sittard": { "map": { "imageUrl": "sittard2.png" } },
+          "Rotterdam": { "map": { "imageUrl": "rotterdam.png" } },
+          "Wormer": { "map": { "imageUrl": "wormer.png" } },
+          "Kampen": { "map": { "imageUrl": "kampen.png" } },
+          "Almere": { "map": { "imageUrl": "almere.png" } },
+          "Smilde": { "map": { "imageUrl": "smilde.png" } },
+          "Vlissingen": { "map": { "imageUrl": "vlissingen.png" } },
+          "Geertruidenberg": { "map": { "imageUrl": "geertruidenberg.png" } },
+          "Roosendaal": { "map": { "imageUrl": "roosendaal.png" } },
+          "Lelystad": { "map": { "imageUrl": "lelystad.png" } }
+        }
       }
     }
   ]
