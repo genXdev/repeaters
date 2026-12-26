@@ -32,6 +32,9 @@ audio, coordinates live-audio suppression, and runs parrot mode.
 
 ## Timeline view and controls
 
+- Keyboard shortcuts ignore events originating from shadow-DOM or light-DOM
+  `INPUT`, `TEXTAREA`, `SELECT`, `BUTTON`, and content-editable elements.
+
 - The timeline shows a rolling 8-hour window ending at the current time and
   refreshes every 5 seconds. Recordings are merged by id, stale recordings are
   removed, and the list stays sorted by start time.

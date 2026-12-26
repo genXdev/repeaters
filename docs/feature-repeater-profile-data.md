@@ -31,15 +31,6 @@ deployment profile system, which configures how the app is built and deployed
 - [Appendix — missing image assets in the solution](#appendix--missing-image-assets-in-the-solution)
   - [PI2NOS assets](#pi2nos-assets)
   - [PI3UTR assets](#pi3utr-assets)
-- [Appendix — missing profile data in repeater-info.json](#appendix--missing-profile-data-in-repeater-infojson)
-  - [PI2NOS](#pi2nos)
-    - [PI2NOS receivers](#pi2nos-receivers)
-    - [PI2NOS antennas](#pi2nos-antennas)
-    - [PI2NOS locations](#pi2nos-locations)
-  - [PI3UTR](#pi3utr)
-    - [PI3UTR receivers](#pi3utr-receivers)
-    - [PI3UTR transmitters](#pi3utr-transmitters)
-    - [PI3UTR locations](#pi3utr-locations)
 
 ## Runtime profile in the PWA
 
@@ -69,8 +60,10 @@ deployment profile system, which configures how the app is built and deployed
   `repeaters.json` (the tracked template that generates the deployed runtime
   registry).
 - Use it only for profile data that the fetched `repeater-info.json` does not
-  carry or that must be corrected locally. Example: `map.aprs.relocations` for
-  the Curacao / Aruba / Bonaire overlay relocation.
+  carry or that must be corrected locally. Examples: `map.aprs.relocations` for
+  the Curacao / Aruba / Bonaire overlay relocation, and location
+  `map.imageUrl` / `map.defLocImageUrl` `.png` station filenames for PI2NOS and
+  PI3UTR, including locations whose live profile has no image URL.
 - Overrides are merged deeply: plain objects are merged recursively, while
   arrays, strings, numbers, booleans, and `null` replace the fetched value.
   `undefined` values do not replace anything.
@@ -108,6 +101,10 @@ deployment profile system, which configures how the app is built and deployed
 - Lookup uses the filename only: any directory part is stripped and matching is
   case-insensitive. The profile base URLs (`uri.map.*BaseUrl`) are not used to
   build image URLs.
+- Image names are not normalized or matched by location name in client code.
+  Corrected `.png` image filenames for PI2NOS and PI3UTR are supplied by runtime
+  `profileOverrides`, so unresolved or placeholder values use the normal
+  missing-image behavior.
 - Image categories:
 
 | Profile field | Manifest category | Missing-entry behavior |
@@ -446,13 +443,12 @@ transmitter.
 ## Appendix — missing image assets in the solution
 
 Images referenced by `repeater-info.json` but absent from
-`projects/repeaters/assets/images/`.
+`projects/repeaters/assets/images/`. Station image filenames are provided
+through runtime `profileOverrides`; all referenced `stations` images are
+present.
 
 ### PI2NOS assets
 
-- Missing `stations` images: `Wormer` (`wormer.jpg`), `Portabel`
-  (`portabel.jpg`), `Den Bosch` (`denbosch.jpg`), `Tilburg` (`tilburg.jpg`),
-  `Vlissingen.UK` (`vlissingenuk.jpg`), `Riemst` (`riemst.jpg`).
 - Missing `coveragemaps` images:
   - `Tx_Lls`: `pi2nos_3_lelystad_0.png`–`pi2nos_3_lelystad_8.png`.
   - `Tx_Smd`, `Tx_PJ2`, `Tx_Stream`: `pi2nos_0_pi2nos_0.png`.
@@ -461,61 +457,4 @@ Images referenced by `repeater-info.json` but absent from
 
 ### PI3UTR assets
 
-- Missing `stations` images: `Den Bosch` (`denbosch.jpg`), `Tilburg`
-  (`tilburg.jpg`), `Wormer` (`wormer.jpg`).
 - Missing `coveragemaps` image: `Tx_Smd` (`pi2nos_0_pi2nos_0.png`).
-
-## Appendix — missing profile data in repeater-info.json
-
-| Repeater | Locations | Antennas | Receiver entries in `rx` | Receivers in `rxlist` | Transmitters in `txlist` |
-| --- | --- | --- | --- | --- | --- |
-| PI2NOS | 27 | 28 | 60 | 46 | 7 |
-| PI3UTR | 19 | 19 | 49 | 42 | 5 |
-
-### PI2NOS
-
-#### PI2NOS receivers
-
-- `Rx_Rjv` is reported in live voter state but is absent from `rx` and
-  `location`/`antenna`.
-- Missing `antenna` field: `Rx_Lpk_DMR`, `Rx_Rsd_FM`, `Rx_Rsd_C4FM`,
-  `Rx_Rsd_DMR`, `70cm-C4FM`, `70cm-DMR`.
-- `GoesH` lacks `location` and `type` and is not in `rxlist`.
-- Not in `rxlist`: `Rx_Lpk`, `Rx_LpkD`, `Rx_Asd`, `Rx_Gnt`, `Rx_Wor`, `Rx_Lls`,
-  `Rx_Kp`, `Rx_Ems`, `Rx_Std`, `Rx_Rie`, `Rx_Nm`, `Rx_Bd`, `Rx_Porto`.
-
-#### PI2NOS antennas
-
-- Referenced but undefined: `TilburgM` (`Rx_Tbg_C4FM`; `Tilburg` exists),
-  `Amsterdam` (`Rx_Asd`), `Gent` (`Rx_Gnt`), `pi2nos` (`Tx_Stream`).
-
-#### PI2NOS locations
-
-- Placeholder `unknown.jpg`: `pi2nos`, `Almere`.
-- No `map.imageUrl`: `Geertruidenberg`, `Roosendaal`, `Test`.
-- Referenced but undefined locations: `Amsterdam` (`Rx_Asd`), `Gent` (`Rx_Gnt`).
-
-### PI3UTR
-
-#### PI3UTR receivers
-
-- `Rx_Rjv` is reported in live voter state but is absent from `rx` and
-  `location`/`antenna`.
-- Missing `antenna` field: `Rx_Lpk_DMR`, `Rx_Rsd_FM`, `Rx_Rsd_C4FM`,
-  `Rx_Rsd_DMR`, `Rx_Lls_FM`, `Rx_Lls_C4FM`, `Rx_Lls_DMR`, `70cm-C4FM`,
-  `70cm-DMR`, `70cm-F`, `70cm-D`.
-- Not in `rxlist`: `Rx_Lpk`, `Rx_Utr`, `Rx_Gs`, `Rx_Wor`, `Rx_Kp`, `70cm-F`,
-  `70cm-D`.
-
-#### PI3UTR transmitters
-
-- `Tx_Smd`: `coverage.setList` has `pi2nos` but `set` has only `pi3utr`, so no
-  coverage set matches.
-- `Tx_Gs`: `coverage` has `bounds` only; `setList` and `set` are absent.
-- `Tx_Stream` (`audiostream`): `antenna`, `location`, and `map` are absent.
-
-#### PI3UTR locations
-
-- Placeholder `unknown.jpg`: `Almere`.
-- No `map.imageUrl`: `PI4Z`, `Geertruidenberg`, `Test`, `Roosendaal`,
-  `Lelystad`.
