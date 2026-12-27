@@ -61,9 +61,11 @@ deployment profile system, which configures how the app is built and deployed
   registry).
 - Use it only for profile data that the fetched `repeater-info.json` does not
   carry or that must be corrected locally. Examples: `map.aprs.relocations` for
-  the Curacao / Aruba / Bonaire overlay relocation, and location
+  the Curacao / Aruba / Bonaire overlay relocation, location
   `map.imageUrl` / `map.defLocImageUrl` `.png` station filenames for PI2NOS and
-  PI3UTR, including locations whose live profile has no image URL.
+  PI3UTR, including locations whose live profile has no image URL, and PI2NOS
+  `Tx_PJ2` Curacao coverage sets using the `pi2nos_3_curacao_*.png` maps with
+  their geographic bounds.
 - Overrides are merged deeply: plain objects are merged recursively, while
   arrays, strings, numbers, booleans, and `null` replace the fetched value.
   `undefined` values do not replace anything.
@@ -237,6 +239,8 @@ Current TypeScript behavior:
   relative latitude and longitude position.
 - Matching does not stop after the first relocation; later relocations whose
   source bounds contain the already-translated position can translate it again.
+- Profile location search entries and APRS station and track positions pass
+  through this translation before search result panning.
 - APRS station and track positions pass through this translation in the stations
   plugin.
 - Receiver and transmitter display locations pass through this translation for
@@ -406,8 +410,8 @@ transmitter.
   gain, and AGL height. If the selected set ID is missing from `set`, site info
   falls back to `setList[0]`.
 - The selected coverage image is added as an image overlay over `bounds` with
-  opacity `1`. If its image URL is missing from the resolved map, no overlay is
-  added.
+  opacity `1`; bounds are translated through configured APRS relocations.
+  If its image URL is missing from the resolved map, no overlay is added.
 - Coverage is only applied for a transmitter selected from the site-info
   transmitter rows.
 
@@ -453,7 +457,8 @@ present.
   - `Tx_Lls`: `pi2nos_3_lelystad_0.png`–`pi2nos_3_lelystad_8.png`.
   - `Tx_Smd`, `Tx_PJ2`, `Tx_Stream`: `pi2nos_0_pi2nos_0.png`.
 - Ten of 37 distinct coverage images referenced by PI2NOS transmitters are
-  missing.
+  missing. Runtime `profileOverrides` supply `Tx_PJ2` Curacao coverage using
+  `pi2nos_3_curacao_0.png`–`pi2nos_3_curacao_8.png`.
 
 ### PI3UTR assets
 

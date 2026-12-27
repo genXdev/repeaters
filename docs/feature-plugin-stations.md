@@ -14,7 +14,11 @@ sidebar and shows tracked APRS stations and their tracks on the map.
   link; active EchoLink rows use active styling. Rows have hover highlighting
   and keyboard focus outlines.
 - The sidebar is an inset floating card with a 1 px theme border, rounded
-  corners, a soft panel shadow, and compact row padding.
+  corners, a soft panel shadow, compact row padding, and the same
+  semi-transparent per-theme background as the map center and fullscreen
+  buttons. It starts at the
+  Google Maps large zoom-control offset (`8.5em` from the top) or, with
+  OpenFreeMap, 0.5em below the zoom buttons.
 - Live EchoLink clients come from EchoLink client lists. The most recent client
   is remembered and appended to the list when not already present
   (case-insensitive comparison).
@@ -35,6 +39,13 @@ sidebar and shows tracked APRS stations and their tracks on the map.
   live stations sidebar. APRS markers and tracks continue using live state.
 - Live EchoLink and APRS state continues updating while historical; ending
   history restores the live sidebar.
+- Stations is orientation-keyed: enabled by default in portrait and landscape,
+  with enabled state stored separately for each orientation. While disabled for
+  the current orientation, search omits APRS tracked-station results.
+- Stations declares `live` and `aprs` worker feed demand. The SharedWorker APRS
+  SSE connection and `aprsStations` snapshot run only while at least one
+  consumer (Stations or an enabled Search with Stations enabled) demands the
+  APRS feed.
 
 ## APRS tracked stations and tracks functionality
 
@@ -49,6 +60,12 @@ sidebar and shows tracked APRS stations and their tracks on the map.
 - Each tracked station shows a map marker with an APRS symbol icon and a QRZ
   link. Callsign labels are uppercase; aircraft-like symbols also show altitude
   and speed.
+- The Layers menu has a “Show only tracks” option immediately after the
+  Stations item, using the same menu icon. It defaults to disabled and is
+  stored separately per orientation. When enabled, map markers and tracks are
+  shown only for stations with more than one position waypoint, and search
+  omits stations that are not shown on the map. The callsign sidebar is
+  unchanged.
 - Track lines use a distinct QRV color when the station’s base call is in the
   QRV list, otherwise the normal track color. Theme changes refresh track colors
   and icons.

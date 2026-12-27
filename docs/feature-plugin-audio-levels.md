@@ -1,6 +1,6 @@
 # Feature — Audio levels plugin
 
-`RepeaterAudioLevelsPlugin` renders an Rms/Peak audio-level display and selects
+`RepeaterAudioLevelsPlugin` renders an `rms`/`peak` audio-level display and selects
 between measured audio, live telemetry levels, and historical telemetry levels.
 
 ## Contents
@@ -45,10 +45,15 @@ between measured audio, live telemetry levels, and historical telemetry levels.
     with the other services in the map status label; see
     [feature-map-status.md](./feature-map-status.md).
 - Rendering:
-  - Shows Rms and Peak rows with numeric dBFS values and a scale from −60 to
-    0 dBFS.
-  - Bars change warning color as levels approach 0 dBFS. The Peak row shows a
-    hold marker for the recent maximum; the Rms row does not.
+  - Shows `rms` and `peak` rows with numeric dBFS values and a scale from −60 to
+    0 dBFS. The `rms`/`peak` label column and dBFS value column are sized to their
+    measured text widths with 1em of outer padding on both sides and small
+    gaps, so the bars use as much horizontal width as possible. dBFS values are right-aligned in a fixed column sized for
+    two-digit values, so the decimal point and unit stay at a fixed offset as
+    the number of digits changes.
+  - Bars change warning color as levels approach 0 dBFS. The `peak` row shows a
+    hold marker for the recent maximum; the `rms` row does not.
   - A zero level displays as `−∞ dBFS`.
-  - Colors come from the active theme.
+  - Colors come from the active theme; the background uses the same color as
+    the timeline in every theme.
 - Detaching stops subscriptions and cancels pending rendering work.

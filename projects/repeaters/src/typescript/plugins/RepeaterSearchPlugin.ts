@@ -1,17 +1,29 @@
 import { h } from "../../../../../shared/typescript/AppComponents/jsxRuntime.js";
-import { RepeaterMapPluginComponentBase, RepeaterPluginSettingChangedEventName } from "../RepeaterMapPlugin.js";
+import {
+  RepeaterMapPluginComponentBase,
+  RepeaterMapViewPersistenceChangedEventName,
+  RepeaterPluginSettingChangedEventName
+} from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import {
+  isRepeaterPluginEnabledForEntry,
+  RepeaterMapPlugins,
+  setRepeaterPluginEnabled
+} from "../RepeaterMapPluginRegistry.js";
+import type { RepeaterMapPluginDefinition } from "../RepeaterMapPluginRegistry.js";
 import { searchPluginStyles } from "./RepeaterMapPluginStyles.js";
 import { translateRepeater } from "../RepeaterTranslations.js";
 import { PluginEnablementService } from "../PluginEnablementService.js";
-import { buildRepeaterEndpointUrl } from "../shared/RepeaterUrlBuilder.js";
-import { getApplicationRoot } from "../shared/RepeaterProfileService.js";
+import { getRepeaterLayoutOrientation } from "../RepeaterPlatform.js";
+import { stationTrackedKey, trackedStationKey } from "../shared/RepeaterAprs.js";
+import type { RepeaterLayoutOrientation } from "../RepeaterPlatform.js";
+import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import {
+  createHamnetLocationSource,
   filterHamnetFeatures,
   getLineAnchor,
   getLinePath,
-  getPointAnchor,
-  parseHamnetGeoJson
+  getPointAnchor
 } from "../shared/HamnetGeoJson.js";
 import type {
   HamnetFeatureCollection,
@@ -20,9 +32,11 @@ import type {
 import type {
   AprsPosition,
   AprsStationListEvent,
+  AprsTrackedStation,
   AprsTrackUpdateEvent
 } from "../shared/RepeaterModels.js";
 import {
+  applyAprsTrackUpdatePosition,
   getReceiverDisplayLocation,
   getTransmitterDisplayLocation,
   translateRelocatedLocation
@@ -32,12 +46,7 @@ interface SearchEntry {
   label: string;
   lat: number;
   lon: number;
-}
-
-interface AprsSearchStation {
-  call: string;
-  lat: number;
-  lon: number;
+  rank: number;
 }
 
 interface HamnetSearchEntry {
@@ -46,29 +55,49 @@ interface HamnetSearchEntry {
   lon: number;
 }
 
-function aprsStationKey(call: string, position: AprsPosition): string {
-  return call + "|" + (position.symA ? "A" : "P") + "|" + String(position.symC) + "|" + String(position.symO ?? "");
-}
-
 const SearchPluginId: string = "searchLayerProvider";
+const StationsPluginId: string = "stationsLayerProvider";
 const HamnetPluginId: string = "hamnetLayerProvider";
 const HamnetShowAllSettingKey: string = "showAll";
-const HamnetFetchTimeoutMilliseconds: number = 15000;
+const StationsShowOnlyTracksSettingKey: string = "showOnlyTracks";
+const ResultSelectionDebounceMilliseconds: number = 500;
+const SearchRankAprsP: number = 0;
+const SearchRankTransmitter: number = 1;
+const SearchRankReceiver: number = 2;
+const SearchRankLocation: number = 3;
+const SearchRankHamnet: number = 4;
+const SearchRankAprs: number = 5;
 
 export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
+
+  protected get subscribedTopics(): string[] {
+    return this.isStationsPluginEnabled() ? ["Proxy:stationList", "Proxy:trackUpdate"] : [];
+  }
+
+  protected get requiredFeeds(): RepeaterFeedId[] {
+    const feeds: RepeaterFeedId[] = [];
+    if (this.isStationsPluginEnabled()) feeds.push("aprs");
+    if (this.isHamnetPluginEnabled()) feeds.push("hamnet");
+    return feeds;
+  }
 
   protected static get ownStyles(): ReadonlyArray<string> {
     return [searchPluginStyles];
   }
 
   private entries: SearchEntry[] = [];
-  private readonly aprsStations: Map<string, AprsSearchStation> = new Map<string, AprsSearchStation>();
+  private readonly aprsStations: Map<string, AprsTrackedStation> = new Map<string, AprsTrackedStation>();
   private hamnetCollection: HamnetFeatureCollection | null = null;
   private hamnetEntries: HamnetSearchEntry[] = [];
-  private hamnetFetchController: AbortController | null = null;
   private showAllHamnet: boolean = false;
+  private showOnlyTracks: boolean = false;
+  private layoutOrientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
   private resultsElement: HTMLElement | null = null;
   private inputElement: HTMLInputElement | null = null;
+  private searchIconElement: HTMLElement | null = null;
+  private resultEntries: SearchEntry[] = [];
+  private activeResultIndex: number = -1;
+  private resultSelectionTimer: number = 0;
 
   protected render(): void {
     if (this.inputElement !== null) return;
@@ -77,15 +106,13 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
       type: "search",
       className: "search-input",
       placeholder: translateRepeater("searchPlaceholder", "Search receiver, location..."),
-      onInput: (): void => this.updateResults(),
-      onKeyDown: (event: KeyboardEvent): void => {
-        event.stopPropagation();
-        if (event.key === "Enter") {
-          event.preventDefault();
-          this.updateResults();
-        }
-      }
+      onInput: (): void => this.updateResults(true),
+      onKeyDown: (event: KeyboardEvent): void => this.onInputKeyDown(event)
     }) as HTMLInputElement;
+    const searchIcon: HTMLElement = h("span", {
+      className: "search-icon",
+      "aria-hidden": "true"
+    }) as HTMLElement;
     const searchButton: HTMLButtonElement = h("button", {
       type: "button",
       className: "search-button",
@@ -95,7 +122,7 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
         this.inputElement?.focus();
         this.updateResults();
       }
-    }, "🔍") as HTMLButtonElement;
+    }, searchIcon) as HTMLButtonElement;
     const closeButton: HTMLButtonElement = h("button", {
       type: "button",
       className: "close-button",
@@ -104,9 +131,10 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
       onClick: (): void => this.closePanel()
     }, "×") as HTMLButtonElement;
 
-    const results: HTMLElement = h("div", { className: "results" });
+    const results: HTMLElement = h("div", { className: "results", role: "listbox" });
     const title: HTMLElement = h("div", { className: "panel-title" }, translateRepeater("search.title", "Search"));
     this.inputElement = input;
+    this.searchIconElement = searchIcon;
     this.resultsElement = results;
     this.titleElement = title;
 
@@ -124,32 +152,54 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
     this.profileContext = context;
+    if (this.searchIconElement) {
+      const iconUrl: string = context.profile.images.resolveRootImage("magnify.png", false);
+      const maskImage: string = "url(\"" + iconUrl.replace(/"/g, "\\\"") + "\")";
+      this.searchIconElement.style.setProperty("-webkit-mask-image", maskImage);
+      this.searchIconElement.style.setProperty("mask-image", maskImage);
+    }
+    this.layoutOrientation = getRepeaterLayoutOrientation();
     this.showAllHamnet = PluginEnablementService.getSetting<boolean>(
       HamnetPluginId, HamnetShowAllSettingKey, false) === true;
-    window.addEventListener("repeater-language-changed", this.onLanguageChanged);
-    window.addEventListener(RepeaterPluginSettingChangedEventName, this.onPluginSettingChanged);
+    this.showOnlyTracks = PluginEnablementService.getSettingForOrientation<boolean>(
+      StationsPluginId, StationsShowOnlyTracksSettingKey, this.layoutOrientation, false) === true;
+    this.onWindow("repeater-language-changed", this.onLanguageChanged);
+    this.onWindow(RepeaterPluginSettingChangedEventName, this.onPluginSettingChanged);
+    this.onWindow("repeater-plugin-toggle", this.onPluginToggle);
+    this.onWindow("resize", this.onLayoutChanged);
+    this.onWindow("orientationchange", this.onLayoutChanged);
+    this.refreshRepeaterSubscription();
     this.buildEntries(context);
     this.updateResults();
     this.inputElement?.focus();
-    void this.loadHamnet(context);
   }
 
   protected onPluginDetached(): void {
-    window.removeEventListener("repeater-language-changed", this.onLanguageChanged);
-    window.removeEventListener(RepeaterPluginSettingChangedEventName, this.onPluginSettingChanged);
-    this.hamnetFetchController?.abort();
-    this.hamnetFetchController = null;
+    this.cancelPendingResultSelection();
     this.hamnetCollection = null;
     this.entries = [];
+    this.resultEntries = [];
+    this.activeResultIndex = -1;
     this.aprsStations.clear();
     this.hamnetEntries = [];
+    this.showOnlyTracks = false;
     this.profileContext = null;
     this.resultsElement?.replaceChildren();
   }
 
   private onPluginSettingChanged = (event: Event): void => {
     const detail: any = (event as CustomEvent).detail;
-    if (!detail || detail.pluginId !== HamnetPluginId || detail.key !== HamnetShowAllSettingKey) return;
+    if (!detail) return;
+
+    if (detail.pluginId === StationsPluginId && detail.key === StationsShowOnlyTracksSettingKey) {
+      const nextValue: boolean = Boolean(detail.value);
+      if (nextValue === this.showOnlyTracks) return;
+      this.showOnlyTracks = nextValue;
+      this.rebuildEntries();
+      return;
+    }
+
+    if (detail.pluginId !== HamnetPluginId || detail.key !== HamnetShowAllSettingKey) return;
 
     const nextValue: boolean = Boolean(detail.value);
     if (nextValue === this.showAllHamnet) return;
@@ -159,17 +209,70 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     this.rebuildEntries();
   };
 
+  private onPluginToggle = (event: Event): void => {
+    const detail: any = (event as CustomEvent).detail;
+    if (!detail) return;
+
+    if (detail.pluginId === StationsPluginId) {
+      if (!this.isStationsPluginEnabled()) this.aprsStations.clear();
+    } else if (detail.pluginId === HamnetPluginId) {
+      if (!this.isHamnetPluginEnabled()) {
+        this.hamnetCollection = null;
+        this.hamnetEntries = [];
+      }
+    } else {
+      return;
+    }
+
+    this.refreshRepeaterSubscription();
+    this.rebuildEntries();
+  };
+
+  private onLayoutChanged = (): void => {
+    const orientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
+    if (orientation === this.layoutOrientation) return;
+    this.layoutOrientation = orientation;
+    this.showOnlyTracks = PluginEnablementService.getSettingForOrientation<boolean>(
+      StationsPluginId, StationsShowOnlyTracksSettingKey, orientation, false) === true;
+
+    if (!this.isStationsPluginEnabled()) this.aprsStations.clear();
+    if (!this.isHamnetPluginEnabled()) {
+      this.hamnetCollection = null;
+      this.hamnetEntries = [];
+    }
+
+    this.refreshRepeaterSubscription();
+    this.rebuildEntries();
+  };
+
+  private isPluginEnabled(pluginId: string): boolean {
+    if (!this.profileContext) return false;
+    const definition: RepeaterMapPluginDefinition | undefined = RepeaterMapPlugins.find(
+      (candidate: RepeaterMapPluginDefinition): boolean => candidate.id === pluginId);
+    if (!definition) return false;
+    return isRepeaterPluginEnabledForEntry(definition, this.profileContext.entry);
+  }
+
+  private isStationsPluginEnabled(): boolean {
+    return this.isPluginEnabled(StationsPluginId);
+  }
+
+  private isHamnetPluginEnabled(): boolean {
+    return this.isPluginEnabled(HamnetPluginId);
+  }
+
   protected onAprsStationList(repeaterId: string, payload: unknown): void {
+    if (!this.isStationsPluginEnabled()) return;
     const event = payload as AprsStationListEvent;
     this.aprsStations.clear();
 
     for (const station of event?.aprsTrackedList ?? []) {
-      const position: AprsPosition | undefined = station.pos?.[station.pos.length - 1];
-      if (!position) continue;
-      this.aprsStations.set(aprsStationKey(station.call, position), {
+      if (!station || station.pos.length === 0) continue;
+      this.aprsStations.set(stationTrackedKey(station), {
         call: station.call,
-        lat: position.lat,
-        lon: position.lon
+        mom: station.mom,
+        mom0: station.mom0,
+        pos: station.pos.slice()
       });
     }
 
@@ -177,15 +280,22 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
   }
 
   protected onAprsTrackUpdate(repeaterId: string, payload: unknown): void {
+    if (!this.isStationsPluginEnabled() || !this.profileContext) return;
     const event = payload as AprsTrackUpdateEvent;
     if (!event?.station || !event.pos) return;
 
     const position: AprsPosition = event.pos;
-    this.aprsStations.set(aprsStationKey(event.station, position), {
+    const key: string = trackedStationKey(event.station, position);
+    const existing: AprsTrackedStation | undefined = this.aprsStations.get(key);
+    const station: AprsTrackedStation = existing ?? {
       call: event.station,
-      lat: position.lat,
-      lon: position.lon
-    });
+      mom: position.mom,
+      mom0: position.mom,
+      pos: []
+    };
+
+    applyAprsTrackUpdatePosition(this.profileContext.profile, station, position, event.reset);
+    this.aprsStations.set(key, station);
     this.rebuildEntries();
   }
 
@@ -195,42 +305,20 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     this.updateResults();
   }
 
-  private async loadHamnet(context: RepeaterMapPluginContext): Promise<void> {
-    if (!context.entry.endpoints.hamnet) return;
-
-    this.hamnetFetchController?.abort();
-    const controller: AbortController = new AbortController();
-    this.hamnetFetchController = controller;
-    const timeout: number = window.setTimeout((): void => controller.abort(), HamnetFetchTimeoutMilliseconds);
-
-    try {
-      const url: string = buildRepeaterEndpointUrl(getApplicationRoot(), context.entry, "hamnet");
-      const response: Response = await fetch(url, { signal: controller.signal, cache: "no-cache" });
-      if (!response.ok) return;
-      const collection: HamnetFeatureCollection = parseHamnetGeoJson(await response.json());
-      if (!this.isPluginAttached || this.hamnetFetchController !== controller) return;
-      this.hamnetCollection = collection;
-      this.updateHamnetEntries();
-      this.rebuildEntries();
-    } catch (error) {
-      // HAMNET search data is optional; leave the HAMNET entries empty on failure.
-    } finally {
-      window.clearTimeout(timeout);
-      if (this.hamnetFetchController === controller) this.hamnetFetchController = null;
-    }
+  protected onHamnetData(repeaterId: string, collection: HamnetFeatureCollection, receivedAt: number): void {
+    if (!this.isPluginAttached || !this.profileContext || !this.isHamnetPluginEnabled()) return;
+    this.hamnetCollection = collection;
+    this.updateHamnetEntries();
+    this.rebuildEntries();
   }
 
   private updateHamnetEntries(): void {
     this.hamnetEntries = [];
     if (!this.hamnetCollection || !this.profileContext) return;
 
-    const rawProfile = this.profileContext.profile.raw;
-    const info = this.profileContext.info;
-    const source: HamnetLocationSource = {
-      rxlist: rawProfile.rxlist ?? info.rxlist,
-      rx: rawProfile.rx ?? info.rx,
-      location: rawProfile.location ?? info.location
-    };
+    const source: HamnetLocationSource = createHamnetLocationSource(
+      this.profileContext.profile.raw,
+      this.profileContext.info);
     const filtered = filterHamnetFeatures(this.hamnetCollection, source, this.showAllHamnet);
 
     for (const feature of filtered.features) {
@@ -249,8 +337,9 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
   }
 
   private closePanel(): void {
-    this.mapContext.resetView();
-    PluginEnablementService.setEnabled(SearchPluginId, false);
+    const definition: RepeaterMapPluginDefinition | undefined = RepeaterMapPlugins.find(
+      (candidate: RepeaterMapPluginDefinition): boolean => candidate.id === SearchPluginId);
+    if (definition) setRepeaterPluginEnabled(definition, false);
     window.dispatchEvent(new CustomEvent("repeater-plugin-toggle", {
       detail: { pluginId: SearchPluginId, enabled: false }
     }));
@@ -263,6 +352,10 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     this.updateResults();
   };
 
+  private isAprsStationVisibleOnMap(station: AprsTrackedStation): boolean {
+    return this.showOnlyTracks ? station.pos.length > 1 : station.pos.length > 0;
+  }
+
   private buildEntries(context: RepeaterMapPluginContext): void {
     this.entries = [];
     const locationLabel: string = translateRepeater("search.location", "Location");
@@ -272,14 +365,25 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     const hamnetLabel: string = translateRepeater("search.hamnet", "HAMNET");
 
     for (const [name, location] of Object.entries(context.profile.raw.location ?? {})) {
-      this.entries.push({ label: locationLabel + ": " + (location.name || name), lat: location.lat, lon: location.lon });
+      const position = translateRelocatedLocation(context.profile, { lat: location.lat, lon: location.lon });
+      this.entries.push({
+        label: locationLabel + ": " + (location.name || name),
+        lat: position.lat,
+        lon: position.lon,
+        rank: SearchRankLocation
+      });
     }
 
     for (const receiverId of Object.keys(context.profile.raw.rx ?? {})) {
       const location = getReceiverDisplayLocation(context.profile, context.info, receiverId);
       const name = context.profile.raw.rx[receiverId]?.name ?? receiverId;
       if (location) {
-        this.entries.push({ label: receiverLabel + ": " + name, lat: location.lat, lon: location.lon });
+        this.entries.push({
+          label: receiverLabel + ": " + name,
+          lat: location.lat,
+          lon: location.lon,
+          rank: SearchRankReceiver
+        });
       }
     }
 
@@ -287,37 +391,156 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
       const location = getTransmitterDisplayLocation(context.profile, context.info, transmitterId);
       const name = context.profile.raw.tx[transmitterId]?.name ?? transmitterId;
       if (location) {
-        this.entries.push({ label: transmitterLabel + ": " + name, lat: location.lat, lon: location.lon });
+        this.entries.push({
+          label: transmitterLabel + ": " + name,
+          lat: location.lat,
+          lon: location.lon,
+          rank: SearchRankTransmitter
+        });
       }
     }
 
-    for (const station of this.aprsStations.values()) {
-      const position = translateRelocatedLocation(context.profile, { lat: station.lat, lon: station.lon });
-      this.entries.push({ label: aprsLabel + ": " + station.call.toUpperCase(), lat: position.lat, lon: position.lon });
+    if (this.isStationsPluginEnabled()) {
+      for (const station of this.aprsStations.values()) {
+        if (!this.isAprsStationVisibleOnMap(station)) continue;
+        const lastPosition: AprsPosition = station.pos[station.pos.length - 1];
+        const position = translateRelocatedLocation(context.profile, { lat: lastPosition.lat, lon: lastPosition.lon });
+        const call: string = station.call.toUpperCase();
+        this.entries.push({
+          label: aprsLabel + ": " + call,
+          lat: position.lat,
+          lon: position.lon,
+          rank: call.startsWith("P") ? SearchRankAprsP : SearchRankAprs
+        });
+      }
     }
 
-    for (const hamnetEntry of this.hamnetEntries) {
-      const callsign: string = hamnetEntry.callsign.replaceAll(":", " ↔ ").toUpperCase();
-      this.entries.push({ label: hamnetLabel + ": " + callsign, lat: hamnetEntry.lat, lon: hamnetEntry.lon });
+    if (this.isHamnetPluginEnabled()) {
+      for (const hamnetEntry of this.hamnetEntries) {
+        const callsign: string = hamnetEntry.callsign.replaceAll(":", " ↔ ").toUpperCase();
+        this.entries.push({
+          label: hamnetLabel + ": " + callsign,
+          lat: hamnetEntry.lat,
+          lon: hamnetEntry.lon,
+          rank: SearchRankHamnet
+        });
+      }
+    }
+
+    this.entries.sort((left: SearchEntry, right: SearchEntry): number => left.rank - right.rank);
+  }
+
+  private onInputKeyDown(event: KeyboardEvent): void {
+    event.stopPropagation();
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      this.moveResultSelection(1);
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      this.moveResultSelection(-1);
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      this.cancelPendingResultSelection();
+      this.selectActiveResult();
+      this.closePanel();
     }
   }
 
-  private updateResults(): void {
+  private moveResultSelection(direction: 1 | -1): void {
+    if (this.resultEntries.length === 0) return;
+
+    if (this.activeResultIndex < 0) {
+      this.activeResultIndex = direction > 0 ? 0 : this.resultEntries.length - 1;
+    } else {
+      this.activeResultIndex =
+        (this.activeResultIndex + direction + this.resultEntries.length) % this.resultEntries.length;
+    }
+    this.updateActiveResultElement();
+    this.scheduleResultSelection();
+  }
+
+  private scheduleResultSelection(): void {
+    this.cancelPendingResultSelection();
+    if (this.activeResultIndex < 0 || this.activeResultIndex >= this.resultEntries.length) return;
+
+    this.resultSelectionTimer = window.setTimeout((): void => {
+      this.resultSelectionTimer = 0;
+      this.selectActiveResult();
+    }, ResultSelectionDebounceMilliseconds);
+  }
+
+  private cancelPendingResultSelection(): void {
+    if (this.resultSelectionTimer === 0) return;
+    window.clearTimeout(this.resultSelectionTimer);
+    this.resultSelectionTimer = 0;
+  }
+
+  private selectActiveResult(): void {
+    const entry: SearchEntry | undefined = this.activeResultIndex >= 0
+      ? this.resultEntries[this.activeResultIndex]
+      : undefined;
+    if (!entry) return;
+    this.selectResult(entry);
+  }
+
+  private selectResult(entry: SearchEntry): void {
+    this.cancelPendingResultSelection();
+    this.setMapViewPersistencePaused(true);
+    this.mapContext.setCenter(entry.lat, entry.lon);
+    this.mapContext.setZoom(12);
+  }
+
+  private setMapViewPersistencePaused(paused: boolean): void {
+    window.dispatchEvent(new CustomEvent(RepeaterMapViewPersistenceChangedEventName, {
+      detail: { paused: paused, source: "search" }
+    }));
+  }
+
+  private updateActiveResultElement(): void {
+    if (!this.resultsElement) return;
+
+    const buttons: Array<HTMLElement> = Array.from(
+      this.resultsElement.querySelectorAll<HTMLElement>(".result"));
+    buttons.forEach((button: HTMLElement, index: number): void => {
+      const active: boolean = index === this.activeResultIndex;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+      if (active) button.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  private updateResults(resetSelection: boolean = false): void {
     if (!this.resultsElement || !this.inputElement) return;
+    if (resetSelection) this.cancelPendingResultSelection();
 
     const query: string = this.inputElement.value.trim().toLowerCase();
     const matches: SearchEntry[] = query.length === 0
-      ? []
+      ? this.entries.slice()
       : this.entries
           .filter((entry: SearchEntry): boolean => entry.label.toLowerCase().includes(query))
           .slice(0, 30);
 
-    const buttons: HTMLElement[] = matches.map((entry: SearchEntry): HTMLElement => h("button", {
+    const previousLabel: string | undefined = !resetSelection && this.activeResultIndex >= 0
+      ? this.resultEntries[this.activeResultIndex]?.label
+      : undefined;
+    this.resultEntries = matches;
+    this.activeResultIndex = previousLabel !== undefined
+      ? matches.findIndex((entry: SearchEntry): boolean => entry.label === previousLabel)
+      : -1;
+
+    const buttons: HTMLElement[] = matches.map((entry: SearchEntry, index: number): HTMLElement => h("button", {
       type: "button",
-      className: "result",
+      className: "result" + (index === this.activeResultIndex ? " active" : ""),
+      role: "option",
+      "aria-selected": String(index === this.activeResultIndex),
       onClick: (): void => {
-        this.mapContext.setCenter(entry.lat, entry.lon);
-        this.mapContext.setZoom(12);
+        this.activeResultIndex = index;
+        this.updateActiveResultElement();
+        this.selectResult(entry);
       }
     }, entry.label));
 

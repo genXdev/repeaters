@@ -14,6 +14,8 @@ import {
   RepeaterImageResolver
 } from "./RepeaterImageManifest.js";
 import { isValidOverlayFrame } from "./RepeaterMapOverlayFrame.js";
+import { getApplicationRoot } from "./RepeaterApplicationRoot.js";
+import { getEffectiveOverlayImageName } from "./pj2nosHelper.js";
 
 export interface ResolvedMapOverlay extends MapOverlay {
   resolvedImageUrl: string;
@@ -54,14 +56,6 @@ export function deepMergeProfile<TBase extends Record<string, unknown>>(
   }
 
   return result as TBase;
-}
-
-export function getApplicationRoot(): string {
-  try {
-    return new URL(".", document.baseURI).href;
-  } catch (error) {
-    return document.location.origin + "/";
-  }
 }
 
 export class RepeaterProfileService {
@@ -117,7 +111,8 @@ export class RepeaterProfileService {
     }
 
     for (const overlay of merged.map?.overlays ?? []) {
-      const resolvedImageUrl: string = images.resolve("images", overlay.imageUrl, false);
+      const overlayImageName: string = getEffectiveOverlayImageName(entry.id, overlay.imageUrl);
+      const resolvedImageUrl: string = images.resolve("images", overlayImageName, false);
       overlayImageUrls.set(overlay.imageUrl, resolvedImageUrl);
       const rawName: string = overlay.imageUrl.trim();
       const fileName: string = (rawName.includes("/") ? rawName.substring(rawName.lastIndexOf("/") + 1) : rawName).toLowerCase();
@@ -145,6 +140,14 @@ export class RepeaterProfileService {
       overlays: overlays,
       translations: merged.map?.translations ?? {}
     };
+  }
+
+  public static applyOverlayBranding(profile: ResolvedRepeaterProfile): void {
+    for (const overlay of profile.overlays) {
+      const imageName: string = getEffectiveOverlayImageName(profile.entry.id, overlay.imageUrl);
+      const resolvedImageUrl: string | null = profile.images.tryResolve("images", imageName);
+      if (resolvedImageUrl) overlay.resolvedImageUrl = resolvedImageUrl;
+    }
   }
 
   public static getAntennaForReceiver(profile: RepeaterProfile, receiverId: string): AntennaInfo | undefined {

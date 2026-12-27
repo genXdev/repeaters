@@ -36,18 +36,39 @@ export let serviceWorkerRegistration: ServiceWorkerRegistration | null = null;
 export const ServiceWorkerUpdateStateEventName: string = "serviceworker-update-state";
 
 let serviceWorkerUpdating: boolean = false;
+let serviceWorkerReloadPending: boolean = false;
 
 export function ServiceWorkerIsUpdating(): boolean {
   return serviceWorkerUpdating;
+}
+
+export function ServiceWorkerIsReloading(): boolean {
+  return serviceWorkerReloadPending;
+}
+
+function notifyServiceWorkerUpdateState(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ServiceWorkerUpdateStateEventName, {
+      detail: {
+        updating: serviceWorkerUpdating,
+        reloading: serviceWorkerReloadPending
+      }
+    }));
+  }
 }
 
 function setServiceWorkerUpdating(updating: boolean): void {
   if (serviceWorkerUpdating === updating) return;
 
   serviceWorkerUpdating = updating;
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(ServiceWorkerUpdateStateEventName, { detail: { updating: updating } }));
-  }
+  notifyServiceWorkerUpdateState();
+}
+
+function setServiceWorkerReloadPending(reloading: boolean): void {
+  if (serviceWorkerReloadPending === reloading) return;
+
+  serviceWorkerReloadPending = reloading;
+  notifyServiceWorkerUpdateState();
 }
 
 declare global {
@@ -355,6 +376,7 @@ export function RegisterServiceWorker(
     if (installingWorker.state === "installed" && isUpdate && autoReload) {
       // @ts-ignore - window only exists in browser context
       if (typeof window !== 'undefined') {
+        setServiceWorkerReloadPending(true);
         window.setTimeout(() => window.location.reload(), 5000);
       }
     }

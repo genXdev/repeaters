@@ -27,6 +27,7 @@ import { getGoogleMapStyles } from "./GoogleMapStyles.js";
 import { DefaultRepeaterMapCenter, getDefaultRepeaterMapZoom } from "./shared/RepeaterMapDefaults.js";
 import { resolveOverlayFrameBounds } from "./shared/RepeaterMapOverlayFrame.js";
 import { getRepeaterTheme, getRepeaterThemeColor, isRepeaterThemeDark } from "./RepeaterTheme.js";
+import { attachMapUserInteractionDetector } from "./shared/RepeaterMapUserInteraction.js";
 
 function toLatLng(google: any, lat: number, lon: number): any {
   return new google.maps.LatLng(lat, lon);
@@ -76,6 +77,9 @@ export class GoogleMapContext implements IMapContext {
   private highlightCountry: boolean = true;
   private destroyed: boolean = false;
   private readonly defaultBounds: Bounds | null;
+  private readonly customEventListeners: Map<string, Set<(payload?: any) => void>> =
+    new Map<string, Set<(payload?: any) => void>>();
+  private detachUserInteractionDetector: (() => void) | null = null;
 
   constructor(
     private readonly google: any,
@@ -125,6 +129,11 @@ export class GoogleMapContext implements IMapContext {
     this.projectionOverlay.setMap(this.map);
 
     google.maps.event.addListener(this.map, "maptype_changed", (): void => self.applyMapTypeOverlays());
+
+    this.detachUserInteractionDetector = attachMapUserInteractionDetector(
+      this.container,
+      ".gm-control-active, [role='button']",
+      (): void => this.emitCustomEvent("user_view_changed"));
   }
 
   public getMapElement(): HTMLElement {
@@ -236,6 +245,9 @@ export class GoogleMapContext implements IMapContext {
   public destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.detachUserInteractionDetector?.();
+    this.detachUserInteractionDetector = null;
+    this.customEventListeners.clear();
     for (const entry of this.mapTypeOverlays) entry.overlay.setMap(null);
     this.mapTypeOverlays.length = 0;
     for (const entry of this.countryPolygons) entry.polygon.setMap(null);
@@ -735,6 +747,18 @@ export class GoogleMapContext implements IMapContext {
   }
 
   public onMapEvent(eventName: MapEventName, handler: (payload?: any) => void): () => void {
+    if (eventName === "user_view_changed") {
+      let listeners: Set<(payload?: any) => void> | undefined = this.customEventListeners.get(eventName);
+      if (!listeners) {
+        listeners = new Set<(payload?: any) => void>();
+        this.customEventListeners.set(eventName, listeners);
+      }
+      listeners.add(handler);
+      return (): void => {
+        listeners?.delete(handler);
+      };
+    }
+
     const listener = this.google.maps.event.addListener(this.map, eventName, (event: any): void => {
       if ((eventName === "click" || eventName === "mousemove") && event?.latLng) {
         handler({ lat: event.latLng.lat(), lon: event.latLng.lng() });
@@ -745,6 +769,12 @@ export class GoogleMapContext implements IMapContext {
     });
 
     return (): void => listener.remove();
+  }
+
+  private emitCustomEvent(eventName: string, payload?: any): void {
+    const listeners: Set<(payload?: any) => void> | undefined = this.customEventListeners.get(eventName);
+    if (!listeners) return;
+    for (const listener of Array.from(listeners)) listener(payload);
   }
 
   private applyMapTypeOverlays(): void {

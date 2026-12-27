@@ -1,9 +1,12 @@
+import type { HamnetFeatureCollection } from "./HamnetGeoJson.js";
 import type {
   RepeaterCachedState,
   RepeaterConnectionState,
   RepeaterEndpointKey,
   RepeaterRegistryFile
 } from "./RepeaterModels.js";
+
+export type RepeaterFeedId = "live" | "aprs" | "hamnet";
 
 export type WorkerRequestMethod =
   | "getConfig"
@@ -16,7 +19,7 @@ export type WorkerRequestMethod =
 
 export type WorkerRequest =
   | { kind: "init"; applicationRoot: string; clientVersion: string }
-  | { kind: "subscribe"; id: number; repeaterId: string; topics: string[] }
+  | { kind: "subscribe"; id: number; repeaterId: string; topics: string[]; feeds: RepeaterFeedId[] }
   | { kind: "unsubscribe"; id: number }
   | {
       kind: "request";
@@ -45,6 +48,12 @@ export type WorkerResponse =
       ok: boolean;
       result?: unknown;
       error?: string;
+    }
+  | {
+      kind: "hamnet-data";
+      repeaterId: string;
+      collection: HamnetFeatureCollection;
+      receivedAt: number;
     }
   | { kind: "connection-state"; repeaterId: string; state: RepeaterConnectionState }
   | { kind: "endpoint-status"; repeaterId: string; offlineEndpoints: RepeaterEndpointKey[] }

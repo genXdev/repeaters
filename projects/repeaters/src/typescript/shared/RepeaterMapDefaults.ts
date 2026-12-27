@@ -1,8 +1,11 @@
 import type { LatLon } from "./RepeaterMapContext.js";
 import type { MapBounds, MapOverlay } from "./RepeaterModels.js";
 import type { RepeaterKmlPolygon } from "./RepeaterKml.js";
+import { Wgs84EarthRadiusMeters } from "./RepeaterGeo.js";
 
 export const DefaultRepeaterMapCenter: LatLon = { lat: 51.919074382, lon: 4.7880115 };
+
+const DefaultViewWestPaddingKilometers: number = 20;
 
 export function getDefaultRepeaterMapZoom(): number {
   const screenSize: number = window.innerWidth > window.innerHeight
@@ -45,6 +48,15 @@ export function getRepeaterKmlBounds(polygons: ReadonlyArray<RepeaterKmlPolygon>
   return bounds;
 }
 
+function widenWestByKilometers(bounds: MapBounds, distanceKilometers: number): MapBounds {
+  const referenceLatitudeRadians: number = ((bounds.southWest.lat + bounds.northEast.lat) / 2) * Math.PI / 180;
+  const longitudeDelta: number = (distanceKilometers * 1000) / (Wgs84EarthRadiusMeters * Math.cos(referenceLatitudeRadians)) * 180 / Math.PI;
+  return {
+    southWest: { lat: bounds.southWest.lat, lon: bounds.southWest.lon - longitudeDelta },
+    northEast: { lat: bounds.northEast.lat, lon: bounds.northEast.lon }
+  };
+}
+
 export function computeRepeaterDefaultBounds(
   countryPolygons: ReadonlyArray<RepeaterKmlPolygon> | null | undefined,
   overlays: ReadonlyArray<MapOverlay> | null | undefined
@@ -54,5 +66,5 @@ export function computeRepeaterDefaultBounds(
     if (overlay.mapType !== undefined && overlay.mapType.trim().length > 0) continue;
     bounds = expandBounds(bounds, overlay.bounds);
   }
-  return bounds;
+  return bounds ? widenWestByKilometers(bounds, DefaultViewWestPaddingKilometers) : null;
 }

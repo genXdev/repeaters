@@ -27,6 +27,8 @@ import type { RepeaterMapCreateOptions } from "./shared/RepeaterMapProvider.js";
 import type { RepeaterKmlPolygon } from "./shared/RepeaterKml.js";
 import { DefaultRepeaterMapCenter, getDefaultRepeaterMapZoom } from "./shared/RepeaterMapDefaults.js";
 import { resolveOverlayFrameBounds } from "./shared/RepeaterMapOverlayFrame.js";
+import { wgs84DestinationPoint } from "./shared/RepeaterGeo.js";
+import { attachMapUserInteractionDetector } from "./shared/RepeaterMapUserInteraction.js";
 import { getMapLibreStyleDefinition } from "./MapLibreMapStyles.js";
 import type { MapLibreStyleDefinition } from "./MapLibreMapStyles.js";
 import { getRepeaterTheme, getRepeaterThemeColor, isRepeaterThemeDark } from "./RepeaterTheme.js";
@@ -269,7 +271,7 @@ class MapLibreCircleShape extends MapLibreVectorShape implements IMapCircle {
     if (this.radiusMeters <= 0) return null;
     const center: MapPixel | null = project(this.lat, this.lon);
     if (!center) return null;
-    const eastPoint: LatLon = offsetLocation({ lat: this.lat, lon: this.lon }, this.radiusMeters, 90);
+    const eastPoint: LatLon = wgs84DestinationPoint({ lat: this.lat, lon: this.lon }, this.radiusMeters, 90);
     const eastPixel: MapPixel | null = project(eastPoint.lat, eastPoint.lon);
     if (!eastPixel) return null;
     const radius: number = Math.hypot(eastPixel.x - center.x, eastPixel.y - center.y);
@@ -400,22 +402,6 @@ class MapLibreRectangleShape extends MapLibreVectorShape implements IMapRectangl
   }
 }
 
-function offsetLocation(origin: LatLon, distanceMeters: number, headingDegrees: number): LatLon {
-  const earthRadius: number = 6378137;
-  const toRadians: (value: number) => number = (value: number): number => value * Math.PI / 180;
-  const toDegrees: (value: number) => number = (value: number): number => value * 180 / Math.PI;
-  const angularDistance: number = distanceMeters / earthRadius;
-  const heading: number = toRadians(headingDegrees);
-  const lat1: number = toRadians(origin.lat);
-  const lon1: number = toRadians(origin.lon);
-  const lat2: number = Math.asin(Math.sin(lat1) * Math.cos(angularDistance) +
-    Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(heading));
-  const lon2: number = lon1 + Math.atan2(
-    Math.sin(heading) * Math.sin(angularDistance) * Math.cos(lat1),
-    Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2));
-  return { lat: toDegrees(lat2), lon: toDegrees(lon2) };
-}
-
 function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
   const dx: number = x2 - x1;
   const dy: number = y2 - y1;
@@ -446,6 +432,7 @@ export class MapLibreMapContext implements IMapContext {
   private readonly imageOverlays: Set<ImageOverlayRecord> = new Set<ImageOverlayRecord>();
   private readonly customEventListeners: Map<string, Set<(payload?: any) => void>> =
     new Map<string, Set<(payload?: any) => void>>();
+  private detachUserInteractionDetector: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private frameHandle: number = 0;
   private currentTheme: RepeaterThemeName;
@@ -535,6 +522,10 @@ export class MapLibreMapContext implements IMapContext {
     this.container.addEventListener("mouseleave", this.onContainerMouseLeave);
     this.belowDomLayer.addEventListener("mouseover", this.onOverlayLayerMouseOver);
     this.overlayLayer.addEventListener("mouseover", this.onOverlayLayerMouseOver);
+    this.detachUserInteractionDetector = attachMapUserInteractionDetector(
+      this.container,
+      ".maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out",
+      (): void => this.emitCustomEvent("user_view_changed"));
 
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver((): void => {
@@ -1290,7 +1281,7 @@ export class MapLibreMapContext implements IMapContext {
   }
 
   public onMapEvent(eventName: MapEventName, handler: (payload?: any) => void): () => void {
-    if (eventName === "maptype_changed") {
+    if (eventName === "maptype_changed" || eventName === "user_view_changed") {
       let listeners: Set<(payload?: any) => void> | undefined = this.customEventListeners.get(eventName);
       if (!listeners) {
         listeners = new Set<(payload?: any) => void>();
@@ -1335,6 +1326,8 @@ export class MapLibreMapContext implements IMapContext {
     }
     this.resizeObserver?.disconnect();
     this.container.removeEventListener("mouseleave", this.onContainerMouseLeave);
+    this.detachUserInteractionDetector?.();
+    this.detachUserInteractionDetector = null;
 
     for (const record of this.positionedOverlays) record.element.remove();
     this.positionedOverlays.clear();

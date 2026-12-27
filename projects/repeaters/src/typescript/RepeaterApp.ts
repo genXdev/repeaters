@@ -9,6 +9,11 @@ import { RepeaterMapView } from "./RepeaterMapView.js";
 import { initializeRepeaterScaling } from "./RepeaterScaling.js";
 import { repeaterAppStyles, repeaterDocumentStyles } from "./RepeaterStyles.js";
 import { applyRepeaterTheme, getRepeaterTheme, initializeRepeaterThemeSync } from "./RepeaterTheme.js";
+import {
+  getEffectiveDocumentTitle,
+  Pj2NosBrandingChangedEventName,
+  startPj2NosDetection
+} from "./shared/pj2nosHelper.js";
 
 let documentStylesApplied: boolean = false;
 
@@ -25,6 +30,7 @@ export class RepeaterApp extends RepeaterSignalComponentBase {
   private repeaters: RepeaterConfigEntry[] = [];
   private currentRepeaterId: string | null = null;
   private errorMessage: string = "";
+  private baseDocumentTitle: string = "";
 
   protected onConnected(): void {
     super.onConnected();
@@ -37,16 +43,29 @@ export class RepeaterApp extends RepeaterSignalComponentBase {
     applyRepeaterTheme(getRepeaterTheme(), false);
     initializeRepeaterThemeSync();
     initializeRepeaterScaling();
+    this.baseDocumentTitle = document.title;
+    window.addEventListener(Pj2NosBrandingChangedEventName, this.onPj2NosBrandingChanged);
+    this.updateDocumentTitle();
+    startPj2NosDetection();
     void this.initialize();
   }
 
   protected onDisconnected(): void {
     super.onDisconnected();
+    window.removeEventListener(Pj2NosBrandingChangedEventName, this.onPj2NosBrandingChanged);
 
     if (this.router !== null) {
       this.router.stop();
       this.router = null;
     }
+  }
+
+  private onPj2NosBrandingChanged = (): void => {
+    this.updateDocumentTitle();
+  };
+
+  private updateDocumentTitle(): void {
+    document.title = getEffectiveDocumentTitle(this.baseDocumentTitle);
   }
 
   protected onMenuRepeaterSelected = (event: Event): void => {
@@ -81,7 +100,7 @@ export class RepeaterApp extends RepeaterSignalComponentBase {
   private async initialize(): Promise<void> {
     try {
       const repeaters: RepeaterConfigEntry[] = await this.getSupportedRepeaters();
-      const defaultRepeaterId: string = await this.signalClient.getDefaultRepeaterId();
+      const defaultRepeaterId: string = await this.apiClient.getDefaultRepeaterId();
 
       if (!this.isConnected) return;
 

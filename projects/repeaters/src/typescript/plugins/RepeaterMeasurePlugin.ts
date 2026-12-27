@@ -3,7 +3,7 @@ import type { IMapPolyline, LatLon } from "../shared/RepeaterMapContext.js";
 import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
 import { translateRepeater } from "../RepeaterTranslations.js";
-import { haversineDistanceMeters } from "./PluginHelpers.js";
+import { haversineDistanceMeters } from "../shared/RepeaterGeo.js";
 
 const measureStyles: string = `
 :host {
@@ -63,8 +63,6 @@ export class RepeaterMeasurePlugin extends RepeaterMapPluginComponentBase {
   private path: LatLon[] = [];
   private resultsElement: HTMLElement | null = null;
   private closeElement: HTMLElement | null = null;
-  private unsubscribeClick: (() => void) | null = null;
-  private unsubscribeMouseMove: (() => void) | null = null;
 
   protected render(): void {
     const results: HTMLElement = h("div", { className: "measure-results" }, h("div", null));
@@ -86,29 +84,17 @@ export class RepeaterMeasurePlugin extends RepeaterMapPluginComponentBase {
       this.closeElement.style.backgroundImage = "url('" + closeImage + "')";
     }
 
-    window.addEventListener("repeater-measure-toggle", this.onMeasureToggle);
-    window.addEventListener("repeater-language-changed", this.onLanguageChanged);
-    this.unsubscribeClick = context.map.onMapEvent("click", (point: LatLon): void => {
+    this.onWindow("repeater-measure-toggle", this.onMeasureToggle);
+    this.onWindow("repeater-language-changed", this.onLanguageChanged);
+    this.addPluginCleanup(context.map.onMapEvent("click", (point: LatLon): void => {
       this.handleMapClick(point);
-    });
-    this.unsubscribeMouseMove = context.map.onMapEvent("mousemove", (point: LatLon): void => {
+    }));
+    this.addPluginCleanup(context.map.onMapEvent("mousemove", (point: LatLon): void => {
       this.handleMouseMove(point);
-    });
+    }));
   }
 
   protected onPluginDetached(): void {
-    window.removeEventListener("repeater-measure-toggle", this.onMeasureToggle);
-    window.removeEventListener("repeater-language-changed", this.onLanguageChanged);
-
-    if (this.unsubscribeClick) {
-      this.unsubscribeClick();
-      this.unsubscribeClick = null;
-    }
-    if (this.unsubscribeMouseMove) {
-      this.unsubscribeMouseMove();
-      this.unsubscribeMouseMove = null;
-    }
-
     this.removeMapObjects();
     this.mapContext.setDraggableCursor("");
     this.measureState = 0;

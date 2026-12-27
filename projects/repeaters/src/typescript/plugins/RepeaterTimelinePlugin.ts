@@ -12,7 +12,7 @@ import type {
 } from "../shared/RepeaterModels.js";
 import { reconstructTelemetryState, RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryAudioSource, RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
-import { buildRepeaterEndpointUrl } from "../shared/RepeaterUrlBuilder.js";
+import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import { RepeaterAudioService } from "../RepeaterAudioService.js";
 import { setRepeaterClientEndpointOffline } from "../RepeaterEndpointStatus.js";
 import { RepeaterParrotPlayer, parsePersistedParrotSessionState } from "./RepeaterParrotPlayer.js";
@@ -20,7 +20,9 @@ import type { PersistedParrotSessionState } from "./RepeaterParrotPlayer.js";
 import { IScrollView, NativeScrollView } from "../IScrollView.js";
 import type { RepeaterScrollView } from "../IScrollView.js";
 import { isRepeaterMobilePlatform } from "../RepeaterPlatform.js";
+import { getApplicationRoot } from "../shared/RepeaterApplicationRoot.js";
 import { loadRepeaterImageManifest, RepeaterImageResolver } from "../shared/RepeaterImageManifest.js";
+import { RepeaterEmptyPixelDataUri } from "../shared/RepeaterPlaceholder.js";
 import { translateRepeater } from "../RepeaterTranslations.js";
 import { getRepeaterTheme, getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.js";
 import {
@@ -354,6 +356,14 @@ function waveformAudioToWall(recording: Recording, offsetSeconds: number): numbe
 
 export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
 
+  protected get subscribedTopics(): string[] {
+    return ["Voter:sql_state", "Logic:transmit", "EchoLink:is_receiving"];
+  }
+
+  protected get requiredFeeds(): RepeaterFeedId[] {
+    return ["live"];
+  }
+
   protected static get ownStyles(): ReadonlyArray<string> {
     return [timelineStyles];
   }
@@ -411,7 +421,7 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   private lastReplayKey: string = "";
 
   protected render(): void {
-    const placeholder: string = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+    const placeholder: string = RepeaterEmptyPixelDataUri;
     const createIcon = (name: string): HTMLElement => {
       const img: HTMLElement = h("img", { src: this.iconUrls[name] ?? placeholder, alt: "" });
       img.dataset["icon"] = name;
@@ -517,119 +527,20 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
   }
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
-    this.audioService = new RepeaterAudioService(context.entry);
-    this.parrotPlayer = new RepeaterParrotPlayer({
-      requestRecordings: (fromMs: number, toMs: number): Promise<Recording[]> =>
-        this.requestHistory(fromMs, toMs),
-      startPlayback: (recording: Recording, wallMs: number): void => {
-        this.refreshWindowForPlayback(recording);
-        this.startPlayback(recording, wallMs, true);
-      },
-      stopPlayback: (): void => this.resetParrotPlayback(true),
-      resetPlayback: (): void => this.resetParrotPlayback(false)
-    });
-    this.resizeHandler = (): void => {
-      if (this.resizeFrame) return;
-      this.resizeFrame = requestAnimationFrame((): void => {
-        this.resizeFrame = 0;
-        this.draw();
-      });
-    };
-    window.addEventListener("resize", this.resizeHandler);
-    window.addEventListener("orientationchange", this.resizeHandler);
-    if (typeof ResizeObserver !== "undefined") {
-      this.resizeObserver = new ResizeObserver(this.resizeHandler);
-      this.resizeObserver.observe(this);
-    }
-    window.addEventListener("pointerup", this.onPointerUp);
-    window.addEventListener("pointercancel", this.onPointerCancel);
-
-    const audio: HTMLAudioElement = this.audioService.getAudioElement();
-    const endedHandler = (): void => this.onAudioEnded();
-    const timeUpdateHandler = (): void => this.onTimeUpdate();
-    const audioErrorHandler = (): void => this.onAudioPlaybackError();
-    this.endedHandler = endedHandler;
-    this.timeUpdateHandler = timeUpdateHandler;
-    this.audioErrorHandler = audioErrorHandler;
-    audio.addEventListener("ended", endedHandler);
-    audio.addEventListener("timeupdate", timeUpdateHandler);
-    audio.addEventListener("error", audioErrorHandler);
-
-    this.keyHandler = (event: KeyboardEvent): void => this.onKeyDown(event);
-    window.addEventListener("keydown", this.keyHandler, true);
-    window.addEventListener("repeater-language-changed", this.onLanguageChanged);
-    window.addEventListener("repeater-timeline-control", this.onControlEvent);
-    window.addEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    window.addEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
-    window.addEventListener("pagehide", this.onPageHide);
-    window.addEventListener("beforeunload", this.onPageHide);
-
-    loadRepeaterImageManifest(new URL(".", document.baseURI).href).then((manifest): void => {
-      const resolver = new RepeaterImageResolver(new URL(".", document.baseURI).href, manifest);
-      const urls: Record<string, string> = {};
-      for (const name of ["play", "pause", "stop", "center", "parrot", "parrotred", "audiostream"]) {
-        urls[name] = resolver.resolveRootImage(name + ".png", false);
-      }
-      this.iconUrls = urls;
-      for (const image of Array.from(this.Shadow.querySelectorAll("img[data-icon]"))) {
-        const name: string | undefined = (image as HTMLElement).dataset["icon"];
-        if (name && urls[name]) (image as HTMLImageElement).src = urls[name];
-      }
-      this.updateParrotButton();
-      this.draw();
-    }).catch((): void => undefined);
+    this.createPluginServices(context);
+    this.bindTimelineHandlers();
+    this.loadTimelineIcons();
 
     const persistedState: PersistedTimelineSessionState | null = this.readTimelineSessionState();
-    if (persistedState?.parrot?.enabled === true) {
-      setRepeaterAudioStreamSuppressedByParrot(true);
-    }
-    this.windowEnd = Date.now();
-    this.windowStart = this.windowEnd - WindowMilliseconds;
-    this.cursorTime = persistedState?.cursorTime !== null && persistedState?.cursorTime !== undefined &&
-        Number.isFinite(persistedState.cursorTime)
-      ? Math.max(this.windowStart, Math.min(this.windowEnd, persistedState.cursorTime))
-      : this.windowEnd;
-    this.autoFollow = persistedState === null ? true : persistedState.autoFollow;
-    this.reattachScrollView();
-    this.updateCursorElement();
-    this.updateButtonStates();
-    this.refreshTimer = window.setInterval((): void => {
-      void this.refreshTimeline();
-    }, TimelineRefreshMilliseconds);
-    void this.restoreTimelineSession(persistedState);
+    this.initializeTimelineWindow(persistedState);
   }
 
   protected onPluginDetached(): void {
     this.persistTimelineState();
-    window.removeEventListener("pagehide", this.onPageHide);
-    window.removeEventListener("beforeunload", this.onPageHide);
-    window.removeEventListener("pointerup", this.onPointerUp);
-    window.removeEventListener("pointercancel", this.onPointerCancel);
+    this.stopTimelineRefresh();
+    this.unbindTimelineAudioElement();
 
-    if (this.refreshTimer) {
-      window.clearInterval(this.refreshTimer);
-      this.refreshTimer = 0;
-    }
-    this.refreshInProgress = false;
-
-    if (this.audioService) {
-      const audio: HTMLAudioElement = this.audioService.getAudioElement();
-      if (this.endedHandler) audio.removeEventListener("ended", this.endedHandler);
-      if (this.timeUpdateHandler) audio.removeEventListener("timeupdate", this.timeUpdateHandler);
-      if (this.audioErrorHandler) audio.removeEventListener("error", this.audioErrorHandler);
-    }
-    this.endedHandler = null;
-    this.timeUpdateHandler = null;
-    this.audioErrorHandler = null;
-
-    if (this.keyHandler) {
-      window.removeEventListener("keydown", this.keyHandler, true);
-      this.keyHandler = null;
-    }
-    window.removeEventListener("repeater-language-changed", this.onLanguageChanged);
-    window.removeEventListener("repeater-timeline-control", this.onControlEvent);
-    window.removeEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    window.removeEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
+    this.keyHandler = null;
     if (this.replayTimer) {
       window.clearTimeout(this.replayTimer);
       this.replayTimer = 0;
@@ -659,20 +570,130 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.clearHover();
     this.scrollView?.destroy();
     this.scrollView = null;
+    this.disposeResizeObserver();
+    this.recordings = [];
+  }
 
-    if (this.resizeHandler) {
-      window.removeEventListener("resize", this.resizeHandler);
-      window.removeEventListener("orientationchange", this.resizeHandler);
-      this.resizeHandler = null;
+  private createPluginServices(context: RepeaterMapPluginContext): void {
+    this.audioService = new RepeaterAudioService(context.entry);
+    this.parrotPlayer = new RepeaterParrotPlayer({
+      requestRecordings: (fromMs: number, toMs: number): Promise<Recording[]> =>
+        this.requestHistory(fromMs, toMs),
+      startPlayback: (recording: Recording, wallMs: number): void => {
+        this.refreshWindowForPlayback(recording);
+        this.startPlayback(recording, wallMs, true);
+      },
+      stopPlayback: (): void => this.resetParrotPlayback(true),
+      resetPlayback: (): void => this.resetParrotPlayback(false)
+    });
+  }
+
+  private bindTimelineHandlers(): void {
+    this.resizeHandler = (): void => {
+      if (this.resizeFrame) return;
+      this.resizeFrame = requestAnimationFrame((): void => {
+        this.resizeFrame = 0;
+        this.draw();
+      });
+    };
+    this.onWindow("resize", this.resizeHandler);
+    this.onWindow("orientationchange", this.resizeHandler);
+    if (typeof ResizeObserver !== "undefined") {
+      this.resizeObserver = new ResizeObserver(this.resizeHandler);
+      this.resizeObserver.observe(this);
     }
+    this.onWindow("pointerup", this.onPointerUp);
+    this.onWindow("pointercancel", this.onPointerCancel);
+
+    if (this.audioService) {
+      const audio: HTMLAudioElement = this.audioService.getAudioElement();
+      const endedHandler = (): void => this.onAudioEnded();
+      const timeUpdateHandler = (): void => this.onTimeUpdate();
+      const audioErrorHandler = (): void => this.onAudioPlaybackError();
+      this.endedHandler = endedHandler;
+      this.timeUpdateHandler = timeUpdateHandler;
+      this.audioErrorHandler = audioErrorHandler;
+      audio.addEventListener("ended", endedHandler);
+      audio.addEventListener("timeupdate", timeUpdateHandler);
+      audio.addEventListener("error", audioErrorHandler);
+    }
+
+    this.keyHandler = (event: KeyboardEvent): void => this.onKeyDown(event);
+    this.onWindow("keydown", this.keyHandler, true);
+    this.onWindow("repeater-language-changed", this.onLanguageChanged);
+    this.onWindow("repeater-timeline-control", this.onControlEvent);
+    this.onWindow(RepeaterThemeEventName, this.onThemeChanged);
+    this.onWindow(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
+    this.onWindow("pagehide", this.onPageHide);
+    this.onWindow("beforeunload", this.onPageHide);
+  }
+
+  private loadTimelineIcons(): void {
+    const applicationRoot: string = getApplicationRoot();
+    loadRepeaterImageManifest(applicationRoot).then((manifest): void => {
+      const resolver = new RepeaterImageResolver(applicationRoot, manifest);
+      const urls: Record<string, string> = {};
+      for (const name of ["play", "pause", "stop", "center", "parrot", "parrotred", "audiostream"]) {
+        urls[name] = resolver.resolveRootImage(name + ".png", false);
+      }
+      this.iconUrls = urls;
+      for (const image of Array.from(this.Shadow.querySelectorAll("img[data-icon]"))) {
+        const name: string | undefined = (image as HTMLElement).dataset["icon"];
+        if (name && urls[name]) (image as HTMLImageElement).src = urls[name];
+      }
+      this.updateParrotButton();
+      this.draw();
+    }).catch((): void => undefined);
+  }
+
+  private initializeTimelineWindow(persistedState: PersistedTimelineSessionState | null): void {
+    if (persistedState?.parrot?.enabled === true) {
+      setRepeaterAudioStreamSuppressedByParrot(true);
+    }
+    this.windowEnd = Date.now();
+    this.windowStart = this.windowEnd - WindowMilliseconds;
+    this.cursorTime = persistedState?.cursorTime !== null && persistedState?.cursorTime !== undefined &&
+        Number.isFinite(persistedState.cursorTime)
+      ? Math.max(this.windowStart, Math.min(this.windowEnd, persistedState.cursorTime))
+      : this.windowEnd;
+    this.autoFollow = persistedState === null ? true : persistedState.autoFollow;
+    this.reattachScrollView();
+    this.updateCursorElement();
+    this.updateButtonStates();
+    this.refreshTimer = window.setInterval((): void => {
+      void this.refreshTimeline();
+    }, TimelineRefreshMilliseconds);
+    void this.restoreTimelineSession(persistedState);
+  }
+
+  private stopTimelineRefresh(): void {
+    if (this.refreshTimer) {
+      window.clearInterval(this.refreshTimer);
+      this.refreshTimer = 0;
+    }
+    this.refreshInProgress = false;
+  }
+
+  private unbindTimelineAudioElement(): void {
+    if (this.audioService) {
+      const audio: HTMLAudioElement = this.audioService.getAudioElement();
+      if (this.endedHandler) audio.removeEventListener("ended", this.endedHandler);
+      if (this.timeUpdateHandler) audio.removeEventListener("timeupdate", this.timeUpdateHandler);
+      if (this.audioErrorHandler) audio.removeEventListener("error", this.audioErrorHandler);
+    }
+    this.endedHandler = null;
+    this.timeUpdateHandler = null;
+    this.audioErrorHandler = null;
+  }
+
+  private disposeResizeObserver(): void {
+    this.resizeHandler = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     if (this.resizeFrame) {
       cancelAnimationFrame(this.resizeFrame);
       this.resizeFrame = 0;
     }
-
-    this.recordings = [];
   }
 
   private reattachScrollView(): void {
@@ -1325,8 +1346,9 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     this.updateButtonStates();
     this.draw();
 
-    const url: string = this.getAudioUrl(recording);
     try {
+      const url: string = await this.requestRecordingUrl(recording.id, recording.audioUrl);
+      if (!this.audioService || this.currentRecording?.id !== recording.id) return;
       await this.audioService.loadRecording(url, position.offsetSeconds);
     } catch (error) {
       if (this.currentRecording?.id !== recording.id) return;
@@ -1534,7 +1556,33 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     }
 
     this.drawWaveformPeaks(context, scale, segmentColors, recordingColors, receiverLight, isDefaultTheme);
+    this.drawHourLabels(context, height, scale.pixelsPerSecond);
     context.restore();
+  }
+
+  private drawHourLabels(
+    context: CanvasRenderingContext2D,
+    height: number,
+    pixelsPerSecond: number
+  ): void {
+    if (!isRepeaterMobilePlatform()) return;
+
+    const fontSize: number = Math.max(10, Math.round(height / 9));
+    context.font = Math.round(fontSize * 0.85) + "px Verdana";
+    context.fillStyle = getRepeaterThemeColor("--repeater-color-audio-levels-text", "#f5f5f5");
+    context.textAlign = "center";
+    context.textBaseline = "bottom";
+    context.globalAlpha = 1;
+    const y: number = height - Math.max(1, Math.round(height * 0.03));
+    for (let time = Math.ceil(this.windowStart / HourMilliseconds) * HourMilliseconds;
+      time < this.windowEnd;
+      time += HourMilliseconds) {
+      const x: number = ((time - this.windowStart) / 1000) * pixelsPerSecond;
+      const date: Date = new Date(time);
+      const label: string = String(date.getHours()).padStart(2, "0") + ":" +
+        String(date.getMinutes()).padStart(2, "0");
+      context.fillText(label, x, y);
+    }
   }
 
   private drawWaveformPeaks(
@@ -1790,19 +1838,6 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
     return nearest;
   }
 
-  private getAudioUrl(recording: Recording): string {
-    const applicationRoot: string = new URL(".", document.baseURI).href;
-
-    if (recording.audioUrl && recording.audioUrl.length > 0) {
-      const normalized: string = recording.audioUrl.startsWith("/")
-        ? recording.audioUrl.substring(1)
-        : recording.audioUrl;
-      return new URL(this.repeaterEntry.apiBase + normalized, applicationRoot).href;
-    }
-
-    return buildRepeaterEndpointUrl(applicationRoot, this.repeaterEntry, "recordings", { id: recording.id });
-  }
-
   private wallToAudio(recording: Recording, wallMs: number): WallAudioPosition {
     const segments = (recording.segments ?? []).slice().sort((a, b): number =>
       Date.parse(a.start) - Date.parse(b.start));
@@ -1892,12 +1927,17 @@ export class RepeaterTimelinePlugin extends RepeaterMapPluginComponentBase {
       this.centerCursor(0);
     }
 
-    const url: string = this.getAudioUrl(recording);
+    const audioService: RepeaterAudioService = this.audioService;
     const usesRecordingsEndpoint: boolean = !recording.audioUrl || recording.audioUrl.length === 0;
-    void this.audioService.playRecording(url, position.offsetSeconds).then((): void => {
-      if (usesRecordingsEndpoint && this.currentRecording?.id === recording.id) {
-        setRepeaterClientEndpointOffline(this.repeaterEntry.id, "recordings", false);
+    void this.requestRecordingUrl(recording.id, recording.audioUrl).then((url: string): Promise<void> | void => {
+      if (!this.isPluginAttached || this.audioService !== audioService || this.currentRecording?.id !== recording.id) {
+        return;
       }
+      return audioService.playRecording(url, position.offsetSeconds).then((): void => {
+        if (usesRecordingsEndpoint && this.currentRecording?.id === recording.id) {
+          setRepeaterClientEndpointOffline(this.repeaterEntry.id, "recordings", false);
+        }
+      });
     }).catch((): void => {
       if (this.currentRecording?.id !== recording.id) return;
       this.onPlaybackFailed();

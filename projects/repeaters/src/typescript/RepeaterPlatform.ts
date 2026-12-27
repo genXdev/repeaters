@@ -37,21 +37,6 @@ export function getRepeaterSiteInfoWidthEm(): number {
   return RepeaterSiteInfoBaseWidthEm * getRepeaterSiteInfoScale();
 }
 
-export function isInstalledPWA(): boolean {
-  try {
-    if ((window.navigator as any).standalone === true) return true;
-    return window.matchMedia("(display-mode: standalone)").matches ||
-      window.matchMedia("(display-mode: fullscreen)").matches ||
-      window.matchMedia("(display-mode: minimal-ui)").matches;
-  } catch (error) {
-    return false;
-  }
-}
-
-export function isRepeaterMobileStandalone(): boolean {
-  return isRepeaterMobilePlatform() && isInstalledPWA();
-}
-
 export function installRepeaterPinchZoomGuard(): void {
   try {
     const preventMultiTouchMove = (event: TouchEvent): void => {

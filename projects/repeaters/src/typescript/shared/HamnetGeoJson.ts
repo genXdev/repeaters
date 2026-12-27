@@ -1,4 +1,5 @@
-import type { LatLon } from "./RepeaterMapContext.js";
+import type { Coordinates } from "./RepeaterModels.js";
+import { haversineDistanceMeters } from "./RepeaterGeo.js";
 
 export interface HamnetFeatureProperties {
   callsign?: unknown;
@@ -80,12 +81,15 @@ export function parseHamnetGeoJson(data: any): HamnetFeatureCollection {
   return { ...data, features: features };
 }
 
-function hamnetDistanceMeters(a: [number, number], b: [number, number]): number {
-  const radians: number = Math.PI / 180;
-  const value: number = Math.sin((b[1] - a[1]) * radians / 2) ** 2 +
-    Math.cos(a[1] * radians) * Math.cos(b[1] * radians) *
-    Math.sin((b[0] - a[0]) * radians / 2) ** 2;
-  return 12742000 * Math.asin(Math.sqrt(Math.min(1, value)));
+export function createHamnetLocationSource(
+  profile: HamnetLocationSource,
+  info: HamnetLocationSource
+): HamnetLocationSource {
+  return {
+    rxlist: profile.rxlist ?? info.rxlist,
+    rx: profile.rx ?? info.rx,
+    location: profile.location ?? info.location
+  };
 }
 
 function pairKey(first: string, second: string): string {
@@ -122,7 +126,9 @@ export function filterHamnetFeatures(
     let nearestCallsign: string | undefined = undefined;
     let nearestDistance: number = HamnetMaxMatchDistanceMeters;
     for (const [callsign, coordinates] of pointFeatures) {
-      const distance: number = hamnetDistanceMeters(location, coordinates);
+      const distance: number = haversineDistanceMeters(
+        { lat: location[1], lon: location[0] },
+        { lat: coordinates[1], lon: coordinates[0] });
       if (distance <= nearestDistance) {
         nearestCallsign = callsign;
         nearestDistance = distance;
@@ -203,14 +209,14 @@ export function filterHamnetFeatures(
   return { ...collection, matched: matchedCount, total: receiverLocations.size, features: features };
 }
 
-export function getPointAnchor(feature: HamnetFeature): LatLon | null {
+export function getPointAnchor(feature: HamnetFeature): Coordinates | null {
   if (feature.geometry.type !== "Point" || !isCoordinatePair(feature.geometry.coordinates)) return null;
   return { lat: feature.geometry.coordinates[1], lon: feature.geometry.coordinates[0] };
 }
 
-export function getLinePath(feature: HamnetFeature): LatLon[] {
+export function getLinePath(feature: HamnetFeature): Coordinates[] {
   if (feature.geometry.type !== "LineString") return [];
-  const path: LatLon[] = [];
+  const path: Coordinates[] = [];
   for (const coordinate of feature.geometry.coordinates) {
     if (!isCoordinatePair(coordinate)) continue;
     path.push({ lat: coordinate[1], lon: coordinate[0] });
@@ -218,7 +224,7 @@ export function getLinePath(feature: HamnetFeature): LatLon[] {
   return path;
 }
 
-export function getLineAnchor(path: LatLon[]): LatLon | null {
+export function getLineAnchor(path: Coordinates[]): Coordinates | null {
   if (path.length === 0) return null;
   return path[Math.floor(path.length / 2)];
 }
