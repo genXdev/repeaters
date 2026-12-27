@@ -3,9 +3,9 @@
 `RepeaterMapView` shows a small status label in the top-left corner of the map
 area, offset past the site-info sidebar. The offset and maximum width follow
 the reserved site-info width, including the mobile 0.6 sidebar scale, so the
-label stays clear of the sidebar and map buttons. In portrait orientation with
-the site-info sidebar active, the label starts 0.5em below the bottom of the
-center and fullscreen buttons instead of at the top map inset. The label stays
+label stays clear of the sidebar and map buttons. On mobile devices in portrait
+orientation with the site-info sidebar active, the label starts 0.5em below the
+bottom of the center and fullscreen buttons instead of at the top map inset. The label stays
 hidden while no status applies and remains hidden until the map finishes its
 initial setup.
 

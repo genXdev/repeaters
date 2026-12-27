@@ -441,7 +441,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
       "stationsLayerProvider", "showOnlyTracks", orientation, false) === true;
     return {
       id: "stationsShowOnlyTracks",
-      title: translateRepeater("plugins.stationsLayerProvider.showOnlyTracks", "Show only tracks"),
+      title: translateRepeater("plugins.stationsLayerProvider.showOnlyTracks", "Tracks and QRV only"),
       icon: "stationsOnMap",
       checkbox: true,
       checked: isShowOnlyTracks(),

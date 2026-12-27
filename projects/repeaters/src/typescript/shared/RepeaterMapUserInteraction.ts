@@ -1,19 +1,23 @@
 const DragThresholdPixels: number = 4;
 const InteractiveTargetSelector: string = "button, a, input, select, textarea, [role='button']";
-const ViewChangingKeys: ReadonlySet<string> = new Set<string>([
+const MoveKeys: ReadonlySet<string> = new Set<string>([
   "ArrowUp",
   "ArrowDown",
   "ArrowLeft",
   "ArrowRight",
+  "Home",
+  "End"
+]);
+const ZoomKeys: ReadonlySet<string> = new Set<string>([
   "+",
   "=",
   "-",
   "_",
   "PageUp",
-  "PageDown",
-  "Home",
-  "End"
+  "PageDown"
 ]);
+
+export type MapUserInteractionKind = "move" | "zoom";
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(InteractiveTargetSelector) !== null;
@@ -22,7 +26,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 export function attachMapUserInteractionDetector(
   container: HTMLElement,
   viewControlSelector: string,
-  onUserViewInteraction: () => void
+  onUserViewInteraction: (kind: MapUserInteractionKind) => void
 ): () => void {
   const activePointers: Map<number, { x: number; y: number }> = new Map<number, { x: number; y: number }>();
   let pointerGestureTriggered: boolean = false;
@@ -39,7 +43,7 @@ export function attachMapUserInteractionDetector(
     if (deltaX * deltaX + deltaY * deltaY < DragThresholdPixels * DragThresholdPixels) return;
 
     pointerGestureTriggered = true;
-    onUserViewInteraction();
+    onUserViewInteraction(activePointers.size > 1 ? "zoom" : "move");
   };
 
   const onPointerEnd = (event: PointerEvent): void => {
@@ -62,7 +66,7 @@ export function attachMapUserInteractionDetector(
     const now: number = performance.now();
     if (now - lastTapTime <= 350 && Math.hypot(event.clientX - lastTapX, event.clientY - lastTapY) <= 30) {
       lastTapTime = 0;
-      onUserViewInteraction();
+      onUserViewInteraction("zoom");
       return;
     }
     lastTapTime = now;
@@ -85,25 +89,28 @@ export function attachMapUserInteractionDetector(
 
   const onWheel = (event: WheelEvent): void => {
     if (isInteractiveTarget(event.target)) return;
-    onUserViewInteraction();
+    onUserViewInteraction("zoom");
   };
 
   const onDoubleClick = (event: MouseEvent): void => {
     if (isInteractiveTarget(event.target)) return;
-    onUserViewInteraction();
+    onUserViewInteraction("zoom");
   };
 
   const onClick = (event: MouseEvent): void => {
     if (event.target instanceof Element && event.target.closest(viewControlSelector) !== null) {
-      onUserViewInteraction();
+      onUserViewInteraction("zoom");
     }
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (isInteractiveTarget(event.target)) return;
-    if (!ViewChangingKeys.has(event.key)) return;
-    onUserViewInteraction();
+    if (ZoomKeys.has(event.key)) {
+      onUserViewInteraction("zoom");
+    } else if (MoveKeys.has(event.key)) {
+      onUserViewInteraction("move");
+    }
   };
 
   container.addEventListener("pointerdown", onPointerDown, true);

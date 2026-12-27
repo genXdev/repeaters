@@ -25,12 +25,14 @@ sidebar and shows tracked APRS stations and their tracks on the map.
 - EchoLink reception marks the active client while receiving; any other receive
   state clears the active client. Active matching trims and compares uppercase
   callsigns. Replacing the client list does not change the active client.
-- APRS QRV calls come from the APRS station list and live QRV/QRT updates.
-  Display uses the base call without SSID; duplicate base calls are skipped.
-  Rows without a resolvable icon are omitted.
-- QRV row icons come from tracked stations matching the base call: first
-  preference is a tracked station with a mobile symbol; otherwise any tracked
-  station with a position is accepted. QRV rows have no active state.
+- APRS QRV calls come from the APRS station list and live QRV/QRT updates for
+  the active repeater (filtered in the SharedWorker using the repeater tag from
+  the APRS server). Callsign matching always includes the SSID; duplicate
+  callsigns are skipped. Rows without a resolvable icon are omitted.
+- QRV row icons come from tracked stations matching the full callsign
+  including SSID: first preference is a tracked station with a mobile symbol;
+  otherwise any tracked station with a position is accepted. QRV rows show the
+  full callsign and have no active state.
 - Row order is EchoLink clients first (including the recent client), then QRV
   stations in insertion order. Both use QRZ links.
 - During historical playback outside parrot mode, the sidebar shows only the
@@ -58,16 +60,18 @@ sidebar and shows tracked APRS stations and their tracks on the map.
   can reset the path, replace the last point, or append a new point. A jump of
   15 km or more from the last point starts a fresh path.
 - Each tracked station shows a map marker with an APRS symbol icon and a QRZ
-  link. Callsign labels are uppercase; aircraft-like symbols also show altitude
-  and speed.
-- The Layers menu has a “Show only tracks” option immediately after the
+  link. Map marker labels are uppercase base calls without SSID (the APRS
+  symbol distinguishes multiple stations with the same base call); aircraft-like
+  symbols also show altitude and speed.
+- The Layers menu has a “Tracks and QRV only” option immediately after the
   Stations item, using the same menu icon. It defaults to disabled and is
   stored separately per orientation. When enabled, map markers and tracks are
-  shown only for stations with more than one position waypoint, and search
-  omits stations that are not shown on the map. The callsign sidebar is
-  unchanged.
-- Track lines use a distinct QRV color when the station’s base call is in the
-  QRV list, otherwise the normal track color. Theme changes refresh track colors
+  shown only for stations with more than one position waypoint or stations
+  reported QRV on the repeater (matched by full callsign including SSID
+  through `aprsQrvList`, `Proxy:qrvStation`, and `Proxy:qrtStation`), and
+  search shows the same stations. The callsign sidebar is unchanged.
+- Track lines use a distinct QRV color when the station’s full callsign
+  including SSID is in the QRV list, otherwise the normal track color. Theme changes refresh track colors
   and icons.
 - APRS/EchoLink icon artwork is white-on-transparent; it is rendered as a CSS
   alpha mask so the icon color comes from the theme.

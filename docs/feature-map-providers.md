@@ -61,9 +61,10 @@ tooltips and popups. Shared helpers:
 - `shared/RepeaterKml.ts` — KML polygon parsing loaded by `RepeaterMapView`
   and passed to both providers for the Netherlands country highlight.
 - `shared/RepeaterMapUserInteraction.ts` — shared DOM gesture detector used by
-  both providers to emit `user_view_changed` for manual drags, wheel/pinch
-  zooms, double-click zooms, keyboard navigation, and zoom-control clicks
-  without treating programmatic camera changes or single clicks as manual.
+  both providers to emit `user_view_changed` with a `move` or `zoom` kind for
+  manual drags/panning, wheel/pinch zooms, double-click zooms, keyboard
+  navigation, and zoom-control clicks without treating programmatic camera
+  changes or single clicks as manual.
 - `RepeaterTheme.ts` — app theme list and `isRepeaterThemeDark` used by both
   style adapters.
 

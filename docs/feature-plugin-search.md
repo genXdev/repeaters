@@ -14,6 +14,7 @@ receivers, and transmitters.
 - The panel shows a localized title, a search input with localized placeholder,
   the same magnify menu icon (`magnify.png`) as the search menu item, masked
   in the same panel text color as the close (`×`) button, and a results list.
+  Both square buttons use the same inner padding and matching symbol sizes.
   The search button focuses the input and refreshes results. Input keydown
   events stop propagation so typing is not captured by global timeline
   shortcuts. ArrowDown/ArrowUp move the active result through the list with
@@ -34,11 +35,12 @@ receivers, and transmitters.
   3. Transmitters with a resolvable location, labeled as transmitter names.
   4. APRS tracked stations that are visible on the map, labeled as
      `APRS: CALL` with an uppercase callsign, only while the stations plugin is
-     enabled for the current orientation. When the Stations “Show only tracks”
-     setting is enabled for the current orientation, stations with one or fewer
-     waypoints are omitted. QRV-only stations without a tracked position are
-     not listed. Toggling the stations plugin or the “Show only tracks” setting
-     rebuilds entries and re-filters the active query.
+     enabled for the current orientation. When the Stations “Tracks and QRV
+     only” setting is enabled for the current orientation, stations with one or
+     fewer waypoints are omitted unless they are reported QRV on the repeater.
+     QRV-only stations without a tracked position are not listed. Toggling the
+     stations plugin, the “Tracks and QRV only” setting, or QRV state rebuilds
+     entries and re-filters the active query.
   5. HAMNET point sites and links from the SharedWorker HAMNET service,
      labeled as `HAMNET: CALL` or `HAMNET: CALL ↔ CALL`, only while the HAMNET
      plugin is enabled for the current orientation. Point features use their
@@ -57,11 +59,13 @@ receivers, and transmitters.
 - Profile location and APRS positions are translated through configured APRS
   relocations before panning, matching the relocated map positions. Station-list
   updates replace the stored APRS positions; track updates add or update them;
-  both rebuild entries and re-filter the active search query.
+  QRV station events update QRV state; all rebuild entries and re-filter the
+  active search query.
 - Entries are sorted by result group: APRS stations whose callsign starts with
-  `P` come first, followed by transmitters, receivers, profile locations,
-  HAMNET entries, and the remaining APRS stations. Order within a group follows
-  entry build order.
+  `P` or that are reported QRV for the active repeater (matched by full
+  callsign including SSID) come first, followed by transmitters, receivers,
+  profile locations, HAMNET entries, and the remaining APRS stations. Order
+  within a group follows entry build order.
 - Filtering is a case-insensitive substring match against the full label after
   trimming the query. An empty query shows all entries in sorted order. A
   non-empty query shows at most the first 30 matching entries in sorted order.
@@ -78,8 +82,10 @@ receivers, and transmitters.
   default view. Closing or disabling the search plugin keeps that paused state
   and one-time Center Map restore behavior. The pause state, restore snapshot,
   and paused view are stored in `sessionStorage` per repeater so they survive
-  an application reload or service-worker update reload; Center Map, a manual
-  map interaction, or map teardown clears them.
+  an application reload or service-worker update reload; Center Map, manually
+  moving the map (drag/pan or pan keys), or map teardown clears them. Zooming
+  while paused keeps the restore snapshot so the previous position and zoom can
+  still be restored with Center Map.
 - Language changes update the title and placeholder, rebuild translated labels,
   and re-filter the current query.
 - Search is orientation-keyed: disabled by default in portrait and landscape,

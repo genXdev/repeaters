@@ -65,7 +65,7 @@ describes.
 - Treat the unmerged changelog section as the net change against `origin/main`,
   not as a work log. Do not add separate entries for fixes or shortcomings of
   features that the same unmerged section introduces (for example, “made search
-  respect Show only tracks” when the same section adds Show only tracks); fold
+  respect Tracks and QRV only” when the same section adds Tracks and QRV only); fold
   the finished behavior into that feature's entry. Reserve fix wording for
   behavior that already exists in `origin/main` or an earlier merged release.
 - Every Markdown document except [changelog.md](./changelog.md) has a

@@ -13,6 +13,10 @@ export function getAprsBaseCall(call: string): string {
   return call.split("-")[0];
 }
 
+export function normalizeAprsCallsign(call: string): string {
+  return call.trim().toUpperCase();
+}
+
 export function aprsSymbolTypeKey(position: AprsSymbolPosition | null | undefined): string {
   return (position?.symA ? "A" : "P") + "|" + String(position?.symC ?? "") + "|" + String(position?.symO ?? "");
 }

@@ -15,7 +15,7 @@ import { searchPluginStyles } from "./RepeaterMapPluginStyles.js";
 import { translateRepeater } from "../RepeaterTranslations.js";
 import { PluginEnablementService } from "../PluginEnablementService.js";
 import { getRepeaterLayoutOrientation } from "../RepeaterPlatform.js";
-import { stationTrackedKey, trackedStationKey } from "../shared/RepeaterAprs.js";
+import { normalizeAprsCallsign, stationTrackedKey, trackedStationKey } from "../shared/RepeaterAprs.js";
 import type { RepeaterLayoutOrientation } from "../RepeaterPlatform.js";
 import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import {
@@ -32,6 +32,7 @@ import type {
 import type {
   AprsPosition,
   AprsStationListEvent,
+  AprsStationUpdateEvent,
   AprsTrackedStation,
   AprsTrackUpdateEvent
 } from "../shared/RepeaterModels.js";
@@ -71,7 +72,9 @@ const SearchRankAprs: number = 5;
 export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
 
   protected get subscribedTopics(): string[] {
-    return this.isStationsPluginEnabled() ? ["Proxy:stationList", "Proxy:trackUpdate"] : [];
+    return this.isStationsPluginEnabled()
+      ? ["Proxy:stationList", "Proxy:trackUpdate", "Proxy:qrvStation", "Proxy:qrtStation"]
+      : [];
   }
 
   protected get requiredFeeds(): RepeaterFeedId[] {
@@ -87,6 +90,7 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
 
   private entries: SearchEntry[] = [];
   private readonly aprsStations: Map<string, AprsTrackedStation> = new Map<string, AprsTrackedStation>();
+  private readonly qrvCalls: Map<string, string> = new Map<string, string>();
   private hamnetCollection: HamnetFeatureCollection | null = null;
   private hamnetEntries: HamnetSearchEntry[] = [];
   private showAllHamnet: boolean = false;
@@ -129,7 +133,7 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
       title: translateRepeater("close", "Close"),
       "aria-label": translateRepeater("close", "Close"),
       onClick: (): void => this.closePanel()
-    }, "×") as HTMLButtonElement;
+    }, h("span", { className: "close-symbol", "aria-hidden": "true" }, "×")) as HTMLButtonElement;
 
     const results: HTMLElement = h("div", { className: "results", role: "listbox" });
     const title: HTMLElement = h("div", { className: "panel-title" }, translateRepeater("search.title", "Search"));
@@ -181,6 +185,7 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     this.resultEntries = [];
     this.activeResultIndex = -1;
     this.aprsStations.clear();
+    this.qrvCalls.clear();
     this.hamnetEntries = [];
     this.showOnlyTracks = false;
     this.profileContext = null;
@@ -214,7 +219,10 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     if (!detail) return;
 
     if (detail.pluginId === StationsPluginId) {
-      if (!this.isStationsPluginEnabled()) this.aprsStations.clear();
+      if (!this.isStationsPluginEnabled()) {
+        this.aprsStations.clear();
+        this.qrvCalls.clear();
+      }
     } else if (detail.pluginId === HamnetPluginId) {
       if (!this.isHamnetPluginEnabled()) {
         this.hamnetCollection = null;
@@ -235,7 +243,10 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     this.showOnlyTracks = PluginEnablementService.getSettingForOrientation<boolean>(
       StationsPluginId, StationsShowOnlyTracksSettingKey, orientation, false) === true;
 
-    if (!this.isStationsPluginEnabled()) this.aprsStations.clear();
+    if (!this.isStationsPluginEnabled()) {
+      this.aprsStations.clear();
+      this.qrvCalls.clear();
+    }
     if (!this.isHamnetPluginEnabled()) {
       this.hamnetCollection = null;
       this.hamnetEntries = [];
@@ -265,6 +276,11 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
     if (!this.isStationsPluginEnabled()) return;
     const event = payload as AprsStationListEvent;
     this.aprsStations.clear();
+    this.qrvCalls.clear();
+
+    for (const qrv of event?.aprsQrvList ?? []) {
+      this.qrvCalls.set(normalizeAprsCallsign(qrv.call), qrv.call);
+    }
 
     for (const station of event?.aprsTrackedList ?? []) {
       if (!station || station.pos.length === 0) continue;
@@ -274,6 +290,20 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
         mom0: station.mom0,
         pos: station.pos.slice()
       });
+    }
+
+    this.rebuildEntries();
+  }
+
+  protected onAprsQrvQrt(repeaterId: string, payload: unknown): void {
+    if (!this.isStationsPluginEnabled()) return;
+    const event = payload as AprsStationUpdateEvent;
+    if (!event?.station) return;
+
+    if (event.event === "Proxy:qrtStation") {
+      this.qrvCalls.delete(normalizeAprsCallsign(event.station));
+    } else {
+      this.qrvCalls.set(normalizeAprsCallsign(event.station), event.station);
     }
 
     this.rebuildEntries();
@@ -353,7 +383,13 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
   };
 
   private isAprsStationVisibleOnMap(station: AprsTrackedStation): boolean {
-    return this.showOnlyTracks ? station.pos.length > 1 : station.pos.length > 0;
+    if (station.pos.length === 0) return false;
+    if (!this.showOnlyTracks) return true;
+    return station.pos.length > 1 || this.isQrvStation(station);
+  }
+
+  private isQrvStation(station: AprsTrackedStation): boolean {
+    return this.qrvCalls.has(normalizeAprsCallsign(station.call));
   }
 
   private buildEntries(context: RepeaterMapPluginContext): void {
@@ -405,12 +441,13 @@ export class RepeaterSearchPlugin extends RepeaterMapPluginComponentBase {
         if (!this.isAprsStationVisibleOnMap(station)) continue;
         const lastPosition: AprsPosition = station.pos[station.pos.length - 1];
         const position = translateRelocatedLocation(context.profile, { lat: lastPosition.lat, lon: lastPosition.lon });
-        const call: string = station.call.toUpperCase();
+        const call: string = normalizeAprsCallsign(station.call);
+        const priority: boolean = call.startsWith("P") || this.isQrvStation(station);
         this.entries.push({
           label: aprsLabel + ": " + call,
           lat: position.lat,
           lon: position.lon,
-          rank: call.startsWith("P") ? SearchRankAprsP : SearchRankAprs
+          rank: priority ? SearchRankAprsP : SearchRankAprs
         });
       }
     }

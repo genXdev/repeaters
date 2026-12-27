@@ -525,7 +525,7 @@ export class MapLibreMapContext implements IMapContext {
     this.detachUserInteractionDetector = attachMapUserInteractionDetector(
       this.container,
       ".maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out",
-      (): void => this.emitCustomEvent("user_view_changed"));
+      (kind): void => this.emitCustomEvent("user_view_changed", { kind: kind }));
 
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver((): void => {

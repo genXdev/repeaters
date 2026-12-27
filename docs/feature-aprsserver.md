@@ -24,8 +24,13 @@ in [`../projects/aprsserver`](../projects/aprsserver).
 
 - [`AprsStationTracker.php`](../projects/aprsserver/src/AprsStationTracker.php)
   normalizes QRV callsigns, matches them case-insensitively, and keeps tracked
-  station state. The client shows tracked APRS stations with at least one
-  position.
+  station state. Mobile track waypoints require at least 20m of movement
+  (50m once multiple waypoints exist); smaller changes replace the last point
+  instead of creating a new waypoint. Non-mobile symbols keep only the latest
+  position. QRV snapshot entries and live QRV/QRT events include the
+  configured `repeater` id so the repeaters SharedWorker can filter QRV state
+  per repeater; callsign matching there preserves SSIDs. The client shows
+  tracked APRS stations with at least one position.
 - SSE connections are capped by `sseMaxDurationSeconds`. Clients use
   `EventSource`
   ([`SseStream.ts`](../projects/repeaters/src/apiworker/SseStream.ts)), which
