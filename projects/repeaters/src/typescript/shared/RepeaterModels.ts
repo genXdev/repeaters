@@ -365,6 +365,7 @@ export interface AprsQrvStation {
   call: string;
   mom: number;
   mom0: number;
+  repeater?: string;
 }
 
 export interface AprsTrackedStation {
@@ -384,6 +385,7 @@ export interface AprsStationListEvent {
 export interface AprsStationUpdateEvent {
   event: "Proxy:qrvStation" | "Proxy:qrtStation";
   station: string;
+  repeater?: string;
 }
 
 export interface AprsTrackUpdateEvent {

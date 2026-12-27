@@ -2,6 +2,35 @@
 
 </hr>
 
+## Tracks and QRV only filter and map view persistence
+
+| Date | Author |
+|---|---|
+| 2026-12-27 | genXdev |
+
+- Renamed the Stations “Show only tracks” filter to “Tracks and QRV only” and
+  kept stations reported QRV on the repeater visible on the map and in search
+  results alongside tracks, matching the QRV callsign sidebar behavior. QRV
+  stations are sorted with the `P`-prefixed APRS stations at the top of search
+  results.
+- Moved per-repeater QRV filtering and callsign normalization into the
+  SharedWorker API worker, preserved SSIDs in callsign matching (map marker
+  labels still show the uppercase base call), tagged APRS server QRV
+  entries/events with their repeater, and stopped QRT events from removing
+  tracked stations by base callsign.
+- Map view persistence pause after a search/site-info selection is now cleared
+  only by manually moving the map; zooming keeps the pause and restore snapshot
+  so Center Map still restores the previous position and zoom.
+- Adjusted the search panel’s search icon and close symbol to share the same
+  inner padding and matching symbol sizing without enlarging the buttons.
+- Raised the APRS track minimum waypoint change filter to 20m (50m for
+  additional waypoints) so stationary GPS jitter replaces the last point
+  instead of creating spurious waypoints.
+- Limited the lowered portrait map status label position to mobile devices;
+  desktop portrait now keeps the normal top inset.
+
+</hr>
+
 ## Map UI, orientation plugins, and API client refactor
 
 | Date | Author |

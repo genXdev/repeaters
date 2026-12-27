@@ -113,8 +113,8 @@ The header menu is built after icons load from the image manifest.
   exclusive radio items.
 - **Layers menu:** contains every registry plugin except the presenters,
   measure, and search, in registry order. Clicking a plugin item persists the
-  toggled state and updates the map. The Stations item is followed by “Show
-  only tracks”, stored per orientation as the `showOnlyTracks` setting of
+  toggled state and updates the map. The Stations item is followed by “Tracks
+  and QRV only”, stored per orientation as the `showOnlyTracks` setting of
   `stationsLayerProvider` and announcing changes with `repeater-plugin-setting-changed`.
   The HAMNET item is followed by the “All HAMNET sites and links” option, which
   uses the HAMNET menu icon, persists the `showAll` setting of
@@ -151,10 +151,11 @@ The header menu is built after icons load from the image manifest.
   the current viewport and resumes persistence, even if the originating plugin
   was closed first. Multiple persistence-pausing sources are tracked
   independently. While at least one source pauses persistence, the center
-  button icon flashes between white and red once per second. Manual map drags,
-  wheel/pinch zoom, double-click zoom, keyboard navigation, or zoom-control
-  clicks clear all pause sources and the pending Center Map restore snapshot,
-  so the manually chosen view is persisted normally. The pause sources, pending
+  button icon flashes between white and red once per second. Manually moving
+  the map (dragging/panning or pan keys) clears all pause sources and the
+  pending Center Map restore snapshot, so the manually chosen view is persisted
+  normally. Zooming (wheel/pinch zoom, double-click zoom, zoom keys, or
+  zoom-control clicks) keeps the pause sources and restore snapshot intact. The pause sources, pending
   Center Map restore snapshot, and paused current view are stored per repeater
   in `sessionStorage`, so an application reload (including a service-worker
   update reload) restores the paused view and pending restore without

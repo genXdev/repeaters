@@ -18,6 +18,7 @@ import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import { RepeaterEmptyPixelDataUri as emptyPixel } from "../shared/RepeaterPlaceholder.js";
 import {
   getAprsBaseCall,
+  normalizeAprsCallsign,
   stationTrackedKey,
   trackedStationKey
 } from "../shared/RepeaterAprs.js";
@@ -337,7 +338,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     this.qrvCalls.clear();
 
     for (const qrv of event.aprsQrvList ?? []) {
-      this.qrvCalls.set(getAprsBaseCall(qrv.call), qrv.call);
+      this.qrvCalls.set(normalizeAprsCallsign(qrv.call), qrv.call);
     }
 
     const presentKeys: Set<string> = new Set<string>();
@@ -375,9 +376,9 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     if (!event?.station) return;
 
     if (event.event === "Proxy:qrtStation") {
-      this.qrvCalls.delete(getAprsBaseCall(event.station));
+      this.qrvCalls.delete(normalizeAprsCallsign(event.station));
     } else {
-      this.qrvCalls.set(getAprsBaseCall(event.station), event.station);
+      this.qrvCalls.set(normalizeAprsCallsign(event.station), event.station);
     }
 
     this.refreshTrackedVisuals();
@@ -552,7 +553,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   }
 
   private stationIsQrv(station: AprsTrackedStation): boolean {
-    return this.qrvCalls.has(getAprsBaseCall(station.call));
+    return this.qrvCalls.has(normalizeAprsCallsign(station.call));
   }
 
   private lineColor(station: AprsTrackedStation): string {
@@ -563,7 +564,9 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   }
 
   private shouldShow(station: AprsTrackedStation): boolean {
-    return this.showOnlyTracks ? station.pos.length > 1 : station.pos.length > 0;
+    if (station.pos.length === 0) return false;
+    if (!this.showOnlyTracks) return true;
+    return station.pos.length > 1 || this.stationIsQrv(station);
   }
 
   private ensureTrackLayer(): SVGGElement {
@@ -614,10 +617,10 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   }
 
   private iconNameForCall(call: string): string | null {
-    const target: string = getAprsBaseCall(call).toLowerCase();
+    const target: string = normalizeAprsCallsign(call);
 
     for (const tracked of this.tracked.values()) {
-      if (getAprsBaseCall(tracked.station.call).toLowerCase() !== target) continue;
+      if (normalizeAprsCallsign(tracked.station.call) !== target) continue;
       const lastPosition: AprsPosition | undefined = tracked.station.pos[tracked.station.pos.length - 1];
       if (lastPosition && isMobileStation(lastPosition)) {
         return getAprsIconInfo(lastPosition).name;
@@ -625,7 +628,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     }
 
     for (const tracked of this.tracked.values()) {
-      if (getAprsBaseCall(tracked.station.call).toLowerCase() !== target) continue;
+      if (normalizeAprsCallsign(tracked.station.call) !== target) continue;
       const lastPosition: AprsPosition | undefined = tracked.station.pos[tracked.station.pos.length - 1];
       if (lastPosition) return getAprsIconInfo(lastPosition).name;
     }
@@ -690,15 +693,15 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     const entries: StationEntry[] = [];
     const added: string[] = [];
     for (const stationCall of this.qrvCalls.values()) {
-      const stationNoSsid: string = getAprsBaseCall(stationCall);
-      if (added.includes(stationNoSsid)) continue;
+      const stationForDisplay: string = normalizeAprsCallsign(stationCall);
+      if (added.includes(stationForDisplay)) continue;
 
       const iconName: string | null = this.iconNameForCall(stationCall);
       if (iconName === null || iconName === "aprsUnknown" || !this.iconUrls[iconName]) continue;
 
-      added.push(stationNoSsid);
+      added.push(stationForDisplay);
       entries.push({
-        call: stationNoSsid,
+        call: stationForDisplay,
         kind: "qrv",
         icon: this.iconUrls[iconName],
         active: false
@@ -715,7 +718,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     return h("div", { className: "station " + (entry.kind === "echolink" ? "echolinkstation" : "") + (entry.active ? " active" : "") },
       icon,
       h("a", {
-        href: "https://www.qrz.com/db/" + encodeURIComponent(entry.call),
+        href: "https://www.qrz.com/db/" + encodeURIComponent(getAprsBaseCall(entry.call)),
         target: "_blank",
         rel: "noopener"
       }, entry.call)

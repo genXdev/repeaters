@@ -133,7 +133,7 @@ export class GoogleMapContext implements IMapContext {
     this.detachUserInteractionDetector = attachMapUserInteractionDetector(
       this.container,
       ".gm-control-active, [role='button']",
-      (): void => this.emitCustomEvent("user_view_changed"));
+      (kind): void => this.emitCustomEvent("user_view_changed", { kind: kind }));
   }
 
   public getMapElement(): HTMLElement {

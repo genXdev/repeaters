@@ -631,7 +631,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     if (profileResult.resolved !== null) {
       this.resolvedProfileValue = profileResult.resolved;
       if (this.centerImage) {
-        this.centerImage.src = profileResult.resolved.images.resolveRootImage("center.png", false);
+        this.centerImage.src = profileResult.resolved.images.resolveRootImage("centermap.png", false);
       }
       if (this.fullscreenImage) {
         this.fullscreenImage.src = profileResult.resolved.images.resolveRootImage("fullscreen.png", false);
@@ -890,7 +890,9 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     const timelineAudioRight: string = landscapeAudio ? audioSideWidth : "0em";
     const siteInfoWidth: string = siteInfoVisible ? getRepeaterSiteInfoWidthEm() + "em" : "0em";
     const mobileSiteInfo: boolean = siteInfoVisible && isRepeaterMobilePlatform();
-    const statusBelowButtons: boolean = siteInfoVisible && getRepeaterLayoutOrientation() === "portrait";
+    const statusBelowButtons: boolean = siteInfoVisible &&
+      isRepeaterMobilePlatform() &&
+      getRepeaterLayoutOrientation() === "portrait";
     const statusTop: string = statusBelowButtons ? "3.5em" : "0.6em";
 
     const applyLayout = (target: HTMLElement, toggleVisibilityClass: boolean): void => {
@@ -1410,9 +1412,11 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
     context.onMapEvent("bounds_changed", schedule);
     context.onMapEvent("zoom_changed", schedule);
-    context.onMapEvent("user_view_changed", (): void => {
+    context.onMapEvent("user_view_changed", (payload?: { kind?: string }): void => {
       if (this.repeaterId !== repeaterId || this.mapContextValue !== context) return;
-      this.clearMapViewPersistencePause();
+      if (payload?.kind === "move") {
+        this.clearMapViewPersistencePause();
+      }
       this.scheduleMapViewPersist(repeaterId, context);
     });
     this.scheduleMapViewPersist(repeaterId, context);

@@ -9,6 +9,8 @@ class AprsStationTracker
     private int $stationExpiryMs = 900000;
     private int $longQrvExpiryMs = 25200000;
     private int $maxTrackPositions = 720;
+    private const MinimumWaypointChangeMeters = 20.0;
+    private const WaypointAppendDistanceMeters = 50.0;
 
     public function __construct(array $config)
     {
@@ -82,12 +84,12 @@ class AprsStationTracker
 
                 if ($isQrt) {
                     if ($this->updateQrvStation($trackerState['qrv'][$repeater], $callsign, $nowMs, true)) {
-                        $events[] = ['event' => 'Proxy:qrtStation', 'station' => $callsign];
+                        $events[] = ['event' => 'Proxy:qrtStation', 'station' => $callsign, 'repeater' => $repeater];
                         $changed = true;
                     }
                 } else {
                     if ($this->updateQrvStation($trackerState['qrv'][$repeater], $callsign, $nowMs, false)) {
-                        $events[] = ['event' => 'Proxy:qrvStation', 'station' => $callsign];
+                        $events[] = ['event' => 'Proxy:qrvStation', 'station' => $callsign, 'repeater' => $repeater];
                         $changed = true;
                     }
                 }
@@ -269,14 +271,19 @@ class AprsStationTracker
     public function buildSnapshot(array $trackerState, float $nowMs): array
     {
         $qrvList = [];
-        foreach ($trackerState['qrv'] as $stations) {
+        foreach ($trackerState['qrv'] as $repeater => $stations) {
             foreach ($stations as $station) {
                 $base = $this->upperCallsignNoSsid($station['call']);
                 if (in_array($base, $this->config['bannedAPRSStations'], true)) continue;
                 if ($station['mom'] < $nowMs - $this->stationExpiryMs) continue;
                 if (($station['mom'] - $station['mom0']) >= $this->trackedLifetimeMs) continue;
-                $key = strtoupper($station['call']);
-                $qrvList[$key] = ['call' => $station['call'], 'mom' => $station['mom'], 'mom0' => $station['mom0']];
+                $key = $repeater . '|' . strtoupper($station['call']);
+                $qrvList[$key] = [
+                    'call' => $station['call'],
+                    'mom' => $station['mom'],
+                    'mom0' => $station['mom0'],
+                    'repeater' => $repeater
+                ];
             }
         }
 
@@ -399,13 +406,13 @@ class AprsStationTracker
                 }
             }
 
-            $append = $distanceMeters >= 50.0;
-            if (!$append && $distanceMeters >= 1.0 && count($positions) === 1) {
+            $append = $distanceMeters >= self::WaypointAppendDistanceMeters;
+            if (!$append && $distanceMeters >= self::MinimumWaypointChangeMeters && count($positions) === 1) {
                 $append = true;
             }
-            if (!$append && $distanceMeters >= 1.0 && count($positions) >= 2) {
+            if (!$append && $distanceMeters >= self::MinimumWaypointChangeMeters && count($positions) >= 2) {
                 $beforeLast = $positions[count($positions) - 2];
-                $append = $this->distanceMeters($beforeLast['lat'], $beforeLast['lon'], $newPosition['lat'], $newPosition['lon']) >= 50.0;
+                $append = $this->distanceMeters($beforeLast['lat'], $beforeLast['lon'], $newPosition['lat'], $newPosition['lon']) >= self::WaypointAppendDistanceMeters;
             }
 
             if ($append) {

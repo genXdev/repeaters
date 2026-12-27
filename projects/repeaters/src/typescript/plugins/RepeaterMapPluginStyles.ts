@@ -134,13 +134,23 @@ export const searchPluginStyles: string = mapPluginPanelStyles + `
 
 .search-button,
 .close-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     flex: 0 0 auto;
     width: 1.8em;
-    padding: 0;
+    padding: 0.25em;
     border: 1px solid var(--repeater-color-panel-border);
     border-radius: 3px;
     background-color: transparent;
     color: inherit;
+    line-height: 1;
+}
+
+.close-symbol {
+    display: block;
+    font-size: 1.35em;
     line-height: 1;
 }
 

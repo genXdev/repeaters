@@ -13,7 +13,7 @@ import type { RepeaterFeedId, WorkerRequestMethod, WorkerResponse } from "../typ
 import type { HamnetFeatureCollection } from "../typescript/shared/HamnetGeoJson.js";
 import {
   aprsStationMatchesSymbol,
-  getAprsBaseCall
+  normalizeAprsCallsign
 } from "../typescript/shared/RepeaterAprs.js";
 import { RepeaterConfigSource } from "../typescript/shared/RepeaterConfigLoader.js";
 import { buildRepeaterEndpointUrl } from "../typescript/shared/RepeaterUrlBuilder.js";
@@ -211,8 +211,10 @@ export class RepeaterSignalWorker {
     const aprsUrl: string = buildRepeaterEndpointUrl(this.applicationRoot, entry, "aprsEvents");
     const aprsConnection: AprsFeedConnection = new AprsFeedConnection(aprsUrl, {
       onEvent: (topic: string, payload: any, timestamp: number): void => {
-        this.applyAprsEventToState(state, topic, payload);
-        this.broadcastEvent(entry.id, topic, payload, timestamp);
+        const scoped: any | null = this.scopeAprsEventForRepeater(entry.id, topic, payload);
+        if (scoped === null) return;
+        this.applyAprsEventToState(state, topic, scoped);
+        this.broadcastEvent(entry.id, topic, scoped, timestamp);
       },
       onConnectionChanged: (connected: boolean): void => {
         if (connected) {
@@ -380,14 +382,32 @@ export class RepeaterSignalWorker {
       runtime.endpointStatus.reportSuccess("aprsStations");
       if (!payload || typeof payload.event !== "string") return;
 
-      this.applyAprsEventToState(state, payload.event, payload);
-      this.broadcastEvent(state.repeaterId, payload.event, payload, Date.now());
+      const scoped: any | null = this.scopeAprsEventForRepeater(state.repeaterId, payload.event, payload);
+      if (scoped === null) return;
+      this.applyAprsEventToState(state, payload.event, scoped);
+      this.broadcastEvent(state.repeaterId, payload.event, scoped, Date.now());
     } catch (error) {
       if (!cancelled()) runtime.endpointStatus.reportFailure("aprsStations");
     } finally {
       clearTimeout(timeoutHandle);
       if (!cancelled()) runtime.aprsSnapshotController = null;
     }
+  }
+
+  private scopeAprsEventForRepeater(repeaterId: string, topic: string, payload: any): any | null {
+    if (topic === "Proxy:qrvStation" || topic === "Proxy:qrtStation") {
+      return payload && payload.repeater === repeaterId ? payload : null;
+    }
+
+    if (topic === "Proxy:stationList" && payload && typeof payload === "object") {
+      const qrvList: any[] = Array.isArray(payload.aprsQrvList) ? payload.aprsQrvList : [];
+      return {
+        ...payload,
+        aprsQrvList: qrvList.filter((entry: any): boolean => entry?.repeater === repeaterId)
+      };
+    }
+
+    return payload;
   }
 
   private applyAprsEventToState(state: RepeaterCachedState, topic: string, payload: any): void {
@@ -412,24 +432,23 @@ export class RepeaterSignalWorker {
     const aprs: any = state.aprs;
 
     if (topic === "Proxy:qrvStation" && typeof payload.station === "string") {
-      const baseCall: string = getAprsBaseCall(payload.station).toUpperCase();
+      const stationCall: string = normalizeAprsCallsign(payload.station);
       if (!(aprs.aprsQrvList ?? []).some((entry: any): boolean =>
-        getAprsBaseCall(String(entry.call)).toUpperCase() === baseCall)) {
+        normalizeAprsCallsign(String(entry.call)) === stationCall)) {
         aprs.aprsQrvList = [...(aprs.aprsQrvList ?? []), {
           call: payload.station,
           mom: Date.now(),
-          mom0: Date.now()
+          mom0: Date.now(),
+          repeater: payload.repeater
         }];
       }
       return;
     }
 
     if (topic === "Proxy:qrtStation" && typeof payload.station === "string") {
-      const baseCall: string = getAprsBaseCall(payload.station).toUpperCase();
+      const stationCall: string = normalizeAprsCallsign(payload.station);
       aprs.aprsQrvList = (aprs.aprsQrvList ?? []).filter((entry: any): boolean =>
-        getAprsBaseCall(String(entry.call)).toUpperCase() !== baseCall);
-      aprs.aprsTrackedList = (aprs.aprsTrackedList ?? []).filter((entry: any): boolean =>
-        getAprsBaseCall(String(entry.call)).toUpperCase() !== baseCall);
+        normalizeAprsCallsign(String(entry.call)) !== stationCall);
       return;
     }
 
