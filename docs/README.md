@@ -38,6 +38,7 @@ Related documents:
 | [feature-images-and-assets.md](./feature-images-and-assets.md) | Image resolver, image manifest, missing coverage images, and SVG-map icons. |
 | [feature-map-providers.md](./feature-map-providers.md) | Map provider abstraction, Google Maps and OpenFreeMap providers, runtime selection, themes, controls, CSP, and vendored assets. |
 | [feature-map-status.md](./feature-map-status.md) | Map status label for service worker updates and offline endpoints. |
+| [feature-pj2nos-branding.md](./feature-pj2nos-branding.md) | Async Caribbean IP detection and PJ2NOS branding for PI2NOS. |
 | [vscode.md](./vscode.md) | Visual Studio Code launcher, workspace tasks, and terminal bootstrap. |
 | [git-reference-contributers-first-time.md](./git-reference-contributers-first-time.md) | First-time Git setup and first pull request for collaborators with write access. |
 | [git-reference-contributers-workflow.md](./git-reference-contributers-workflow.md) | Recurring branch, pull request, conflict, and recovery workflow for collaborators with write access. |

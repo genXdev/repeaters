@@ -34,13 +34,13 @@ The map layer is provider-neutral. Plugins render against the
 - The top-level `repeaters.json` field `mapProvider` selects the provider:
   - `openfreemap` (default): MapLibre GL with OpenFreeMap vector basemaps.
   - `google`: Google Maps JavaScript API.
-- When the field is absent, `RepeaterConfigLoader` and
-  `RepeaterSignalClient` default it to `openfreemap`. The tracked registry
-  template and the deployment question also default to OpenFreeMap.
+- When the field is absent, `RepeaterConfigLoader` and `RepeaterAPIClient`
+  default it to `openfreemap`. The tracked registry template and the deployment
+  question also default to OpenFreeMap.
 - Only the Google provider uses `googleMapsApiKey`; OpenFreeMap deployments
   remove it from generated repeater entries.
 - The SharedWorker registry is exposed to the client through
-  `RepeaterSignalClient.getMapProvider()`, which `RepeaterMapView` and
+  `RepeaterAPIClient.getMapProvider()`, which `RepeaterMapView` and
   `RepeaterMenu` read.
 - The menu shows the map-type menu only when the selected provider reports
   `supportsMapTypes`.
@@ -60,6 +60,10 @@ tooltips and popups. Shared helpers:
   bounds such as the repeater logo).
 - `shared/RepeaterKml.ts` — KML polygon parsing loaded by `RepeaterMapView`
   and passed to both providers for the Netherlands country highlight.
+- `shared/RepeaterMapUserInteraction.ts` — shared DOM gesture detector used by
+  both providers to emit `user_view_changed` for manual drags, wheel/pinch
+  zooms, double-click zooms, keyboard navigation, and zoom-control clicks
+  without treating programmatic camera changes or single clicks as manual.
 - `RepeaterTheme.ts` — app theme list and `isRepeaterThemeDark` used by both
   style adapters.
 
@@ -94,9 +98,10 @@ tooltips and popups. Shared helpers:
   overlay layer above plugin panels rather than the map container's overlay
   layer.
 - The default map view fits the Netherlands KML bounds plus always-visible
-  repeater logo overlays, centered and fully visible in the map area. The same
-  bounds are used by the Center Map button; persisted viewport views still win
-  over the default view when restoring.
+  repeater logo overlays, centered and fully visible in the map area, with the
+  western boundary extended by 20 km. The same bounds are used by the Center
+  Map button; persisted viewport views still win over the default view when
+  restoring.
 - OpenFreeMap provides vector basemaps only; it has no built-in satellite
   imagery or terrain elevation source, so Google's terrain/satellite/roadmap/
   hybrid map-type menu is hidden for that provider.
@@ -134,7 +139,12 @@ tooltips and popups. Shared helpers:
   MapLibre's zoom control uses 2.4em buttons with a 0.6em top/right inset,
   matching the app's scaled map buttons and the Google zoom-control footprint.
   `RepeaterMapView`'s center and fullscreen buttons keep their existing offsets
-  to the left of the zoom controls so they do not overlap.
+  to the left of the zoom controls so they do not overlap. Their white icons
+  sit on the per-theme, semi-transparent `--repeater-color-map-button-bg`
+  background, tuned per theme's map tint so the icons stay visible. Hover
+  overlays the theme button hover color on top of that background. On OpenFreeMap the
+  stations sidebar starts 0.5em below the zoom-out button instead of using the
+  larger Google Maps zoom-control offset.
 - MapLibre controls are styled inside the `RepeaterMapView` shadow root; the
   MapLibre stylesheet is injected as a shadow-root `<style>` element and the
   map container retains the app's `.map` absolute layout through

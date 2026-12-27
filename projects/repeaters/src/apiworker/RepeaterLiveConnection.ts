@@ -44,6 +44,7 @@ export class RepeaterLiveConnection {
       clearTimeout(this.staleTimer);
       this.staleTimer = null;
     }
+    this.previousEvents.clear();
     this.updateState({ live: "disconnected", lastUpdated: this.state.lastUpdated });
   }
 

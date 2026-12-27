@@ -10,6 +10,7 @@ import type {
 } from "../shared/RepeaterModels.js";
 import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { RepeaterThemeEventName } from "../RepeaterTheme.js";
@@ -63,6 +64,14 @@ function boundsAround(point: LatLon, delta: number): MapBounds {
 
 export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
 
+  protected get subscribedTopics(): string[] {
+    return ["Voter:sql_state"];
+  }
+
+  protected get requiredFeeds(): RepeaterFeedId[] {
+    return ["live"];
+  }
+
   private readonly entries: Map<string, CircleEntry> = new Map<string, CircleEntry>();
   private receiverOrder: string[] = [];
   private liveState: VoterSqlStateEvent | null = null;
@@ -72,7 +81,6 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
   private drawTimer: number = 0;
   private idleTimer: number = 0;
   private lastDrawAt: number = 0;
-  private mapUnsubscribes: Array<() => void> = [];
   private hoveredReceiverId: string | null = null;
   private hoverClearTimer: number = 0;
 
@@ -144,10 +152,10 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
       this.bindEntryEvents(entry);
     }
 
-    window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
-    window.addEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    this.mapUnsubscribes.push(context.map.onMapEvent("zoom_changed", this.onMapGeometryChanged));
-    this.mapUnsubscribes.push(context.map.onMapEvent("maptype_changed", this.onMapGeometryChanged));
+    this.onWindow(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.onWindow(RepeaterThemeEventName, this.onThemeChanged);
+    this.addPluginCleanup(context.map.onMapEvent("zoom_changed", this.onMapGeometryChanged));
+    this.addPluginCleanup(context.map.onMapEvent("maptype_changed", this.onMapGeometryChanged));
 
     if (this.liveState !== null) {
       this.disallowLvlNoActive = false;
@@ -156,11 +164,6 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
   }
 
   protected onPluginDetached(): void {
-    window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
-    window.removeEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    for (const unsubscribe of this.mapUnsubscribes) unsubscribe();
-    this.mapUnsubscribes = [];
-
     if (this.drawTimer !== 0) {
       window.clearTimeout(this.drawTimer);
       this.drawTimer = 0;

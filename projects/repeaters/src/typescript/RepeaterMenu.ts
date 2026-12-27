@@ -17,6 +17,12 @@ import {
   setRepeaterLanguage,
   translateRepeater
 } from "./RepeaterTranslations.js";
+import { getApplicationRoot } from "./shared/RepeaterApplicationRoot.js";
+import { RepeaterEmptyPixelDataUri } from "./shared/RepeaterPlaceholder.js";
+import {
+  getEffectiveRepeaterCallsign,
+  Pj2NosBrandingChangedEventName
+} from "./shared/pj2nosHelper.js";
 import { repeaterMenuStyles } from "./RepeaterStyles.js";
 import { RepeaterHistoryStateEventName } from "./shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "./shared/HistoryReplay.js";
@@ -47,7 +53,7 @@ interface HeaderMenu {
 }
 
 const headerIcons: ReadonlyArray<string> = [
-  "repeater", "locationwhite", "viewwhite", "layerswhite", "settingswhite", "7x",
+  "repeater", "locationwhite", "viewwhite", "layerswhite", "utilitieswhite", "7x",
   "audiostream", "nos", "utr", "mountain", "satellite", "roadmap", "hybridmap",
   "bars", "circles", "measure", "magnify", "stationinfo", "multilat",
   "stationsOnMap", "hamnet", "theme", "clock", "txcircles", "vulevels", "fullscreen", "mapnl",
@@ -64,6 +70,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
   private activeRepeaterIdValue: string | null = null;
   private iconUrls: Record<string, string> = {};
   private openMenuId: string | null = null;
+  private renderedMenuId: string | null = null;
   private audioStreamEnabled: boolean = false;
   private highlightCountry: boolean = true;
   private mapTypeValue: string = "terrain";
@@ -113,6 +120,8 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     window.addEventListener("orientationchange", this.onWindowResize);
     window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     window.addEventListener("repeater-plugin-toggle", this.onPluginToggle);
+    window.addEventListener(Pj2NosBrandingChangedEventName, this.onPj2NosBrandingChanged);
+    window.addEventListener("pointerdown", this.onWindowPointerDown, true);
     this.audioStreamEnabled = isRepeaterAudioStreamEnabled();
     if (this.repeatersValue.length === 0) {
       void this.getSupportedRepeaters().then((entries: RepeaterConfigEntry[]): void => {
@@ -136,10 +145,28 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     window.removeEventListener("orientationchange", this.onWindowResize);
     window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     window.removeEventListener("repeater-plugin-toggle", this.onPluginToggle);
+    window.removeEventListener(Pj2NosBrandingChangedEventName, this.onPj2NosBrandingChanged);
+    window.removeEventListener("pointerdown", this.onWindowPointerDown, true);
+  }
+
+  private onWindowPointerDown = (event: Event): void => {
+    if (this.openMenuId === null) return;
+    if (event.composedPath().includes(this)) return;
+    this.closeOpenMenu();
+  };
+
+  private closeOpenMenu(): void {
+    if (this.openMenuId === null) return;
+    this.openMenuId = null;
+    this.requestRender();
   }
 
   private onPluginToggle = (): void => {
     this.pluginEnabled.clear();
+  };
+
+  private onPj2NosBrandingChanged = (): void => {
+    this.requestRender();
   };
 
   private onHistoryState = (event: Event): void => {
@@ -180,7 +207,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
 
   private async loadIcons(): Promise<void> {
     try {
-      const applicationRoot: string = new URL(".", document.baseURI).href;
+      const applicationRoot: string = getApplicationRoot();
       const manifest = await loadRepeaterImageManifest(applicationRoot);
       const resolver = new RepeaterImageResolver(applicationRoot, manifest);
       const urls: Record<string, string> = {};
@@ -199,7 +226,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
   }
 
   private iconUrl(name: string): string {
-    return this.iconUrls[name] ?? "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+    return this.iconUrls[name] ?? RepeaterEmptyPixelDataUri;
   }
 
   private readSavedMapType(repeaterId: string): string {
@@ -232,29 +259,77 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
   }
 
   private buildMenus(): HeaderMenu[] {
-    const barsDefinition = RepeaterMapPlugins.find((definition) => definition.id === "barsRxStatusPresenter");
-    const circlesDefinition = RepeaterMapPlugins.find((definition) => definition.id === "circlesRxStatusPresenter");
+    this.ensureRepresentationExclusivity();
+
+    const activeId: string | null = this.activeRepeaterIdValue;
+    const activeEntry: RepeaterConfigEntry | undefined = this.repeatersValue.find(
+      (entry: RepeaterConfigEntry): boolean => entry.id === activeId);
+    const timelineEnabled: boolean = this.isTimelineEnabled(activeEntry);
+    const repeaterItems: HeaderMenuItem[] = this.buildRepeaterItems(activeId, timelineEnabled);
+    const layerItems: HeaderMenuItem[] = this.buildLayerItems();
+    const searchItems: HeaderMenuItem[] = this.createPluginItems(
+      (id: string): boolean => id === "searchLayerProvider")
+      .map((item: HeaderMenuItem): HeaderMenuItem => ({ ...item, checkbox: false }));
+
+    const menus: HeaderMenu[] = [
+      { id: "repeaterMenu", icon: "repeater", items: repeaterItems }
+    ];
+
+    if (this.mapTypesSupported) {
+      menus.push({ id: "mapTypeMenu", icon: "locationwhite", items: this.buildMapTypeItems() });
+    }
+
+    menus.push(
+      {
+        id: "representationsMenu",
+        icon: "viewwhite",
+        items: this.createPluginItems(
+          (id: string): boolean => id.includes("RxStatusPresenter"),
+          true,
+          ["barsRxStatusPresenter", "circlesRxStatusPresenter"])
+      },
+      {
+        id: "layersMenu",
+        icon: "layerswhite",
+        items: layerItems
+      },
+      {
+        id: "settingsMenu",
+        icon: "utilitieswhite",
+        items: this.buildSettingsMenuItems(searchItems)
+      }
+    );
+
+    return menus;
+  }
+
+  private ensureRepresentationExclusivity(): void {
+    const barsDefinition: RepeaterMapPluginDefinition | undefined = RepeaterMapPlugins.find(
+      (definition: RepeaterMapPluginDefinition): boolean => definition.id === "barsRxStatusPresenter");
+    const circlesDefinition: RepeaterMapPluginDefinition | undefined = RepeaterMapPlugins.find(
+      (definition: RepeaterMapPluginDefinition): boolean => definition.id === "circlesRxStatusPresenter");
     if (barsDefinition && circlesDefinition &&
         this.isDefinitionEnabled(barsDefinition) &&
         this.isDefinitionEnabled(circlesDefinition)) {
       this.pluginEnabled.set(circlesDefinition.id, false);
       setRepeaterPluginEnabled(circlesDefinition, false);
     }
+  }
 
-    const activeId: string | null = this.activeRepeaterIdValue;
+  private isTimelineEnabled(activeEntry: RepeaterConfigEntry | undefined): boolean {
     const timelineDefinition: RepeaterMapPluginDefinition | undefined = RepeaterMapPlugins.find(
       (definition: RepeaterMapPluginDefinition): boolean => definition.id === "timelineLayerProvider");
-    const activeEntry: RepeaterConfigEntry | undefined = this.repeatersValue.find(
-      (entry: RepeaterConfigEntry): boolean => entry.id === activeId);
     const configuredTimeline: unknown = activeEntry?.pluginDefaults?.["timelineLayerProvider"];
-    const timelineEnabled: boolean = timelineDefinition !== undefined &&
+    return timelineDefinition !== undefined &&
       isRepeaterPluginEnabled(
         timelineDefinition,
         typeof configuredTimeline === "boolean" ? configuredTimeline : undefined);
+  }
 
+  private buildRepeaterItems(activeId: string | null, timelineEnabled: boolean): HeaderMenuItem[] {
     const repeaterItems: HeaderMenuItem[] = this.repeatersValue.map((entry: RepeaterConfigEntry): HeaderMenuItem => ({
       id: entry.id,
-      title: entry.callsign.toUpperCase(),
+      title: getEffectiveRepeaterCallsign(entry.id, entry.callsign.toUpperCase()),
       icon: entry.id === "pi2nos" ? "nos" : "utr",
       checkbox: true,
       checked: entry.id === activeId,
@@ -282,7 +357,11 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
       });
     }
 
-    const mapTypeItems: HeaderMenuItem[] = [
+    return repeaterItems;
+  }
+
+  private buildMapTypeItems(): HeaderMenuItem[] {
+    return [
       { id: "terrain", icon: "mountain" },
       { id: "satellite", icon: "satellite" },
       { id: "roadmap", icon: "roadmap" },
@@ -301,75 +380,175 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
         }));
       }
     }));
+  }
 
-    const representationIds: ReadonlyArray<string> = ["barsRxStatusPresenter", "circlesRxStatusPresenter"];
+  private createPluginItems(
+    predicate: (id: string) => boolean,
+    radio: boolean = false,
+    exclusiveIds: ReadonlyArray<string> = []
+  ): HeaderMenuItem[] {
+    return RepeaterMapPlugins.filter((definition) => predicate(definition.id)).map((definition): HeaderMenuItem => ({
+      id: definition.id,
+      title: translateRepeater("plugins." + definition.id, definition.title),
+      icon: definition.icon.replace(/\.png$/i, ""),
+      checkbox: true,
+      checked: this.isDefinitionEnabled(definition),
+      radio: radio,
+      onClick: (): void => {
+        const currentlyEnabled: boolean = this.isDefinitionEnabled(definition);
+        if (radio && currentlyEnabled) return;
 
-    const createPluginItems = (
-      predicate: (id: string) => boolean,
-      radio: boolean = false,
-      exclusiveIds: ReadonlyArray<string> = []
-    ): HeaderMenuItem[] =>
-      RepeaterMapPlugins.filter((definition) => predicate(definition.id)).map((definition): HeaderMenuItem => {
-        return {
-        id: definition.id,
-        title: translateRepeater("plugins." + definition.id, definition.title),
-        icon: definition.icon.replace(/\.png$/i, ""),
-        checkbox: true,
-        checked: this.isDefinitionEnabled(definition),
-        radio: radio,
-        onClick: (): void => {
-          const currentlyEnabled: boolean = this.isDefinitionEnabled(definition);
-          if (radio && currentlyEnabled) return;
-
-          if (radio) {
-            for (const otherId of exclusiveIds) {
-              if (otherId === definition.id) continue;
-              const otherDefinition = RepeaterMapPlugins.find((candidate) => candidate.id === otherId);
-              if (!otherDefinition || !this.isDefinitionEnabled(otherDefinition)) continue;
-              this.pluginEnabled.set(otherId, false);
-              setRepeaterPluginEnabled(otherDefinition, false);
-              window.dispatchEvent(new CustomEvent("repeater-plugin-toggle", {
-                detail: { pluginId: otherId, enabled: false }
-              }));
-            }
+        if (radio) {
+          for (const otherId of exclusiveIds) {
+            if (otherId === definition.id) continue;
+            const otherDefinition = RepeaterMapPlugins.find((candidate) => candidate.id === otherId);
+            if (!otherDefinition || !this.isDefinitionEnabled(otherDefinition)) continue;
+            this.pluginEnabled.set(otherId, false);
+            setRepeaterPluginEnabled(otherDefinition, false);
+            window.dispatchEvent(new CustomEvent("repeater-plugin-toggle", {
+              detail: { pluginId: otherId, enabled: false }
+            }));
           }
-
-          const nextValue: boolean = radio ? true : !currentlyEnabled;
-          this.pluginEnabled.set(definition.id, nextValue);
-          setRepeaterPluginEnabled(definition, nextValue);
-          window.dispatchEvent(new CustomEvent("repeater-plugin-toggle", {
-            detail: { pluginId: definition.id, enabled: nextValue }
-          }));
         }
-        };
-      });
 
-    const layerItems: HeaderMenuItem[] = createPluginItems((id: string): boolean =>
-      !id.includes("RxStatusPresenter") && id !== "measureLayerProvider");
-    const hamnetIndex: number = layerItems.findIndex((item: HeaderMenuItem): boolean =>
-      item.id === "hamnetLayerProvider");
-    if (hamnetIndex >= 0) {
-      layerItems.splice(hamnetIndex + 1, 0, {
-        id: "hamnetShowAll",
-        title: translateRepeater("plugins.hamnetLayerProvider.showAll", "All HAMNET sites and links"),
-        icon: "layerswhite",
-        checkbox: true,
-        checked: PluginEnablementService.getSetting<boolean>("hamnetLayerProvider", "showAll", false) === true,
+        const nextValue: boolean = radio ? true : !currentlyEnabled;
+        this.pluginEnabled.set(definition.id, nextValue);
+        setRepeaterPluginEnabled(definition, nextValue);
+        window.dispatchEvent(new CustomEvent("repeater-plugin-toggle", {
+          detail: { pluginId: definition.id, enabled: nextValue }
+        }));
+      }
+    }));
+  }
+
+  private buildLayerItems(): HeaderMenuItem[] {
+    const layerItems: HeaderMenuItem[] = this.createPluginItems((id: string): boolean =>
+      !id.includes("RxStatusPresenter") && id !== "measureLayerProvider" && id !== "searchLayerProvider");
+    this.insertAfter(layerItems, "stationsLayerProvider", this.createStationsShowOnlyTracksItem());
+    this.insertAfter(layerItems, "hamnetLayerProvider", this.createHamnetShowAllItem());
+    this.insertAfter(layerItems, "hamnetShowAll", this.createHamnetShowInfoPanelItem());
+    return layerItems;
+  }
+
+  private insertAfter(items: HeaderMenuItem[], id: string, item: HeaderMenuItem): void {
+    const index: number = items.findIndex((candidate: HeaderMenuItem): boolean => candidate.id === id);
+    if (index >= 0) items.splice(index + 1, 0, item);
+  }
+
+  private createStationsShowOnlyTracksItem(): HeaderMenuItem {
+    const orientation: RepeaterLayoutOrientation = getRepeaterLayoutOrientation();
+    const isShowOnlyTracks = (): boolean => PluginEnablementService.getSettingForOrientation<boolean>(
+      "stationsLayerProvider", "showOnlyTracks", orientation, false) === true;
+    return {
+      id: "stationsShowOnlyTracks",
+      title: translateRepeater("plugins.stationsLayerProvider.showOnlyTracks", "Show only tracks"),
+      icon: "stationsOnMap",
+      checkbox: true,
+      checked: isShowOnlyTracks(),
+      radio: false,
+      onClick: (): void => {
+        const nextValue: boolean = !isShowOnlyTracks();
+        PluginEnablementService.setSettingForOrientation(
+          "stationsLayerProvider", "showOnlyTracks", orientation, nextValue);
+        window.dispatchEvent(new CustomEvent(RepeaterPluginSettingChangedEventName, {
+          detail: { pluginId: "stationsLayerProvider", key: "showOnlyTracks", value: nextValue }
+        }));
+      }
+    };
+  }
+
+  private createHamnetShowAllItem(): HeaderMenuItem {
+    const isShowAll = (): boolean => PluginEnablementService.getSetting<boolean>(
+      "hamnetLayerProvider", "showAll", false) === true;
+    return {
+      id: "hamnetShowAll",
+      title: translateRepeater("plugins.hamnetLayerProvider.showAll", "All HAMNET sites and links"),
+      icon: "hamnet",
+      checkbox: true,
+      checked: isShowAll(),
+      radio: false,
+      onClick: (): void => {
+        const nextValue: boolean = !isShowAll();
+        PluginEnablementService.setSetting("hamnetLayerProvider", "showAll", nextValue);
+        window.dispatchEvent(new CustomEvent(RepeaterPluginSettingChangedEventName, {
+          detail: { pluginId: "hamnetLayerProvider", key: "showAll", value: nextValue }
+        }));
+      }
+    };
+  }
+
+  private createHamnetShowInfoPanelItem(): HeaderMenuItem {
+    const isShowInfoPanel = (): boolean => PluginEnablementService.getSetting<boolean>(
+      "hamnetLayerProvider", "showInfoPanel", true) === true;
+    return {
+      id: "hamnetShowInfoPanel",
+      title: translateRepeater("plugins.hamnetLayerProvider.showInfoPanel", "Show info panel"),
+      icon: "hamnet",
+      checkbox: true,
+      checked: isShowInfoPanel(),
+      radio: false,
+      onClick: (): void => {
+        const nextValue: boolean = !isShowInfoPanel();
+        PluginEnablementService.setSetting("hamnetLayerProvider", "showInfoPanel", nextValue);
+        window.dispatchEvent(new CustomEvent(RepeaterPluginSettingChangedEventName, {
+          detail: { pluginId: "hamnetLayerProvider", key: "showInfoPanel", value: nextValue }
+        }));
+      }
+    };
+  }
+
+  private buildSettingsMenuItems(searchItems: HeaderMenuItem[]): HeaderMenuItem[] {
+    return [
+      {
+        id: "doMeasure",
+        title: translateRepeater("measureAction", "Measure distances"),
+        icon: "measure",
+        checkbox: false,
+        checked: false,
         radio: false,
         onClick: (): void => {
-          const nextValue: boolean = !(PluginEnablementService.getSetting<boolean>(
-            "hamnetLayerProvider", "showAll", false) === true);
-          PluginEnablementService.setSetting("hamnetLayerProvider", "showAll", nextValue);
-          window.dispatchEvent(new CustomEvent(RepeaterPluginSettingChangedEventName, {
-            detail: { pluginId: "hamnetLayerProvider", key: "showAll", value: nextValue }
+          window.dispatchEvent(new CustomEvent("repeater-measure-toggle"));
+        }
+      },
+      ...searchItems,
+      {
+        id: "fullscreen",
+        title: translateRepeater("fullscreen", "Toggle fullscreen"),
+        icon: "fullscreen",
+        checkbox: false,
+        checked: false,
+        radio: false,
+        onClick: (): void => {
+          window.dispatchEvent(new CustomEvent("repeater-fullscreen-toggle"));
+        }
+      },
+      {
+        id: "mapnl",
+        title: translateRepeater("highlightCountry", "Highlight Country"),
+        icon: "mapnl",
+        checkbox: true,
+        checked: this.highlightCountry,
+        radio: false,
+        onClick: (): void => {
+          this.highlightCountry = !this.highlightCountry;
+          try {
+            window.localStorage.setItem("repeaters.mapnl", String(this.highlightCountry));
+          } catch (error) {
+            // storage may be unavailable
+          }
+          window.dispatchEvent(new CustomEvent("repeater-highlight-country-toggle", {
+            detail: { enabled: this.highlightCountry }
           }));
         }
-      });
-    }
+      },
+      ...this.buildThemeItems()
+    ];
+  }
 
-    const themeItems: HeaderMenuItem[] = RepeaterThemes.map((theme: RepeaterThemeDefinition): HeaderMenuItem => ({
+  private buildThemeItems(): HeaderMenuItem[] {
+    return RepeaterThemes.map((theme: RepeaterThemeDefinition): HeaderMenuItem => ({
       id: "theme-" + theme.id,
-      title: translateRepeater(theme.labelKey, theme.id),
+      title: translateRepeater("theme.prefix", "Theme: ") + translateRepeater(theme.labelKey, theme.id),
       icon: theme.icon,
       checkbox: true,
       checked: getRepeaterTheme() === theme.id,
@@ -380,80 +559,13 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
         }
       }
     }));
-
-    const menus: HeaderMenu[] = [
-      { id: "repeaterMenu", icon: "repeater", items: repeaterItems }
-    ];
-
-    if (this.mapTypesSupported) {
-      menus.push({ id: "mapTypeMenu", icon: "locationwhite", items: mapTypeItems });
-    }
-
-    menus.push(
-      {
-        id: "representationsMenu",
-        icon: "viewwhite",
-        items: createPluginItems((id: string): boolean => id.includes("RxStatusPresenter"), true, representationIds)
-      },
-      {
-        id: "layersMenu",
-        icon: "layerswhite",
-        items: layerItems
-      },
-      {
-        id: "settingsMenu",
-        icon: "settingswhite",
-        items: [
-          {
-            id: "doMeasure",
-            title: translateRepeater("measureAction", "Measure distances"),
-            icon: "measure",
-            checkbox: false,
-            checked: false,
-            radio: false,
-            onClick: (): void => {
-              window.dispatchEvent(new CustomEvent("repeater-measure-toggle"));
-            }
-          },
-          {
-            id: "fullscreen",
-            title: translateRepeater("fullscreen", "Toggle fullscreen"),
-            icon: "fullscreen",
-            checkbox: false,
-            checked: false,
-            radio: false,
-            onClick: (): void => {
-              window.dispatchEvent(new CustomEvent("repeater-fullscreen-toggle"));
-            }
-          },
-          {
-            id: "mapnl",
-            title: translateRepeater("highlightCountry", "Highlight Country"),
-            icon: "mapnl",
-            checkbox: true,
-            checked: this.highlightCountry,
-            radio: false,
-            onClick: (): void => {
-              this.highlightCountry = !this.highlightCountry;
-              try {
-                window.localStorage.setItem("repeaters.mapnl", String(this.highlightCountry));
-              } catch (error) {
-                // storage may be unavailable
-              }
-              window.dispatchEvent(new CustomEvent("repeater-highlight-country-toggle", {
-                detail: { enabled: this.highlightCountry }
-              }));
-            }
-          },
-          ...themeItems
-        ]
-      }
-    );
-
-    return menus;
   }
 
   protected render(): void {
+    const previousMenuId: string | null = this.renderedMenuId;
+    const previousScrollTop: number = this.openMenuId !== null && previousMenuId === this.openMenuId
+      ? (this.Shadow.querySelector(".menu-scrollbox") as HTMLElement | null)?.scrollTop ?? 0
+      : 0;
     const menus: HeaderMenu[] = this.buildMenus();
 
     const menuButtons: HTMLElement[] = menus.map((menu: HeaderMenu): HTMLElement =>
@@ -489,7 +601,11 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
           className: "menu-item",
           onClick: (): void => {
             item.onClick();
-            this.openMenuId = null;
+            const keepOpen: boolean = activeMenu.id === "layersMenu" ||
+              (activeMenu.id === "settingsMenu" && item.id.startsWith("theme-"));
+            if (!keepOpen) {
+              this.openMenuId = null;
+            }
             this.requestRender();
           }
         },
@@ -505,7 +621,8 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     const activeRepeater: RepeaterConfigEntry | undefined = this.repeatersValue.find(
       (entry: RepeaterConfigEntry): boolean => entry.id === this.activeRepeaterIdValue);
     const titleText: string = activeRepeater
-      ? activeRepeater.callsign.toUpperCase() + (this.recordingActive ? " REC" : " LIVE")
+      ? getEffectiveRepeaterCallsign(activeRepeater.id, activeRepeater.callsign.toUpperCase()) +
+        (this.recordingActive ? " REC" : " LIVE")
       : "";
 
     const languageButtons: HTMLElement[] = getRepeaterLanguages().map((language: string): HTMLElement =>
@@ -520,7 +637,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
 
     const header: HTMLElement = h(
       "div",
-      { className: "header" },
+      { className: "header", onClick: (): void => this.closeOpenMenu() },
       ...menuButtons,
       h("div", { className: "header-spacer" }),
       h("span", { className: "header-title" }, h("span", { className: "header-title-text" }, titleText)),
@@ -528,6 +645,11 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
     );
 
     this.Shadow.replaceChildren(...(dropdown ? [header, dropdown] : [header]));
+    this.renderedMenuId = this.openMenuId;
+    if (dropdown && previousMenuId === this.openMenuId) {
+      const scrollbox: HTMLElement | null = dropdown.querySelector(".menu-scrollbox") as HTMLElement | null;
+      if (scrollbox) scrollbox.scrollTop = previousScrollTop;
+    }
   }
 }
 

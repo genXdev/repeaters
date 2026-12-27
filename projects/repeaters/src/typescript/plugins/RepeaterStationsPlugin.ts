@@ -8,11 +8,20 @@ import type {
   AprsTrackUpdateEvent,
   EchoLinkReceivingEvent
 } from "../shared/RepeaterModels.js";
-import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
+import { RepeaterMapPluginComponentBase, RepeaterPluginSettingChangedEventName } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import { PluginEnablementService } from "../PluginEnablementService.js";
+import { getRepeaterLayoutOrientation } from "../RepeaterPlatform.js";
 import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryAudioSource, RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
-import { translateAprsPosition } from "./PluginHelpers.js";
+import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
+import { RepeaterEmptyPixelDataUri as emptyPixel } from "../shared/RepeaterPlaceholder.js";
+import {
+  getAprsBaseCall,
+  stationTrackedKey,
+  trackedStationKey
+} from "../shared/RepeaterAprs.js";
+import { applyAprsTrackUpdatePosition, translateAprsPosition } from "./PluginHelpers.js";
 import { getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.js";
 
 const stationsStyles: string = `
@@ -24,6 +33,10 @@ const stationsStyles: string = `
     display: none;
 }
 
+:host(.map-provider-openfreemap) {
+    top: calc(5.9em + 1px);
+}
+
 .stationsC {
     box-sizing: border-box;
     max-height: calc(100vh - var(--repeater-timeline-height, 0em) - 10em);
@@ -31,7 +44,7 @@ const stationsStyles: string = `
     overflow-x: hidden;
     width: 8em;
     padding: 0.45em 0.5em;
-    background-color: var(--repeater-color-stations-bg);
+    background-color: var(--repeater-color-map-button-bg);
     border: 1px solid var(--repeater-color-stations-border-light);
     border-radius: 0.375em;
     box-shadow: 0 0.125em 0.75em var(--repeater-color-panel-shadow);
@@ -116,7 +129,8 @@ interface StationEntry {
   active: boolean;
 }
 
-const emptyPixel: string = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+const StationsPluginId: string = "stationsLayerProvider";
+const ShowOnlyTracksSettingKey: string = "showOnlyTracks";
 const svgNamespace: string = "http://www.w3.org/2000/svg";
 
 const iconFiles: ReadonlyArray<string> = [
@@ -133,6 +147,21 @@ const trackedLabelTextShadow: string = "-1px -1px 0px " + trackedLabelTextShadow
 
 export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
 
+  protected get subscribedTopics(): string[] {
+    return [
+      "EchoLink:is_receiving",
+      "EchoLink:clients",
+      "Proxy:stationList",
+      "Proxy:qrvStation",
+      "Proxy:qrtStation",
+      "Proxy:trackUpdate"
+    ];
+  }
+
+  protected get requiredFeeds(): RepeaterFeedId[] {
+    return ["live", "aprs"];
+  }
+
   protected static get ownStyles(): ReadonlyArray<string> {
     return [stationsStyles];
   }
@@ -145,6 +174,8 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   private historicalActiveEchoLinkClient: string | null = null;
   private historicalAudioSource: RepeaterHistoryAudioSource | null = null;
   private historical: boolean = false;
+  private showOnlyTracks: boolean = false;
+  private layoutOrientation = getRepeaterLayoutOrientation();
   private listElement: HTMLElement | null = null;
   private iconUrls: Record<string, string> = {};
   private attached: boolean = false;
@@ -161,12 +192,18 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   }
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
+    this.classList.toggle("map-provider-openfreemap", context.providerId === "openfreemap");
+    this.showOnlyTracks = PluginEnablementService.getSettingForOrientation<boolean>(
+      StationsPluginId, ShowOnlyTracksSettingKey, getRepeaterLayoutOrientation(), false) === true;
     for (const name of iconFiles) {
       this.iconUrls[name] = context.profile.images.resolveRootImage(name + ".png", false);
     }
 
-    window.addEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.onWindow(RepeaterThemeEventName, this.onThemeChanged);
+    this.onWindow(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.onWindow(RepeaterPluginSettingChangedEventName, this.onPluginSettingChanged);
+    this.onWindow("resize", this.onLayoutChanged);
+    this.onWindow("orientationchange", this.onLayoutChanged);
     this.attached = true;
 
     if (this.pendingStationList !== null) {
@@ -190,9 +227,9 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   }
 
   protected onPluginDetached(): void {
-    window.removeEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.classList.remove("map-provider-openfreemap");
     this.attached = false;
+    this.showOnlyTracks = false;
     for (const item of this.tracked.values()) {
       item.overlay.remove();
       item.lineElement.remove();
@@ -218,6 +255,24 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   private onThemeChanged = (): void => {
     this.refreshTrackedVisuals();
     this.refreshList();
+  };
+
+  private onPluginSettingChanged = (event: Event): void => {
+    const detail: any = (event as CustomEvent).detail;
+    if (!detail || detail.pluginId !== StationsPluginId || detail.key !== ShowOnlyTracksSettingKey) return;
+    const nextValue: boolean = Boolean(detail.value);
+    if (nextValue === this.showOnlyTracks) return;
+    this.showOnlyTracks = nextValue;
+    this.refreshTrackedVisuals();
+  };
+
+  private onLayoutChanged = (): void => {
+    const orientation = getRepeaterLayoutOrientation();
+    if (orientation === this.layoutOrientation) return;
+    this.layoutOrientation = orientation;
+    this.showOnlyTracks = PluginEnablementService.getSettingForOrientation<boolean>(
+      StationsPluginId, ShowOnlyTracksSettingKey, orientation, false) === true;
+    this.refreshTrackedVisuals();
   };
 
   protected onEchoLinkReceiving(repeaterId: string, payload: EchoLinkReceivingEvent): void {
@@ -282,7 +337,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     this.qrvCalls.clear();
 
     for (const qrv of event.aprsQrvList ?? []) {
-      this.qrvCalls.set(baseCall(qrv.call), qrv.call);
+      this.qrvCalls.set(getAprsBaseCall(qrv.call), qrv.call);
     }
 
     const presentKeys: Set<string> = new Set<string>();
@@ -320,9 +375,9 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     if (!event?.station) return;
 
     if (event.event === "Proxy:qrtStation") {
-      this.qrvCalls.delete(baseCall(event.station));
+      this.qrvCalls.delete(getAprsBaseCall(event.station));
     } else {
-      this.qrvCalls.set(baseCall(event.station), event.station);
+      this.qrvCalls.set(getAprsBaseCall(event.station), event.station);
     }
 
     this.refreshTrackedVisuals();
@@ -346,31 +401,16 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     if (!event?.station || !event.pos) return;
 
     const position: AprsPosition = event.pos as AprsPosition;
-    const translated: AprsPosition = translateAprsPosition(this.resolvedProfile, position);
     const key: string = trackedStationKey(event.station, position);
     const existing = this.tracked.get(key);
     const station: AprsTrackedStation = existing?.station ?? {
       call: event.station,
-      mom: translated.mom,
-      mom0: translated.mom,
+      mom: position.mom,
+      mom0: position.mom,
       pos: []
     };
 
-    if (event.reset) {
-      station.pos = [position];
-    } else if (position.repl && station.pos.length > 0) {
-      station.pos[station.pos.length - 1] = position;
-    } else {
-      if (station.pos.length > 1) {
-        const previous: AprsPosition = translateAprsPosition(this.resolvedProfile, station.pos[station.pos.length - 1]);
-        if (distanceMeters(previous, translated) >= 15000) {
-          station.pos = [];
-        }
-      }
-      station.pos.push(position);
-    }
-
-    station.mom = translated.mom;
+    applyAprsTrackUpdatePosition(this.resolvedProfile, station, position, event.reset);
     this.upsertTrackedStation(station);
     this.refreshTrackedVisuals();
     this.refreshList();
@@ -393,6 +433,38 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
       return;
     }
 
+    const elements: {
+      element: HTMLElement;
+      iconElement: HTMLElement;
+      iconWrapper: HTMLElement;
+      linkElement: HTMLAnchorElement;
+    } = this.createTrackedMarkerElements();
+    const overlay: IMapDomOverlay = this.mapContext.createDomOverlay(elements.element, {
+      lat: latest.lat,
+      lon: latest.lon,
+      belowVectors: true
+    });
+    const lineElement: SVGPolylineElement = this.createTrackedLineElement();
+    const item: TrackedUi = {
+      station: station,
+      overlay: overlay,
+      element: elements.element,
+      iconElement: elements.iconElement,
+      iconWrapper: elements.iconWrapper,
+      linkElement: elements.linkElement,
+      lineElement: lineElement,
+      path: translatedPath
+    };
+    this.updateTrackedLabel(item, station, latest);
+    this.tracked.set(key, item);
+  }
+
+  private createTrackedMarkerElements(): {
+    element: HTMLElement;
+    iconElement: HTMLElement;
+    iconWrapper: HTMLElement;
+    linkElement: HTMLAnchorElement;
+  } {
     const computedStyle: CSSStyleDeclaration = getComputedStyle(this);
     const baseFontSize: number = parseFloat(computedStyle.fontSize);
     const element: HTMLElement = h("div", null);
@@ -439,13 +511,15 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
 
     element.appendChild(iconWrapper);
     element.appendChild(linkElement);
+    return {
+      element: element,
+      iconElement: iconElement,
+      iconWrapper: iconWrapper,
+      linkElement: linkElement
+    };
+  }
 
-    const overlay: IMapDomOverlay = this.mapContext.createDomOverlay(element, {
-      lat: latest.lat,
-      lon: latest.lon,
-      belowVectors: true
-    });
-
+  private createTrackedLineElement(): SVGPolylineElement {
     const group: SVGGElement = this.ensureTrackLayer();
     const lineElement: SVGPolylineElement = document.createElementNS(svgNamespace, "polyline") as SVGPolylineElement;
     lineElement.setAttribute("fill", "none");
@@ -455,19 +529,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     lineElement.setAttribute("stroke-linejoin", "round");
     lineElement.setAttribute("pointer-events", "none");
     group.appendChild(lineElement);
-
-    const item: TrackedUi = {
-      station: station,
-      overlay: overlay,
-      element: element,
-      iconElement: iconElement,
-      iconWrapper: iconWrapper,
-      linkElement: linkElement,
-      lineElement: lineElement,
-      path: translatedPath
-    };
-    this.updateTrackedLabel(item, station, latest);
-    this.tracked.set(key, item);
+    return lineElement;
   }
 
   private updateTrackedLabel(item: TrackedUi, station: AprsTrackedStation, position: AprsPosition): void {
@@ -481,7 +543,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     item.iconElement.style.transform = iconInfo.scale !== 1 ? "scale(" + iconInfo.scale + ")" : "";
     item.linkElement.style.left = "calc(" + (iconInfo.sizeEm * 0.6) + "em + " + (2 * aprsMapVisualScale) + "px + 0.18em)";
 
-    const call: string = baseCall(station.call).toUpperCase();
+    const call: string = getAprsBaseCall(station.call).toUpperCase();
     item.linkElement.href = "https://www.qrz.com/db/" + encodeURIComponent(call);
     item.linkElement.title = call;
 
@@ -490,7 +552,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   }
 
   private stationIsQrv(station: AprsTrackedStation): boolean {
-    return this.qrvCalls.has(baseCall(station.call));
+    return this.qrvCalls.has(getAprsBaseCall(station.call));
   }
 
   private lineColor(station: AprsTrackedStation): string {
@@ -501,7 +563,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   }
 
   private shouldShow(station: AprsTrackedStation): boolean {
-    return station.pos.length > 0;
+    return this.showOnlyTracks ? station.pos.length > 1 : station.pos.length > 0;
   }
 
   private ensureTrackLayer(): SVGGElement {
@@ -552,10 +614,10 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   }
 
   private iconNameForCall(call: string): string | null {
-    const target: string = baseCall(call).toLowerCase();
+    const target: string = getAprsBaseCall(call).toLowerCase();
 
     for (const tracked of this.tracked.values()) {
-      if (baseCall(tracked.station.call).toLowerCase() !== target) continue;
+      if (getAprsBaseCall(tracked.station.call).toLowerCase() !== target) continue;
       const lastPosition: AprsPosition | undefined = tracked.station.pos[tracked.station.pos.length - 1];
       if (lastPosition && isMobileStation(lastPosition)) {
         return getAprsIconInfo(lastPosition).name;
@@ -563,7 +625,7 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
     }
 
     for (const tracked of this.tracked.values()) {
-      if (baseCall(tracked.station.call).toLowerCase() !== target) continue;
+      if (getAprsBaseCall(tracked.station.call).toLowerCase() !== target) continue;
       const lastPosition: AprsPosition | undefined = tracked.station.pos[tracked.station.pos.length - 1];
       if (lastPosition) return getAprsIconInfo(lastPosition).name;
     }
@@ -574,8 +636,16 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
   private refreshList(): void {
     if (!this.listElement) return;
 
-    const entries: StationEntry[] = [];
+    const entries: StationEntry[] = this.buildStationEntries();
+    const rows: HTMLElement[] = entries.map((entry: StationEntry): HTMLElement =>
+      this.renderStationRow(entry));
 
+    this.listElement.replaceChildren(...rows);
+    this.style.display = rows.length > 0 ? "block" : "none";
+  }
+
+  private buildStationEntries(): StationEntry[] {
+    const entries: StationEntry[] = [];
     if (this.historical) {
       if (this.historicalAudioSource === "echolink" && this.historicalActiveEchoLinkClient) {
         entries.push({
@@ -585,90 +655,72 @@ export class RepeaterStationsPlugin extends RepeaterMapPluginComponentBase {
           active: true
         });
       }
-    } else {
-      const added: string[] = [];
-      const echoLinkClients: string[] = [...this.echolinkClients];
-
-      if (this.recentEchoLinkClient && !echoLinkClients.some((client: string): boolean =>
-        client.toUpperCase() === this.recentEchoLinkClient!.toUpperCase())) {
-        echoLinkClients.push(this.recentEchoLinkClient);
-      }
-
-      const activeEchoLinkKey: string | null = this.activeEchoLinkClient
-        ? this.activeEchoLinkClient.trim().toUpperCase()
-        : null;
-
-      for (const station of echoLinkClients) {
-        entries.push({
-          call: station,
-          kind: "echolink",
-          icon: this.iconUrls["echolinkwhite"] ?? emptyPixel,
-          active: activeEchoLinkKey !== null && station.trim().toUpperCase() === activeEchoLinkKey
-        });
-      }
-
-      for (const stationCall of this.qrvCalls.values()) {
-        const stationNoSsid: string = baseCall(stationCall);
-        if (added.includes(stationNoSsid)) continue;
-
-        const iconName: string | null = this.iconNameForCall(stationCall);
-        if (iconName === null || iconName === "aprsUnknown" || !this.iconUrls[iconName]) continue;
-
-        added.push(stationNoSsid);
-        entries.push({
-          call: stationNoSsid,
-          kind: "qrv",
-          icon: this.iconUrls[iconName],
-          active: false
-        });
-      }
+      return entries;
     }
 
-    const rows: HTMLElement[] = entries.map((entry: StationEntry): HTMLElement => {
-      const icon: HTMLElement = h("span", { className: "station-icon", "aria-hidden": "true" }) as HTMLElement;
-      const maskImage: string = "url(\"" + entry.icon.replace(/"/g, "\\\"") + "\")";
-      icon.style.setProperty("-webkit-mask-image", maskImage);
-      icon.style.setProperty("mask-image", maskImage);
-      return h("div", { className: "station " + (entry.kind === "echolink" ? "echolinkstation" : "") + (entry.active ? " active" : "") },
-        icon,
-        h("a", {
-          href: "https://www.qrz.com/db/" + encodeURIComponent(entry.call),
-          target: "_blank",
-          rel: "noopener"
-        }, entry.call)
-      );
-    });
-
-    this.listElement.replaceChildren(...rows);
-    this.style.display = rows.length > 0 ? "block" : "none";
+    for (const entry of this.buildLiveEchoLinkEntries()) entries.push(entry);
+    for (const entry of this.buildLiveQrvEntries()) entries.push(entry);
+    return entries;
   }
-}
 
-function baseCall(call: string): string {
-  return call.split("-")[0];
-}
+  private buildLiveEchoLinkEntries(): StationEntry[] {
+    const entries: StationEntry[] = [];
+    const echoLinkClients: string[] = [...this.echolinkClients];
+    if (this.recentEchoLinkClient && !echoLinkClients.some((client: string): boolean =>
+      client.toUpperCase() === this.recentEchoLinkClient!.toUpperCase())) {
+      echoLinkClients.push(this.recentEchoLinkClient);
+    }
 
-function aprsSymbolTypeKey(position: AprsPosition): string {
-  return (position.symA ? "A" : "P") + "|" + String(position.symC) + "|" + String(position.symO ?? "");
-}
+    const activeEchoLinkKey: string | null = this.activeEchoLinkClient
+      ? this.activeEchoLinkClient.trim().toUpperCase()
+      : null;
 
-function trackedStationKey(call: string, position: AprsPosition): string {
-  return call + "|" + aprsSymbolTypeKey(position);
-}
+    for (const station of echoLinkClients) {
+      entries.push({
+        call: station,
+        kind: "echolink",
+        icon: this.iconUrls["echolinkwhite"] ?? emptyPixel,
+        active: activeEchoLinkKey !== null && station.trim().toUpperCase() === activeEchoLinkKey
+      });
+    }
+    return entries;
+  }
 
-function stationTrackedKey(station: AprsTrackedStation): string {
-  return trackedStationKey(station.call, station.pos[station.pos.length - 1]);
-}
+  private buildLiveQrvEntries(): StationEntry[] {
+    const entries: StationEntry[] = [];
+    const added: string[] = [];
+    for (const stationCall of this.qrvCalls.values()) {
+      const stationNoSsid: string = getAprsBaseCall(stationCall);
+      if (added.includes(stationNoSsid)) continue;
 
-function distanceMeters(a: AprsPosition, b: AprsPosition): number {
-  const toRadians: (value: number) => number = (value: number): number => value * Math.PI / 180;
-  const dLat: number = toRadians(b.lat - a.lat);
-  const dLon: number = toRadians(b.lon - a.lon);
-  const lat1: number = toRadians(a.lat);
-  const lat2: number = toRadians(b.lat);
-  const h: number = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+      const iconName: string | null = this.iconNameForCall(stationCall);
+      if (iconName === null || iconName === "aprsUnknown" || !this.iconUrls[iconName]) continue;
+
+      added.push(stationNoSsid);
+      entries.push({
+        call: stationNoSsid,
+        kind: "qrv",
+        icon: this.iconUrls[iconName],
+        active: false
+      });
+    }
+    return entries;
+  }
+
+  private renderStationRow(entry: StationEntry): HTMLElement {
+    const icon: HTMLElement = h("span", { className: "station-icon", "aria-hidden": "true" }) as HTMLElement;
+    const maskImage: string = "url(\"" + entry.icon.replace(/"/g, "\\\"") + "\")";
+    icon.style.setProperty("-webkit-mask-image", maskImage);
+    icon.style.setProperty("mask-image", maskImage);
+    return h("div", { className: "station " + (entry.kind === "echolink" ? "echolinkstation" : "") + (entry.active ? " active" : "") },
+      icon,
+      h("a", {
+        href: "https://www.qrz.com/db/" + encodeURIComponent(entry.call),
+        target: "_blank",
+        rel: "noopener"
+      }, entry.call)
+    );
+  }
 }
 
 const alternateMobileSymbols: ReadonlyArray<number> = [29, 45, 49, 50, 72, 73, 82, 83];
@@ -680,7 +732,7 @@ function isMobileStation(position: AprsPosition): boolean {
 }
 
 function getStationLabelText(station: AprsTrackedStation, position: AprsPosition, iconInfo: AprsIconInfo): string {
-  const call: string = baseCall(station.call).toUpperCase();
+  const call: string = getAprsBaseCall(station.call).toUpperCase();
   let additional: string = "";
   const isAircraftLike: boolean = iconInfo.name === "aprsBalloon"
     || iconInfo.name === "aprsAircraft"

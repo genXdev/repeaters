@@ -59,6 +59,11 @@ export class RepeaterEndpointStatusTracker {
     this.pendingTimers.delete(endpoint);
   }
 
+  public clearEndpoint(endpoint: RepeaterEndpointKey): void {
+    this.cancelPendingFailure(endpoint);
+    this.setConfirmedOffline(endpoint, false);
+  }
+
   public reset(): void {
     for (const timer of this.pendingTimers.values()) {
       clearTimeout(timer);

@@ -1,4 +1,4 @@
-import { getApplicationRoot } from "./shared/RepeaterProfileService.js";
+import { getApplicationRoot } from "./shared/RepeaterApplicationRoot.js";
 
 let mapLibreModulePromise: Promise<any> | null = null;
 const loadedStyleRoots: WeakSet<Node> = new WeakSet<Node>();

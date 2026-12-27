@@ -14,20 +14,24 @@ tooltips, popups, and a data panel.
 
 ## Data source and refresh
 
-- The plugin fetches the repeater's configured `hamnet` endpoint
-  (`metadata/hamnet.json` in the tracked registry), which is exposed through
-  the same `metadata/` reverse-proxy path as the other repeater API data in
-  Proxy mode.
+- The SharedWorker `hamnet` service fetches the repeater's configured `hamnet`
+  endpoint (`metadata/hamnet.json` in the tracked registry), which is exposed
+  through the same `metadata/` reverse-proxy path as the other repeater API
+  data in Proxy mode. The HAMNET plugin and Search consume the same worker
+  service and cached data through their `hamnet` feed demand.
 - A response must be a `FeatureCollection` with a `features` array. Features
   without a callsign or with an invalid geometry are discarded:
   - `Point` needs a valid `[lon, lat]` coordinate within ±180°/±90°.
   - `LineString` needs at least two valid coordinates.
 - Invalid or empty data is treated as a failed request.
-- Requests start when the plugin attaches, abort after 15 seconds, and repeat
-  every 5 minutes. A successful response with a missing, invalid, or older than
-  15-minute `generatedAt` timestamp is marked stale; the data panel shows the
-  update line derived from `generatedAt`.
+- Requests start when the service has at least one consumer, abort after
+  15 seconds, and repeat every 5 minutes while demanded. A successful response
+  with a missing, invalid, or older than 15-minute `generatedAt` timestamp is
+  marked stale; the data panel shows the update line derived from
+  `generatedAt`.
 - Failed refreshes keep the last successful data and retry after 5 minutes.
+  When the last consumer releases demand, the worker stops refreshing and
+  clears the cached data.
 
 ## Filtering
 
@@ -67,26 +71,34 @@ tooltips, popups, and a data panel.
 
 - The data panel sits at the bottom-left of the visible map, offset past the
   site-info sidebar, timeline, and map attribution area. It is hidden until a
-  successful response is loaded; the map status label handles service health
-  instead of duplicating a second status message. With data loaded it shows:
+  successful response is loaded and while the `showInfoPanel` setting is
+  disabled; the map status label handles service health instead of duplicating
+  a second status message. Its measured height is reported to the map view so
+  the search results list stops above the panel (with a 0.5em gap) when both
+  plugins are enabled; hiding the panel reports zero height. With data loaded
+  it shows:
   - The matched/total receiver location statistic and map element count.
   - The update time derived from `generatedAt` when data is stale.
   - An RSSI legend for the ≥ −65, −75…−70, and < −85 dBm color bands.
   - The `HamnetDB` and `CC BY-NC-SA 3.0` attribution.
-- Fetch success and failure are reported through
-  `setRepeaterClientEndpointOffline` for the `hamnet` endpoint, so repeated
-  failures appear as the `hamnet` service in the map status label. Detaching
-  clears the plugin's endpoint status.
+- The SharedWorker `hamnet` service reports fetch success and failure through
+  the worker endpoint status tracker, so repeated failures appear as the
+  `hamnet` service in the map status label. Stopping the service clears its
+  endpoint status.
 
 ## Lifecycle and menu
 
 - The plugin is registered as `hamnetLayerProvider`, uses the `hamnet.png`
   menu icon, requires map, profile, and info contexts, and is disabled by
-  default.
+  default in portrait and landscape. It is orientation-keyed, with enabled
+  state stored separately for each orientation.
 - The Layers menu contains the plugin item followed by the “All HAMNET sites
-  and links” option. That option is stored as the plugin's `showAll` setting
-  through `PluginEnablementService` and announces changes with the
-  `repeater-plugin-setting-changed` event.
-- The overlay redraws when `showAll` changes or data refreshes. Detaching
-  aborts requests, clears timers and listeners, removes markers, links,
-  tooltips, and popups, and clears the endpoint health status.
+  and links” option and then the “Show info panel” option, both using the same
+  HAMNET menu icon. They are stored as the plugin's `showAll` and
+  `showInfoPanel` settings through `PluginEnablementService` and announce
+  changes with the `repeater-plugin-setting-changed` event. `showInfoPanel`
+  defaults to enabled and shows or hides the data panel.
+- The overlay redraws when `showAll` changes or worker data arrives. Detaching
+  releases the plugin's `hamnet` feed demand, removes listeners, markers,
+  links, tooltips, and popups; the worker stops the service when no consumer
+  remains.

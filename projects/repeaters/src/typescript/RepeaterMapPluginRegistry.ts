@@ -1,5 +1,7 @@
 import type { RepeaterMapPluginComponentBase } from "./RepeaterMapPlugin.js";
+import type { RepeaterConfigEntry } from "./shared/RepeaterModels.js";
 import { getRepeaterLayoutOrientation } from "./RepeaterPlatform.js";
+import type { RepeaterLayoutOrientation } from "./RepeaterPlatform.js";
 import { PluginEnablementService } from "./PluginEnablementService.js";
 import { RepeaterBarsPlugin } from "./plugins/RepeaterBarsPlugin.js";
 import { RepeaterCirclesPlugin } from "./plugins/RepeaterCirclesPlugin.js";
@@ -21,13 +23,15 @@ export interface RepeaterMapPluginDefinition {
   icon: string;
   tagName: string;
   defaultEnabled: boolean;
-  orientationKeyed?: boolean;
+  orientationKeyed?: Readonly<Record<RepeaterLayoutOrientation, boolean>>;
   requires: ReadonlyArray<RepeaterMapPluginDependency>;
   create: () => RepeaterMapPluginComponentBase;
 }
 
 export function getRepeaterPluginDefaultEnabled(definition: RepeaterMapPluginDefinition): boolean {
-  if (definition.orientationKeyed) return getRepeaterLayoutOrientation() === "landscape";
+  if (definition.orientationKeyed) {
+    return definition.orientationKeyed[getRepeaterLayoutOrientation()];
+  }
   return definition.defaultEnabled;
 }
 
@@ -43,6 +47,14 @@ export function isRepeaterPluginEnabled(
       definition.id, getRepeaterLayoutOrientation(), defaultEnabled);
   }
   return PluginEnablementService.isEnabled(definition.id, defaultEnabled);
+}
+
+export function isRepeaterPluginEnabledForEntry(
+  definition: RepeaterMapPluginDefinition,
+  entry: RepeaterConfigEntry | null | undefined
+): boolean {
+  const configured = entry?.pluginDefaults?.[definition.id];
+  return isRepeaterPluginEnabled(definition, typeof configured === "boolean" ? configured : undefined);
 }
 
 export function setRepeaterPluginEnabled(definition: RepeaterMapPluginDefinition, enabled: boolean): void {
@@ -106,6 +118,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "magnify.png",
     tagName: "repeater-search-plugin",
     defaultEnabled: false,
+    orientationKeyed: { portrait: false, landscape: false },
     requires: ["map", "profile", "info"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterSearchPlugin()
   },
@@ -115,7 +128,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "stationinfo.png",
     tagName: "repeater-siteinfo-plugin",
     defaultEnabled: true,
-    orientationKeyed: true,
+    orientationKeyed: { portrait: false, landscape: true },
     requires: ["map", "profile", "info"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterSiteInfoPlugin()
   },
@@ -134,6 +147,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "stationsOnMap.png",
     tagName: "repeater-stations-plugin",
     defaultEnabled: true,
+    orientationKeyed: { portrait: true, landscape: true },
     requires: ["map", "profile"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterStationsPlugin()
   },
@@ -143,6 +157,7 @@ export const RepeaterMapPlugins: ReadonlyArray<RepeaterMapPluginDefinition> = [
     icon: "hamnet.png",
     tagName: "repeater-hamnet-plugin",
     defaultEnabled: false,
+    orientationKeyed: { portrait: false, landscape: false },
     requires: ["map", "profile", "info"],
     create: (): RepeaterMapPluginComponentBase => new RepeaterHamnetPlugin()
   },

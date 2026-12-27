@@ -18,8 +18,11 @@ audio, coordinates live-audio suppression, and runs parrot mode.
   without refresh; a stop or expired state makes playback state unavailable.
 - Static history buckets are the primary history source; history index and
   bucket data are cached and requests fall back to history APIs when static
-  buckets are unavailable. History failures update the endpoint status groups
-  described in [feature-map-status.md](./feature-map-status.md).
+  buckets are unavailable. History metadata and recording URL resolution go
+  through SharedWorker RPC requests. Recording audio playback and live WHEP/FLV
+  streams remain UI-thread media exceptions. History failures update the
+  endpoint status groups described in
+  [feature-map-status.md](./feature-map-status.md).
 - During playback, the cursor selects a 5-minute telemetry bucket. If the cursor
   is in a recording segment, the audio source is `receiver` or `echolink`;
   otherwise it is unknown. Playback still runs if telemetry loading fails, with
@@ -43,6 +46,10 @@ audio, coordinates live-audio suppression, and runs parrot mode.
   recordings; receiver and EchoLink segments use distinct colors that follow
   the active theme. In the `pc7x-blue` theme, consecutive runs of the same
   source alternate palette shades.
+- On mobile platforms, the canvas also draws small bottom-aligned hour labels
+  (`HH:00`) centered on each exact hour. They use the audio-levels label font
+  and the `--repeater-color-audio-levels-text` theme token. Desktop keeps the
+  hover time labels instead.
 - The toolbar has six buttons: parrot, live audiostream, play, pause, stop, and
   center. Active states reflect playback and effective stream state. Hover
   highlighting applies only on devices that support hover, so touch taps do not
@@ -92,6 +99,13 @@ audio, coordinates live-audio suppression, and runs parrot mode.
 - The timeline audiostream button reflects effective state. Clicking it while
   parrot is active disables parrot first and then toggles based on the state
   seen before deactivation.
+- While the live audiostream is effectively enabled, the UI-thread API client
+  delays worker event messages by 0.3 seconds using timers. Delayed events are
+  flushed in order when the live stream becomes disabled or suppressed and
+  before snapshot delivery, and pending timers and queues are cancelled when a
+  repeater subscription is removed, the transport fails, or the page is
+  hidden. SharedWorker event forwarding is not delayed, so other tabs are
+  unaffected.
 - The repeater-menu Audiostream item is shown only while the timeline plugin is
   disabled for the active repeater; it uses the same stream state and toggle.
 - Live audio tries WHEP/WebRTC first and falls back to HTTP-FLV when available.

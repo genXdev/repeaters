@@ -1,5 +1,5 @@
 import { WebComponentBase } from "../../../../shared/typescript/AppComponents/webcomponents/WebComponentBase.js";
-import { RepeaterSignalClient } from "./RepeaterSignalClient.js";
+import { RepeaterAPIClient } from "./RepeaterAPIClient.js";
 import type {
   ApiConfig,
   AudioLevelEvent,
@@ -16,7 +16,8 @@ import type {
   TelemetryEntry,
   VoterSqlStateEvent
 } from "./shared/RepeaterModels.js";
-import type { WorkerResponse } from "./shared/RepeaterWorkerProtocol.js";
+import type { HamnetFeatureCollection } from "./shared/HamnetGeoJson.js";
+import type { RepeaterFeedId, WorkerResponse } from "./shared/RepeaterWorkerProtocol.js";
 import { AllTopics } from "./shared/RepeaterWorkerProtocol.js";
 
 export abstract class RepeaterSignalComponentBase extends WebComponentBase {
@@ -35,11 +36,15 @@ export abstract class RepeaterSignalComponentBase extends WebComponentBase {
   }
 
   protected get subscribedTopics(): string[] {
-    return [AllTopics];
+    return [];
   }
 
-  protected get signalClient(): RepeaterSignalClient {
-    return RepeaterSignalClient.instance();
+  protected get requiredFeeds(): RepeaterFeedId[] {
+    return [];
+  }
+
+  protected get apiClient(): RepeaterAPIClient {
+    return RepeaterAPIClient.instance();
   }
 
   protected onConnected(): void {
@@ -51,21 +56,26 @@ export abstract class RepeaterSignalComponentBase extends WebComponentBase {
   }
 
   protected onAttributeChanged(name: string, oldValue: string | null, newValue: string | null): void {
-    if (name === "repeater-id") {
+    if (name === "repeater-id" && this.isConnected) {
       this.connectSignalSubscription();
     }
   }
 
+  protected refreshRepeaterSubscription(): void {
+    if (!this.isConnected) return;
+    this.connectSignalSubscription();
+  }
+
   protected getSupportedRepeaters(): Promise<RepeaterConfigEntry[]> {
-    return this.signalClient.getSupportedRepeaters();
+    return this.apiClient.getSupportedRepeaters();
   }
 
   protected getMapProvider(): Promise<RepeaterMapProviderId> {
-    return this.signalClient.getMapProvider();
+    return this.apiClient.getMapProvider();
   }
 
   protected getCachedState(repeaterId: string): RepeaterCachedState | undefined {
-    return this.signalClient.getCachedState(repeaterId);
+    return this.apiClient.getCachedState(repeaterId);
   }
 
   protected requestRepeaterConfig(repeaterId: string): Promise<ApiConfig> {
@@ -116,7 +126,7 @@ export abstract class RepeaterSignalComponentBase extends WebComponentBase {
     params?: unknown
   ): Promise<TResult> {
     try {
-      return await this.signalClient.request<TResult>(repeaterId, method, params);
+      return await this.apiClient.request<TResult>(repeaterId, method, params);
     } catch (error) {
       const apiError: Error = error instanceof Error ? error : new Error(String(error));
       this.onRepeaterApiError(repeaterId, apiError);
@@ -166,17 +176,20 @@ export abstract class RepeaterSignalComponentBase extends WebComponentBase {
   protected onRepeaterEvent(repeaterId: string, eventName: string, payload: unknown): void {
   }
 
+  protected onHamnetData(repeaterId: string, collection: HamnetFeatureCollection, receivedAt: number): void {
+  }
+
   private connectSignalSubscription(): void {
     this.disconnectSignalSubscription();
 
     const repeaterId: string | null = this.repeaterId;
     if (repeaterId === null) return;
 
-    this.unsubscribeSignal = this.signalClient.subscribe(
-      repeaterId,
-      this.subscribedTopics,
-      (message: WorkerResponse): void => this.onWorkerMessage(repeaterId, message)
-    );
+    this.unsubscribeSignal = this.apiClient.subscribe(repeaterId, {
+      topics: this.subscribedTopics,
+      feeds: this.requiredFeeds,
+      handler: (message: WorkerResponse): void => this.onWorkerMessage(repeaterId, message)
+    });
   }
 
   private disconnectSignalSubscription(): void {
@@ -199,17 +212,17 @@ export abstract class RepeaterSignalComponentBase extends WebComponentBase {
 
         if (state.live?.events) {
           for (const [topic, payload] of Object.entries(state.live.events)) {
-            if (payload) {
+            if (payload && this.acceptsTopic(topic)) {
               this.pendingEventPayloads.set(topic, payload);
             }
           }
         }
 
-        if (state.aprs) {
+        if (state.aprs && this.acceptsTopic("Proxy:stationList")) {
           this.pendingEventPayloads.set("Proxy:stationList", state.aprs);
         }
 
-        if (state.aprs?.echolinkList) {
+        if (state.aprs?.echolinkList && this.acceptsTopic("EchoLink:clients")) {
           this.pendingEventPayloads.set("EchoLink:clients", { clients: state.aprs.echolinkList });
         }
 
@@ -229,10 +242,21 @@ export abstract class RepeaterSignalComponentBase extends WebComponentBase {
         this.applyConnectionState(repeaterId, message.state);
         return;
 
+      case "hamnet-data":
+        this.onHamnetData(repeaterId, message.collection, message.receivedAt);
+        return;
+
       case "error":
         this.onRepeaterApiError(repeaterId, new Error(message.error));
         return;
     }
+  }
+
+  private acceptsTopic(topic: string): boolean {
+    const topics: string[] = this.subscribedTopics;
+    return topics.includes(AllTopics) ||
+      topics.includes(topic) ||
+      (topic.startsWith("digital:session") && topics.includes("digital:session"));
   }
 
   private applyConnectionState(repeaterId: string, state: RepeaterConnectionState): void {

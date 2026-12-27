@@ -28,9 +28,9 @@ menu behavior, and shared layout. Every plugin has its own functionality guide:
 ## Plugin registry and lifecycle
 
 Plugins are registered in `RepeaterMapPlugins`. Each entry defines its id,
-title, icon, element, default enabled state, optional orientation keying,
-required contexts, and a factory that creates a fresh plugin instance on every
-mount.
+title, icon, element, default enabled state, optional orientation-keyed
+per-orientation defaults, required contexts, and a factory that creates a fresh
+plugin instance on every mount.
 
 | Plugin | Plugin id | Default | Requires | Notes |
 | --- | --- | --- | --- | --- |
@@ -39,21 +39,22 @@ mount.
 | TX circles | `txcirclesLayerProvider` | enabled | map, profile, info | |
 | Audio levels | `audioLevelsLayerProvider` | enabled | none | Can mount before map, profile, and info are ready. |
 | Measure | `measureLayerProvider` | enabled | map, profile | Excluded from the layers menu plugin list. |
-| Search | `searchLayerProvider` | disabled | map, profile, info | |
-| Site info | `siteInfoOverlayProvider` | landscape only | map, profile, info | Enabled state is stored per orientation. |
+| Search | `searchLayerProvider` | disabled (both orientations) | map, profile, info | Orientation-keyed; enabled state is stored per orientation. |
+| Site info | `siteInfoOverlayProvider` | landscape only | map, profile, info | Orientation-keyed; enabled state is stored per orientation. |
 | Multilateration | `multilaterationLayerProvider` | enabled | map, profile, info | |
-| Stations | `stationsLayerProvider` | enabled | map, profile | |
-| HAMNET | `hamnetLayerProvider` | disabled | map, profile, info | See [feature-plugin-hamnet.md](./feature-plugin-hamnet.md). |
+| Stations | `stationsLayerProvider` | enabled (both orientations) | map, profile | Orientation-keyed; enabled state is stored per orientation. |
+| HAMNET | `hamnetLayerProvider` | disabled (both orientations) | map, profile, info | Orientation-keyed; see [feature-plugin-hamnet.md](./feature-plugin-hamnet.md). |
 | Timeline | `timelineLayerProvider` | enabled | none | See [feature-plugin-timeline.md](./feature-plugin-timeline.md). |
 
 ## Enablement and persistence
 
 - Plugin enabled state and settings persist per plugin. Non-orientation plugins
-  have one enabled flag; orientation-keyed plugins store separate enabled state
-  for portrait and landscape.
-- A persisted value overrides the registry default. When no persisted value
-  exists, a repeater entry may supply `pluginDefaults[<pluginId>]` as the
-  fallback default.
+  have one enabled flag; orientation-keyed plugins (site info, stations, HAMNET,
+  and search) store separate enabled state for portrait and landscape.
+- A persisted value overrides the registry default. Orientation-keyed plugins
+  define separate built-in defaults for portrait and landscape. When no
+  persisted value exists, a repeater entry may supply
+  `pluginDefaults[<pluginId>]` as the fallback default for either orientation.
 - The menu checkbox state uses the registry default and persisted state. The
   timeline-enabled check for the Audiostream item reads
   `pluginDefaults.timelineLayerProvider`.
@@ -80,8 +81,15 @@ mount.
 - Plugins must not access mount-time context before attach. Worker snapshots and
   events can arrive before attach; plugins guard context access and buffer
   state/events until attached.
-- Attach provides context and triggers plugin attach behavior. Detach triggers
-  cleanup and clears context.
+- Components declare `subscribedTopics` and `requiredFeeds` (`live`, `aprs`,
+  `hamnet`). `RepeaterAPIClient` aggregates consumer demand per repeater with
+  idempotent reference-counted subscriptions; the SharedWorker starts and stops
+  each service only when at least one session demands it.
+- Attach provides context (map, repeater entry, resolved profile, repeater
+  info, and active map provider id) and triggers plugin attach behavior. Plugins
+  can register window listeners and cleanup callbacks through the base class;
+  detach triggers plugin cleanup, disposes registered cleanups, and clears
+  context.
 - Changing the repeater or tearing down the map detaches and removes every
   mounted plugin and clears the mounted set; setup creates fresh plugin
   instances. Toggling a plugin off detaches/removes it; toggling it on creates a
@@ -103,32 +111,57 @@ The header menu is built after icons load from the image manifest.
   selected map type is persisted per repeater.
 - **Representations menu:** contains receiver bars and receiver circles as
   exclusive radio items.
-- **Layers menu:** contains every registry plugin except the presenters and
-  measure, in registry order. Clicking a plugin item persists the toggled state
-  and updates the map. The HAMNET item is followed by the “All HAMNET sites and
-  links” option, which persists the `showAll` setting of `hamnetLayerProvider`
-  and dispatches `repeater-plugin-setting-changed` with
-  `{ pluginId: "hamnetLayerProvider", key: "showAll", value }`.
-- **Settings menu:** contains measure distances, fullscreen, country highlight,
-  and the theme list. Country highlight is enabled by default; only the literal
-  value `"false"` disables it. The theme list is a radio list of `dark`,
+- **Layers menu:** contains every registry plugin except the presenters,
+  measure, and search, in registry order. Clicking a plugin item persists the
+  toggled state and updates the map. The Stations item is followed by “Show
+  only tracks”, stored per orientation as the `showOnlyTracks` setting of
+  `stationsLayerProvider` and announcing changes with `repeater-plugin-setting-changed`.
+  The HAMNET item is followed by the “All HAMNET sites and links” option, which
+  uses the HAMNET menu icon, persists the `showAll` setting of
+  `hamnetLayerProvider`, and dispatches `repeater-plugin-setting-changed` with
+  `{ pluginId: "hamnetLayerProvider", key: "showAll", value }`. It is followed
+  by the “Show info panel” option, which uses the same HAMNET menu icon,
+  persists the `showInfoPanel` setting (default enabled), dispatches the same
+  event with key `showInfoPanel`, and shows or hides the HAMNET data panel.
+- **Settings menu:** contains measure distances, search, fullscreen, country
+  highlight, and the theme list. Country highlight is enabled by default; only
+  the literal value `"false"` disables it. The theme list is a radio list of `dark`,
   `positron`, `bright`, `liberty`, `openfreemap-dark`, `fiord`, and
   `pc7x-blue`; the default follows `prefers-color-scheme` (`positron` or
-  `dark`). Selecting an item calls `setRepeaterTheme` and persists the
-  selection in `localStorage` under `repeaters.theme`.
-- Clicking a menu item performs its action, closes the menu, and rerenders.
-  Menu buttons toggle open/closed state.
+  `dark`). Theme item titles are prefixed with the localized `Theme: ` label.
+  Selecting an item calls `setRepeaterTheme` and persists the selection in
+  `localStorage` under `repeaters.theme`.
+- Clicking a menu item performs its action and rerenders. Clicking an item in
+  the Layers menu keeps that menu open so toggles can be changed in sequence,
+  and clicking a theme in the Settings menu also keeps that menu open; other
+  menu items close their menu. Clicking the open menu button again or anywhere
+  outside the menu component or on empty header space closes the open menu.
+  Menu buttons toggle open/closed state. Rerenders preserve the scroll
+  position of the open menu's dropdown.
 - The header title shows `<CALLSIGN> LIVE` and switches to `<CALLSIGN> REC`
   while timeline history state is active for that repeater (including parrot
   playback). Changing repeaters resets it to `LIVE`.
 - Language buttons (`en`, `nl`, `de`) switch the active language and rerender
   the menu.
-- Fullscreen toggles the document root. On a mobile installed PWA, the map
-  fullscreen button is hidden and the map center button moves into its place.
+- Fullscreen toggles the document root. The map fullscreen button is always
+  shown, including on mobile installed PWAs.
 - Center map resets the view to the default and persists the current viewport.
-  Map type changes and map idle updates persist the view. View state is stored
-  per viewport; resizing or changing orientation restores the saved view for
-  that viewport or resets it after a short delay.
+  After selecting a search result or a site-info transmitter, the next Center
+  Map click instead restores the persisted view from before that selection for
+  the current viewport and resumes persistence, even if the originating plugin
+  was closed first. Multiple persistence-pausing sources are tracked
+  independently. While at least one source pauses persistence, the center
+  button icon flashes between white and red once per second. Manual map drags,
+  wheel/pinch zoom, double-click zoom, keyboard navigation, or zoom-control
+  clicks clear all pause sources and the pending Center Map restore snapshot,
+  so the manually chosen view is persisted normally. The pause sources, pending
+  Center Map restore snapshot, and paused current view are stored per repeater
+  in `sessionStorage`, so an application reload (including a service-worker
+  update reload) restores the paused view and pending restore without
+  overwriting the persisted `localStorage` view. Map type changes and map
+  movement updates persist the view after a one-second debounce while not
+  paused. View state is stored per viewport; resizing or changing orientation
+  restores the saved view for that viewport or resets it after a short delay.
 - Country highlight loads the Netherlands coverage boundary from
   `assets/data/nederland013.kml`, defaults enabled, and toggles through the map
   context. Theme and language changes refresh map styles and labels.

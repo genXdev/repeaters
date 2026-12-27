@@ -1,6 +1,11 @@
 import type { LatLon } from "../shared/RepeaterMapContext.js";
+import {
+  MeanEarthRadiusMeters,
+  bearingDegrees,
+  destinationPoint,
+  haversineDistanceMeters
+} from "../shared/RepeaterGeo.js";
 
-const EarthRadiusMeters: number = 6371008.8;
 const DegreesToRadians: number = Math.PI / 180;
 const RadiansToDegrees: number = 180 / Math.PI;
 
@@ -31,10 +36,6 @@ export interface MultilaterationOptions {
   includeClosed?: boolean;
 }
 
-function normalizeLongitude(longitude: number): number {
-  return ((longitude + 540) % 360) - 180;
-}
-
 function isValidLocation(location: LatLon | null | undefined): boolean {
   return Boolean(location) &&
     Number.isFinite(location!.lat) &&
@@ -43,43 +44,10 @@ function isValidLocation(location: LatLon | null | undefined): boolean {
     Math.abs(location!.lon) <= 180;
 }
 
-export function distanceMeters(first: LatLon, second: LatLon): number {
-  const dLat: number = (second.lat - first.lat) * DegreesToRadians;
-  const dLon: number = (second.lon - first.lon) * DegreesToRadians;
-  const h: number = Math.sin(dLat / 2) ** 2 +
-    Math.cos(first.lat * DegreesToRadians) *
-    Math.cos(second.lat * DegreesToRadians) *
-    Math.sin(dLon / 2) ** 2;
-  return 2 * EarthRadiusMeters * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
-}
-
-export function bearingDegrees(first: LatLon, second: LatLon): number {
-  const lat1: number = first.lat * DegreesToRadians;
-  const lat2: number = second.lat * DegreesToRadians;
-  const dLon: number = (second.lon - first.lon) * DegreesToRadians;
-  return Math.atan2(
-    Math.sin(dLon) * Math.cos(lat2),
-    Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon)) * RadiansToDegrees;
-}
-
-export function offsetLocation(origin: LatLon, distance: number, bearing: number): LatLon {
-  const lat1: number = origin.lat * DegreesToRadians;
-  const lon1: number = origin.lon * DegreesToRadians;
-  const angularDistance: number = distance / EarthRadiusMeters;
-  const heading: number = bearing * DegreesToRadians;
-  const lat2: number = Math.asin(Math.max(-1, Math.min(1,
-    Math.sin(lat1) * Math.cos(angularDistance) +
-    Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(heading))));
-  const lon2: number = lon1 + Math.atan2(
-    Math.sin(heading) * Math.sin(angularDistance) * Math.cos(lat1),
-    Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2));
-  return { lat: lat2 * RadiansToDegrees, lon: normalizeLongitude(lon2 * RadiansToDegrees) };
-}
-
 export function effectiveHorizonMeters(agl: number | undefined, targetAgl: number = 10): number | undefined {
   if (agl === undefined || targetAgl === undefined) return undefined;
   if (!Number.isFinite(agl) || !Number.isFinite(targetAgl) || agl < 0 || targetAgl < 0) return undefined;
-  const effectiveEarthRadius: number = EarthRadiusMeters * 4 / 3;
+  const effectiveEarthRadius: number = MeanEarthRadiusMeters * 4 / 3;
   return Math.sqrt(2 * effectiveEarthRadius * agl) + Math.sqrt(2 * effectiveEarthRadius * targetAgl);
 }
 
@@ -95,11 +63,11 @@ function solveMultilateration(
 ): { location?: LatLon; reason?: string } {
   const reference: LatLon = receivers[0].location;
   const toLocal = (location: LatLon): [number, number] => {
-    const distance: number = distanceMeters(reference, location);
+    const distance: number = haversineDistanceMeters(reference, location, MeanEarthRadiusMeters);
     const bearing: number = bearingDegrees(reference, location) * DegreesToRadians;
     return [distance * Math.sin(bearing), distance * Math.cos(bearing)];
   };
-  const fromLocal = (point: [number, number]): LatLon => offsetLocation(
+  const fromLocal = (point: [number, number]): LatLon => destinationPoint(
     reference,
     Math.hypot(point[0], point[1]),
     Math.atan2(point[0], point[1]) * RadiansToDegrees);
@@ -136,7 +104,7 @@ function solveMultilateration(
     const location: LatLon = fromLocal(point);
     return receivers.map((receiver): number => {
       const distanceEstimate: number = receiver.distanceEstimate ?? 0;
-      return (distanceMeters(location, receiver.location) - distanceEstimate) /
+      return (haversineDistanceMeters(location, receiver.location, MeanEarthRadiusMeters) - distanceEstimate) /
         Math.max(1e3, distanceEstimate * 0.15);
     });
   };
@@ -273,12 +241,12 @@ export function estimateMultilateration(
   if (count === 2) {
     const first: MultilaterationReceiver = participants[0];
     const second: MultilaterationReceiver = participants[1];
-    const separation: number = distanceMeters(first.location, second.location);
+    const separation: number = haversineDistanceMeters(first.location, second.location, MeanEarthRadiusMeters);
     if (separation < 1) return fail("Receiver locations coincide");
 
     const totalDistance: number = (first.distanceEstimate ?? 0) + (second.distanceEstimate ?? 0);
     const ratio: number = totalDistance > 0 ? (first.distanceEstimate ?? 0) / totalDistance : 0.5;
-    location = offsetLocation(first.location, separation * ratio, bearingDegrees(first.location, second.location));
+    location = destinationPoint(first.location, separation * ratio, bearingDegrees(first.location, second.location));
   } else {
     const result = solveMultilateration(participants);
     if (!result.location) return fail(result.reason ?? "No finite position solution");
@@ -286,7 +254,7 @@ export function estimateMultilateration(
   }
 
   const rmsMeters: number = Math.sqrt(participants.reduce((sum: number, receiver): number => {
-    const residual: number = distanceMeters(location as LatLon, receiver.location) - (receiver.distanceEstimate ?? 0);
+    const residual: number = haversineDistanceMeters(location as LatLon, receiver.location, MeanEarthRadiusMeters) - (receiver.distanceEstimate ?? 0);
     return sum + residual * residual;
   }, 0) / count);
 

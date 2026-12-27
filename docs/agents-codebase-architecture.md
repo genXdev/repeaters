@@ -52,20 +52,29 @@ Never hand-edit generated files; the generated-file list is in
 
 - Components extend `RepeaterSignalComponentBase` or
   `RepeaterMapPluginComponentBase`.
-- `RepeaterSignalClient` is a singleton client for the SharedWorker. Components
-  subscribe to worker topics and request APIs through it.
+- `RepeaterAPIClient` is the singleton UI-side client for the SharedWorker.
+  Components declare subscribed event topics and required feeds (`live`,
+  `aprs`, `hamnet`); the client aggregates demand per repeater with
+  reference-counted, idempotent subscriptions and routes worker messages to
+  consumers. Components request APIs through it.
+- All repeater API access belongs in the SharedWorker, except browser media
+  playback (WHEP/FLV/recording audio elements), which stays on the UI thread.
+- `RepeaterSignalWorker` keeps cached state and starts/stops per-repeater
+  services on demand: `live` (`events` SSE), `aprs` (`aprsEvents` SSE and
+  `aprsStations` snapshot), and `hamnet` (`RepeaterHamnetService`, shared
+  cached feed with 5-minute refresh). `applyAprsEventToState` keeps APRS
+  snapshot state current for QRV/QRT/track updates.
 - Map plugins attach and detach through the plugin lifecycle. Worker snapshots
   and events can arrive **before** the plugin is attached. Plugins must not
   access mount-time context before attach; guard access and buffer state/events
   until attached. See
   [feature-plugins.md](./feature-plugins.md).
-- `RepeaterSignalWorker` keeps cached live/APRS state and broadcasts events.
-  `applyAprsEventToState` keeps APRS snapshot state current for QRV/QRT/track
-  updates.
 - Current live event topics include `Voter:sql_state`, `Logic:transmit`,
   `EchoLink:is_receiving`, `Audio:level`, and `digital:session`. APRS topics
   are `Proxy:stationList`, `Proxy:qrvStation`, `Proxy:qrtStation`, and
   `Proxy:trackUpdate`. `EchoLink:clients` is handled if a backend emits it.
+  `hamnet-data` worker messages deliver validated HAMNET collections to
+  consumers demanding the `hamnet` feed.
 - Endpoint health is reported per repeater through `offlineEndpoints` in
   snapshots and `endpoint-status` worker messages; see
   [feature-map-status.md](./feature-map-status.md).

@@ -62,6 +62,12 @@ describes.
   already in `origin/main`; record the change in the current branch's section
   instead. Group entries for the same feature or change into one item; avoid
   duplicate sections and repeated bullets.
+- Treat the unmerged changelog section as the net change against `origin/main`,
+  not as a work log. Do not add separate entries for fixes or shortcomings of
+  features that the same unmerged section introduces (for example, “made search
+  respect Show only tracks” when the same section adds Show only tracks); fold
+  the finished behavior into that feature's entry. Reserve fix wording for
+  behavior that already exists in `origin/main` or an earlier merged release.
 - Every Markdown document except [changelog.md](./changelog.md) has a
   `## Contents` table of contents near the top with links to all internal
   sections. Update it whenever headings are added, renamed, moved, or removed.

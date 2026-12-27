@@ -6,6 +6,7 @@ import type {
 } from "../shared/RepeaterModels.js";
 import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import {
@@ -14,10 +15,13 @@ import {
   isRelocatedLocation
 } from "./PluginHelpers.js";
 import {
+  MeanEarthRadiusMeters,
+  destinationPoint,
+  haversineDistanceMeters
+} from "../shared/RepeaterGeo.js";
+import {
   computeDistanceEstimate,
-  distanceMeters,
-  estimateMultilateration,
-  offsetLocation
+  estimateMultilateration
 } from "./RepeaterMultilaterationMath.js";
 import type {
   MultilaterationEstimate,
@@ -44,6 +48,14 @@ const multilaterationStyles: string = `
 
 export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBase {
 
+  protected get subscribedTopics(): string[] {
+    return ["Voter:sql_state"];
+  }
+
+  protected get requiredFeeds(): RepeaterFeedId[] {
+    return ["live"];
+  }
+
   protected static get ownStyles(): ReadonlyArray<string> {
     return [multilaterationStyles];
   }
@@ -66,24 +78,23 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   private estimateTooltipPinned: boolean = false;
   private estimateLingerTimer: number = 0;
   private estimateFadeFrame: number = 0;
-  private mapClickUnsubscribe: (() => void) | null = null;
 
   protected render(): void {
     this.Shadow.replaceChildren();
   }
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
-    window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
-    window.addEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    this.mapClickUnsubscribe = context.map.onMapEvent("click", (payload?: { lat?: number; lon?: number }): void => {
+    this.onWindow(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.onWindow(RepeaterThemeEventName, this.onThemeChanged);
+    this.addPluginCleanup(context.map.onMapEvent("click", (payload?: { lat?: number; lon?: number }): void => {
       if (!this.estimateTooltipVisible) return;
       if (this.estimateLocation && payload &&
         typeof payload.lat === "number" && typeof payload.lon === "number" &&
-        distanceMeters({ lat: payload.lat, lon: payload.lon }, this.estimateLocation) <= EstimateCircleRadiusMeters) {
+        haversineDistanceMeters({ lat: payload.lat, lon: payload.lon }, this.estimateLocation, MeanEarthRadiusMeters) <= EstimateCircleRadiusMeters) {
         return;
       }
       this.hideEstimateTooltip();
-    });
+    }));
 
     const cached = this.getCachedState(this.repeaterId ?? "");
     if (cached) {
@@ -99,10 +110,6 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   }
 
   protected onPluginDetached(): void {
-    window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
-    window.removeEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    this.mapClickUnsubscribe?.();
-    this.mapClickUnsubscribe = null;
     if (this.drawTimer !== 0) {
       window.clearTimeout(this.drawTimer);
       this.drawTimer = 0;
@@ -290,12 +297,12 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
     const color: string = this.getEstimateColor();
     const halfLength: number = EstimateCircleRadiusMeters * EstimateCrosshairExtentFactor;
     const horizontalPath: LatLon[] = [
-      offsetLocation(location, halfLength, 90),
-      offsetLocation(location, halfLength, 270)
+      destinationPoint(location, halfLength, 90),
+      destinationPoint(location, halfLength, 270)
     ];
     const verticalPath: LatLon[] = [
-      offsetLocation(location, halfLength, 0),
-      offsetLocation(location, halfLength, 180)
+      destinationPoint(location, halfLength, 0),
+      destinationPoint(location, halfLength, 180)
     ];
 
     if (this.estimateCrosshairHorizontal === null) {

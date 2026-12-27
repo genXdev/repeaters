@@ -47,7 +47,8 @@ sidebar width.
 - Clicking a receiver signal or smart receiver-list row toggles its pin.
   Pinning persists across hover. Hover and pin clicks while a transmitter is
   selected are stored but do not change the background until the transmitter is
-  deselected.
+  deselected. Closing the smart receiver list clears the pinned receiver and
+  restores the automatic background.
 - During historical playback with available state, the historical active
   receiver comes from historical voter state and is used for the automatic
   background when no hover, pin, or manual transmitter overrides it. Live
@@ -55,7 +56,14 @@ sidebar width.
 - Selecting a transmitter applies its background and coverage overlay, keeps
   the previously selected coverage set when it belongs to the new transmitter
   or selects the first set, pans the map to the transmitter location (including
-  APRS relocation), and rerenders.
+  APRS relocation), and rerenders. Coverage overlay bounds are translated
+  through configured APRS relocations like the other map drawing plugins.
+  Selecting a transmitter pauses map position/zoom persistence while it is
+  selected, flashes the center button icon while paused, and marks the next
+  Center Map click to restore the persisted view from before the selection;
+  deselecting or detaching the plugin resumes persistence while keeping that
+  one-time Center Map restore behavior until Center Map is clicked or the user
+  manually moves or zooms the map.
 - Clicking the selected transmitter again deselects it, clears coverage,
   restores the automatic background, and rerenders.
 - A coverage-set dropdown appears when the selected transmitter has multiple
@@ -73,7 +81,8 @@ sidebar width.
   (`X`), next block (`A`), and prior block (`S`) controls.
 - Language changes rerender the sidebar content and smart values; background
   selection is preserved.
-- Site info is orientation-keyed: enabled by default only in landscape, with
-  enabled state stored separately for each orientation.
+- Site info is orientation-keyed: enabled by default in landscape and disabled
+  by default in portrait, with enabled state stored separately for each
+  orientation.
 - Detaching removes listeners, clears hover/pinned state, and removes the
   coverage overlay.

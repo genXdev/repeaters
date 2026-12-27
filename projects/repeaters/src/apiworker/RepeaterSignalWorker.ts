@@ -9,12 +9,18 @@ import type {
   RepeaterProfile,
   RepeaterRegistryFile
 } from "../typescript/shared/RepeaterModels.js";
-import type { WorkerRequestMethod, WorkerResponse } from "../typescript/shared/RepeaterWorkerProtocol.js";
+import type { RepeaterFeedId, WorkerRequestMethod, WorkerResponse } from "../typescript/shared/RepeaterWorkerProtocol.js";
+import type { HamnetFeatureCollection } from "../typescript/shared/HamnetGeoJson.js";
+import {
+  aprsStationMatchesSymbol,
+  getAprsBaseCall
+} from "../typescript/shared/RepeaterAprs.js";
 import { RepeaterConfigSource } from "../typescript/shared/RepeaterConfigLoader.js";
 import { buildRepeaterEndpointUrl } from "../typescript/shared/RepeaterUrlBuilder.js";
 import { AprsFeedConnection } from "./AprsFeedConnection.js";
 import { RepeaterApiClient } from "./RepeaterApiClient.js";
 import { RepeaterEndpointStatusTracker } from "./RepeaterEndpointStatusTracker.js";
+import { RepeaterHamnetService } from "./RepeaterHamnetService.js";
 import { RepeaterHistoryService } from "./RepeaterHistoryService.js";
 import { RepeaterLiveConnection } from "./RepeaterLiveConnection.js";
 import { RepeaterWorkerSession } from "./RepeaterWorkerSession.js";
@@ -28,18 +34,11 @@ interface RepeaterRuntime {
   historyService: RepeaterHistoryService;
   liveConnection: RepeaterLiveConnection;
   aprsConnection: AprsFeedConnection | null;
+  aprsSnapshotController: AbortController | null;
+  hamnetService: RepeaterHamnetService | null;
+  hamnetData: { collection: HamnetFeatureCollection; receivedAt: number } | null;
   endpointStatus: RepeaterEndpointStatusTracker;
   state: RepeaterCachedState;
-}
-
-function aprsSymbolTypeKey(position: any): string {
-  return (position?.symA ? "A" : "P") + "|" + String(position?.symC ?? "") + "|" + String(position?.symO ?? "");
-}
-
-function aprsStationMatchesSymbol(station: any, position: any): boolean {
-  const positions: any[] | undefined = station?.pos;
-  if (!Array.isArray(positions) || positions.length === 0) return false;
-  return aprsSymbolTypeKey(positions[positions.length - 1]) === aprsSymbolTypeKey(position);
 }
 
 export class RepeaterSignalWorker {
@@ -134,42 +133,63 @@ export class RepeaterSignalWorker {
   }
 
   public handleRepeaterSubscribed(repeaterId: string): void {
-    const runtime: RepeaterRuntime | undefined = this.repeaters.get(repeaterId);
-    if (!runtime) return;
-
-    this.ensureRepeaterConnections(runtime);
+    this.refreshRepeaterServices(repeaterId);
   }
 
   public handleRepeaterUnsubscribed(repeaterId: string): void {
-    this.refreshRepeaterConnections(repeaterId);
+    this.refreshRepeaterServices(repeaterId);
   }
 
   public touchSession(session: RepeaterWorkerSession): void {
     this.sessions.add(session);
   }
 
-  private ensureRepeaterConnections(runtime: RepeaterRuntime): void {
-    runtime.liveConnection.start();
-    this.ensureAprsConnection(runtime);
+  public sendCachedHamnetData(session: RepeaterWorkerSession, repeaterId: string): void {
+    const runtime: RepeaterRuntime | undefined = this.repeaters.get(repeaterId);
+    if (!runtime || !runtime.hamnetData || !session.hasFeedSubscription(repeaterId, "hamnet")) return;
+    session.sendHamnetData(repeaterId, runtime.hamnetData.collection, runtime.hamnetData.receivedAt);
   }
 
-  private refreshRepeaterConnections(repeaterId: string): void {
+  private hasFeedSubscription(repeaterId: string, feed: RepeaterFeedId): boolean {
+    for (const session of this.sessions) {
+      if (session.hasFeedSubscription(repeaterId, feed)) return true;
+    }
+
+    return false;
+  }
+
+  private refreshRepeaterServices(repeaterId: string): void {
     const runtime: RepeaterRuntime | undefined = this.repeaters.get(repeaterId);
     if (!runtime) return;
 
-    for (const session of this.sessions) {
-      if (session.hasRepeaterSubscription(repeaterId)) {
-        this.ensureRepeaterConnections(runtime);
-        return;
-      }
+    if (!this.hasRepeaterSubscription(repeaterId)) {
+      runtime.liveConnection.stop();
+      runtime.state.live = undefined;
+      this.stopAprsService(runtime);
+      this.stopHamnetService(runtime);
+      runtime.endpointStatus.reset();
+      return;
     }
 
-    runtime.liveConnection.stop();
-    if (runtime.aprsConnection !== null) {
-      runtime.aprsConnection.stop();
-      runtime.aprsConnection = null;
+    if (this.hasFeedSubscription(repeaterId, "live")) {
+      runtime.liveConnection.start();
+    } else {
+      runtime.liveConnection.stop();
+      runtime.state.live = undefined;
+      runtime.endpointStatus.clearEndpoint("events");
     }
-    runtime.endpointStatus.reset();
+
+    if (this.hasFeedSubscription(repeaterId, "aprs")) {
+      this.startAprsService(runtime);
+    } else {
+      this.stopAprsService(runtime);
+    }
+
+    if (this.hasFeedSubscription(repeaterId, "hamnet")) {
+      runtime.hamnetService?.start();
+    } else {
+      this.stopHamnetService(runtime);
+    }
   }
 
   private pruneExpiredSessions(): void {
@@ -178,12 +198,12 @@ export class RepeaterSignalWorker {
       if (!session.isExpired(nowMilliseconds)) continue;
       this.sessions.delete(session);
       for (const repeaterId of session.clearSubscriptions()) {
-        this.refreshRepeaterConnections(repeaterId);
+        this.refreshRepeaterServices(repeaterId);
       }
     }
   }
 
-  private ensureAprsConnection(runtime: RepeaterRuntime): void {
+  private startAprsService(runtime: RepeaterRuntime): void {
     if (runtime.aprsConnection !== null || !runtime.entry.endpoints.aprsEvents) return;
 
     const entry: RepeaterConfigEntry = runtime.entry;
@@ -212,6 +232,38 @@ export class RepeaterSignalWorker {
     }
   }
 
+  private stopAprsService(runtime: RepeaterRuntime): void {
+    runtime.aprsSnapshotController?.abort();
+    runtime.aprsSnapshotController = null;
+    if (runtime.aprsConnection !== null) {
+      runtime.aprsConnection.stop();
+      runtime.aprsConnection = null;
+    }
+    runtime.state.aprs = undefined;
+    runtime.endpointStatus.clearEndpoint("aprsEvents");
+    runtime.endpointStatus.clearEndpoint("aprsStations");
+  }
+
+  private stopHamnetService(runtime: RepeaterRuntime): void {
+    runtime.hamnetService?.stop();
+    runtime.hamnetData = null;
+    runtime.endpointStatus.clearEndpoint("hamnet");
+  }
+
+  private handleHamnetData(
+    runtime: RepeaterRuntime,
+    collection: HamnetFeatureCollection,
+    receivedAt: number
+  ): void {
+    runtime.hamnetData = { collection: collection, receivedAt: receivedAt };
+    const repeaterId: string = runtime.entry.id;
+    for (const session of this.sessions) {
+      if (session.hasFeedSubscription(repeaterId, "hamnet")) {
+        session.sendHamnetData(repeaterId, collection, receivedAt);
+      }
+    }
+  }
+
   private async initializeCore(applicationRoot: string): Promise<void> {
     this.applicationRoot = applicationRoot;
 
@@ -223,7 +275,7 @@ export class RepeaterSignalWorker {
     for (const entry of registry.repeaters) {
       const state: RepeaterCachedState = {
         repeaterId: entry.id,
-        connection: { live: "connecting" },
+        connection: { live: "disconnected" },
         offlineEndpoints: []
       };
       const endpointStatus = new RepeaterEndpointStatusTracker(
@@ -251,7 +303,7 @@ export class RepeaterSignalWorker {
               endpointStatus.reportSuccess("events");
             } else if (
               (connectionState.live === "disconnected" || connectionState.live === "error") &&
-              this.hasRepeaterSubscription(entry.id)
+              this.hasFeedSubscription(entry.id, "live")
             ) {
               endpointStatus.reportFailure("events");
             }
@@ -260,15 +312,31 @@ export class RepeaterSignalWorker {
         }
       );
 
-      this.repeaters.set(entry.id, {
+      const runtime: RepeaterRuntime = {
         entry: entry,
         apiClient: apiClient,
         historyService: historyService,
         liveConnection: liveConnection,
         aprsConnection: null,
+        aprsSnapshotController: null,
+        hamnetService: null,
+        hamnetData: null,
         endpointStatus: endpointStatus,
         state: state
+      };
+      runtime.hamnetService = new RepeaterHamnetService(applicationRoot, entry, {
+        onData: (collection: HamnetFeatureCollection, receivedAt: number): void => {
+          this.handleHamnetData(runtime, collection, receivedAt);
+        },
+        onConnectionChanged: (connected: boolean): void => {
+          if (connected) {
+            endpointStatus.reportSuccess("hamnet");
+          } else {
+            endpointStatus.reportFailure("hamnet");
+          }
+        }
       });
+      this.repeaters.set(entry.id, runtime);
     }
 
     setInterval((): void => {
@@ -287,32 +355,38 @@ export class RepeaterSignalWorker {
   }
 
   private async loadAprsSnapshot(runtime: RepeaterRuntime, url: string): Promise<void> {
+    runtime.aprsSnapshotController?.abort();
     const abortController: AbortController = new AbortController();
+    runtime.aprsSnapshotController = abortController;
     const timeoutHandle: ReturnType<typeof setTimeout> = setTimeout((): void => {
       abortController.abort();
     }, AprsSnapshotTimeoutMilliseconds);
     const state: RepeaterCachedState = runtime.state;
+    const cancelled = (): boolean => runtime.aprsSnapshotController !== abortController;
 
     try {
       const response: Response = await fetch(url, {
         cache: "no-store",
         signal: abortController.signal
       });
+      if (cancelled()) return;
       if (!response.ok) {
         runtime.endpointStatus.reportFailure("aprsStations");
         return;
       }
 
       const payload: any = await response.json();
+      if (cancelled()) return;
       runtime.endpointStatus.reportSuccess("aprsStations");
       if (!payload || typeof payload.event !== "string") return;
 
       this.applyAprsEventToState(state, payload.event, payload);
       this.broadcastEvent(state.repeaterId, payload.event, payload, Date.now());
     } catch (error) {
-      runtime.endpointStatus.reportFailure("aprsStations");
+      if (!cancelled()) runtime.endpointStatus.reportFailure("aprsStations");
     } finally {
       clearTimeout(timeoutHandle);
+      if (!cancelled()) runtime.aprsSnapshotController = null;
     }
   }
 
@@ -338,9 +412,9 @@ export class RepeaterSignalWorker {
     const aprs: any = state.aprs;
 
     if (topic === "Proxy:qrvStation" && typeof payload.station === "string") {
-      const baseCall: string = payload.station.split("-")[0].toUpperCase();
+      const baseCall: string = getAprsBaseCall(payload.station).toUpperCase();
       if (!(aprs.aprsQrvList ?? []).some((entry: any): boolean =>
-        String(entry.call).split("-")[0].toUpperCase() === baseCall)) {
+        getAprsBaseCall(String(entry.call)).toUpperCase() === baseCall)) {
         aprs.aprsQrvList = [...(aprs.aprsQrvList ?? []), {
           call: payload.station,
           mom: Date.now(),
@@ -351,11 +425,11 @@ export class RepeaterSignalWorker {
     }
 
     if (topic === "Proxy:qrtStation" && typeof payload.station === "string") {
-      const baseCall: string = payload.station.split("-")[0].toUpperCase();
+      const baseCall: string = getAprsBaseCall(payload.station).toUpperCase();
       aprs.aprsQrvList = (aprs.aprsQrvList ?? []).filter((entry: any): boolean =>
-        String(entry.call).split("-")[0].toUpperCase() !== baseCall);
+        getAprsBaseCall(String(entry.call)).toUpperCase() !== baseCall);
       aprs.aprsTrackedList = (aprs.aprsTrackedList ?? []).filter((entry: any): boolean =>
-        String(entry.call).split("-")[0].toUpperCase() !== baseCall);
+        getAprsBaseCall(String(entry.call)).toUpperCase() !== baseCall);
       return;
     }
 

@@ -89,9 +89,30 @@ export const measurePluginStyles: string = mapPluginPanelStyles + `
 export const searchPluginStyles: string = mapPluginPanelStyles + `
 :host {
     left: calc(var(--repeater-site-info-width, 0em) + 0.6em);
-    top: calc(50% - var(--repeater-timeline-height, 0em) / 2);
-    transform: translateY(-50%);
+    top: max(
+        calc(25% - var(--repeater-timeline-height, 0em) / 4),
+        calc(var(--repeater-map-status-top, 0.6em) + 4em)
+    );
+    bottom: max(
+        calc(var(--repeater-timeline-height, 0em) * 1.5 + 1em),
+        var(--repeater-hamnet-reserved-height, 0em)
+    );
+    display: flex;
+    flex-direction: column;
     max-width: 240px;
+}
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: 0;
+    max-height: 100%;
+}
+
+.panel-title,
+.search-row {
+    flex: 0 0 auto;
 }
 
 .search-row {
@@ -102,7 +123,13 @@ export const searchPluginStyles: string = mapPluginPanelStyles + `
 
 .search-input {
     flex: 1 1 auto;
+    width: 12em;
     min-width: 0;
+}
+
+:host(.site-info-mobile) .search-input {
+    flex: 0 1 auto;
+    width: 7em;
 }
 
 .search-button,
@@ -122,9 +149,23 @@ export const searchPluginStyles: string = mapPluginPanelStyles + `
     background-color: var(--repeater-color-panel-hover);
 }
 
+.search-icon {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background-color: currentColor;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: contain;
+    mask-size: contain;
+}
+
 .results {
+    flex: 0 1 auto;
+    min-height: 0;
     margin-top: 4px;
-    max-height: 180px;
     overflow-y: auto;
 }
 
@@ -137,7 +178,8 @@ export const searchPluginStyles: string = mapPluginPanelStyles + `
     padding: 2px 4px;
 }
 
-.result:hover {
+.result:hover,
+.result.active {
     background-color: var(--repeater-color-panel-hover);
 }
 `;

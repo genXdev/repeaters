@@ -2,69 +2,17 @@ import type { LatLon } from "../shared/RepeaterMapContext.js";
 import type {
   AprsPosition,
   AprsRelocation,
+  AprsTrackedStation,
   BarOffset,
+  MapBounds,
   RepeaterInfoResponse
 } from "../shared/RepeaterModels.js";
 import type { ResolvedRepeaterProfile } from "../shared/RepeaterProfileService.js";
-
-export function computeSphericalOffset(origin: LatLon, distanceMeters: number, headingDegrees: number): LatLon {
-  const earthRadius: number = 6378137;
-  const toRadians: (value: number) => number = (value: number): number => value * Math.PI / 180;
-  const toDegrees: (value: number) => number = (value: number): number => value * 180 / Math.PI;
-  const angularDistance: number = distanceMeters / earthRadius;
-  const heading: number = toRadians(headingDegrees);
-  const lat1: number = toRadians(origin.lat);
-  const lon1: number = toRadians(origin.lon);
-
-  const lat2: number = Math.asin(
-    Math.sin(lat1) * Math.cos(angularDistance) +
-    Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(heading));
-  const lon2: number = lon1 + Math.atan2(
-    Math.sin(heading) * Math.sin(angularDistance) * Math.cos(lat1),
-    Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2));
-
-  return { lat: toDegrees(lat2), lon: toDegrees(lon2) };
-}
+import { haversineDistanceMeters, wgs84DestinationPoint } from "../shared/RepeaterGeo.js";
 
 export function applyBarOffset(origin: LatLon, offset: BarOffset | null | undefined): LatLon {
   if (!offset || !(offset.distanceMeters > 0) || !offset.moveIt) return origin;
-  return computeSphericalOffset(origin, offset.distanceMeters, offset.heading ?? 0);
-}
-
-export function computeSphericalHeading(from: LatLon, to: LatLon): number {
-  const toRadians: (value: number) => number = (value: number): number => value * Math.PI / 180;
-  const toDegrees: (value: number) => number = (value: number): number => value * 180 / Math.PI;
-  const lat1: number = toRadians(from.lat);
-  const lat2: number = toRadians(to.lat);
-  const dLon: number = toRadians(to.lon - from.lon);
-  const y: number = Math.sin(dLon) * Math.cos(lat2);
-  const x: number = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-  return (toDegrees(Math.atan2(y, x)) + 360) % 360;
-}
-
-export function computeSphericalDistanceMeters(from: LatLon, to: LatLon): number {
-  const earthRadius: number = 6378137;
-  const toRadians: (value: number) => number = (value: number): number => value * Math.PI / 180;
-  const dLat: number = toRadians(to.lat - from.lat);
-  const dLon: number = toRadians(to.lon - from.lon);
-  const lat1: number = toRadians(from.lat);
-  const lat2: number = toRadians(to.lat);
-  const h: number = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return 2 * earthRadius * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-export function haversineDistanceMeters(a: LatLon, b: LatLon): number {
-  const earthRadiusMeters: number = 6371000;
-  const toRadians: (value: number) => number = (value: number): number => value * Math.PI / 180;
-  const dLat: number = toRadians(b.lat - a.lat);
-  const dLon: number = toRadians(b.lon - a.lon);
-  const lat1: number = toRadians(a.lat);
-  const lat2: number = toRadians(b.lat);
-  const h: number = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-
-  return 2 * earthRadiusMeters * Math.asin(Math.sqrt(h));
+  return wgs84DestinationPoint(origin, offset.distanceMeters, offset.heading ?? 0);
 }
 
 export function getReceiverLocation(
@@ -184,6 +132,13 @@ export function translateRelocatedLocation(profile: ResolvedRepeaterProfile, loc
   return { lat: lat, lon: lon };
 }
 
+export function translateRelocatedBounds(profile: ResolvedRepeaterProfile, bounds: MapBounds): MapBounds {
+  return {
+    southWest: translateRelocatedLocation(profile, bounds.southWest),
+    northEast: translateRelocatedLocation(profile, bounds.northEast)
+  };
+}
+
 export function isRelocatedLocation(profile: ResolvedRepeaterProfile, location: LatLon): boolean {
   const translated: LatLon = translateRelocatedLocation(profile, location);
   return translated.lat !== location.lat || translated.lon !== location.lon;
@@ -192,6 +147,29 @@ export function isRelocatedLocation(profile: ResolvedRepeaterProfile, location: 
 export function translateAprsPosition(profile: ResolvedRepeaterProfile, position: AprsPosition): AprsPosition {
   const translated: LatLon = translateRelocatedLocation(profile, { lat: position.lat, lon: position.lon });
   return { ...position, lat: translated.lat, lon: translated.lon };
+}
+
+export function applyAprsTrackUpdatePosition(
+  profile: ResolvedRepeaterProfile,
+  station: AprsTrackedStation,
+  position: AprsPosition,
+  reset?: boolean
+): void {
+  const translated: AprsPosition = translateAprsPosition(profile, position);
+  if (reset) {
+    station.pos = [position];
+  } else if (position.repl && station.pos.length > 0) {
+    station.pos[station.pos.length - 1] = position;
+  } else {
+    if (station.pos.length > 1) {
+      const previous: AprsPosition = translateAprsPosition(profile, station.pos[station.pos.length - 1]);
+      if (haversineDistanceMeters(previous, translated) >= 15000) {
+        station.pos = [];
+      }
+    }
+    station.pos.push(position);
+  }
+  station.mom = translated.mom;
 }
 
 export function formatFrequencyMhz(hz: number): string {

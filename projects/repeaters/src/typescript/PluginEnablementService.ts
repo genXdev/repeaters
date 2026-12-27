@@ -45,7 +45,7 @@ export class PluginEnablementService {
     orientation: RepeaterLayoutOrientation,
     defaultEnabled: boolean
   ): boolean {
-    const persisted = this.getSetting<unknown>(pluginId, "enabled." + orientation, undefined);
+    const persisted = this.getSettingForOrientation<unknown>(pluginId, "enabled", orientation, undefined);
     return typeof persisted === "boolean" ? persisted : defaultEnabled;
   }
 
@@ -54,7 +54,7 @@ export class PluginEnablementService {
     orientation: RepeaterLayoutOrientation,
     enabled: boolean
   ): void {
-    this.setSetting(pluginId, "enabled." + orientation, enabled);
+    this.setSettingForOrientation(pluginId, "enabled", orientation, enabled);
   }
 
   public static getSetting<TValue>(pluginId: string, key: string, defaultValue: TValue): TValue {
@@ -68,5 +68,23 @@ export class PluginEnablementService {
     current.settings = { ...(current.settings ?? {}), [key]: value };
     state[pluginId] = current;
     this.writeState(state);
+  }
+
+  public static getSettingForOrientation<TValue>(
+    pluginId: string,
+    key: string,
+    orientation: RepeaterLayoutOrientation,
+    defaultValue: TValue
+  ): TValue {
+    return this.getSetting<TValue>(pluginId, key + "." + orientation, defaultValue);
+  }
+
+  public static setSettingForOrientation(
+    pluginId: string,
+    key: string,
+    orientation: RepeaterLayoutOrientation,
+    value: unknown
+  ): void {
+    this.setSetting(pluginId, key + "." + orientation, value);
   }
 }

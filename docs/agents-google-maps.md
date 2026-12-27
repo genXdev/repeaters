@@ -26,7 +26,8 @@ or map options.
   Provider-specific code belongs in the owning provider or style adapter.
 - Keep both providers behaviorally aligned: same overlay semantics and
   stacking order, same default view (fitted to the Netherlands KML bounds plus
-  always-visible logo overlays), same theme list, top-right zoom controls with
+  always-visible logo overlays, with the western boundary extended by 20 km),
+  same theme list, top-right zoom controls with
   matching placement, and overlays clear of panels and buttons. See
   [feature-map-providers.md](./feature-map-providers.md).
 - Do not introduce deprecated APIs; use the documented context/overlay

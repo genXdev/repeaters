@@ -2,6 +2,7 @@ import { h } from "../../../../../shared/typescript/AppComponents/jsxRuntime.js"
 import type { AudioLevelEvent, TelemetryState } from "../shared/RepeaterModels.js";
 import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { subscribeRepeaterAudioLevels } from "../RepeaterAudioLevelMeter.js";
@@ -53,6 +54,14 @@ const zeroLevel: AudioLevelEvent = {
 
 export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
 
+  protected get subscribedTopics(): string[] {
+    return ["Audio:level"];
+  }
+
+  protected get requiredFeeds(): RepeaterFeedId[] {
+    return ["live"];
+  }
+
   protected static get ownStyles(): ReadonlyArray<string> {
     return [audioLevelsStyles];
   }
@@ -86,9 +95,9 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
     this.meterUnsubscribe = subscribeRepeaterAudioLevels(this.onMeasuredLevel);
-    window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
-    window.addEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    window.addEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
+    this.onWindow(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.onWindow(RepeaterThemeEventName, this.onThemeChanged);
+    this.onWindow(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
     this.scheduleAudioLevelStatusCheck();
     this.resizeHandler = (): void => {
       if (this.resizeFrame) return;
@@ -97,8 +106,8 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
         this.draw();
       });
     };
-    window.addEventListener("resize", this.resizeHandler);
-    window.addEventListener("orientationchange", this.resizeHandler);
+    this.onWindow("resize", this.resizeHandler);
+    this.onWindow("orientationchange", this.resizeHandler);
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver(this.resizeHandler);
       this.resizeObserver.observe(this);
@@ -108,20 +117,13 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
   protected onPluginDetached(): void {
     this.meterUnsubscribe?.();
     this.meterUnsubscribe = null;
-    window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
-    window.removeEventListener(RepeaterThemeEventName, this.onThemeChanged);
-    window.removeEventListener(RepeaterAudioStreamChangedEventName, this.onAudioStreamChanged);
     this.clearAudioLevelStatusTimer();
     this.setAudioLevelOffline(false);
     this.historical = false;
     this.meterActive = false;
     this.lastHistoricalLevel = null;
     this.lastLiveLevelAt = null;
-    if (this.resizeHandler) {
-      window.removeEventListener("resize", this.resizeHandler);
-      window.removeEventListener("orientationchange", this.resizeHandler);
-      this.resizeHandler = null;
-    }
+    this.resizeHandler = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     if (this.resizeFrame) {
@@ -287,22 +289,34 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
     context.fillRect(0, 0, width, height);
 
     const fontSize: number = Math.max(10, Math.round(height / 9));
-    const labelRight: number = Math.round(fontSize * 7.2);
-    const barLeft: number = Math.round(fontSize * 8.4);
-    const valueWidth: number = Math.round(fontSize * 9.5);
-    const barRight: number = Math.max(barLeft + 40, width - valueWidth);
-    const barWidth: number = barRight - barLeft;
     const barHeight: number = Math.max(8, Math.round(height * 0.15));
     const avgY: number = Math.round(height * 0.24);
     const peakY: number = Math.round(height * 0.53);
     const scaleY: number = Math.round(height - fontSize * 1.05);
+    const edgePadding: number = Math.max(2, Math.round(fontSize * 0.2));
+    const labelGap: number = Math.max(2, Math.round(fontSize * 0.35));
+    const hostFontSize: number = parseFloat(getComputedStyle(this).fontSize);
+    const outerPadding: number = edgePadding +
+      Math.round(Number.isFinite(hostFontSize) && hostFontSize > 0 ? hostFontSize : 16);
 
     context.font = Math.round(fontSize * 0.85) + "px Verdana";
+    const labelWidth: number = Math.ceil(Math.max(
+      context.measureText("rms").width,
+      context.measureText("peak").width));
+    const valueWidth: number = Math.ceil(Math.max(
+      context.measureText("-60.0 dBFS").width,
+      context.measureText("−∞ dBFS").width));
+    const labelRight: number = outerPadding + labelWidth;
+    const barLeft: number = labelRight + labelGap;
+    const valueRight: number = width - outerPadding;
+    const barRight: number = Math.max(barLeft + 40, valueRight - valueWidth - labelGap);
+    const barWidth: number = barRight - barLeft;
+
     context.textBaseline = "middle";
     context.textAlign = "right";
     context.fillStyle = textColor;
-    context.fillText("Rms", labelRight, avgY + barHeight / 2);
-    context.fillText("Peak", labelRight, peakY + barHeight / 2);
+    context.fillText("rms", labelRight, avgY + barHeight / 2);
+    context.fillText("peak", labelRight, peakY + barHeight / 2);
 
     const drawBar = (y: number, value: number, showHold: boolean): void => {
       const normalized: number = Math.max(0, Math.min(1, value / maxValue));
@@ -332,10 +346,10 @@ export class RepeaterAudioLevelsPlugin extends RepeaterMapPluginComponentBase {
         context.stroke();
       }
 
-      context.textAlign = "left";
+      context.textAlign = "right";
       context.fillStyle = textColor;
       const valueText: string = normalized > 0 ? db.toFixed(1) + " dBFS" : "−∞ dBFS";
-      context.fillText(valueText, barRight + Math.round(fontSize * 0.8), y + barHeight / 2);
+      context.fillText(valueText, valueRight, y + barHeight / 2);
     };
 
     drawBar(avgY, this.levelAvg, false);

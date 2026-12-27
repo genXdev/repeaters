@@ -7,16 +7,14 @@ import type {
 import { RepeaterMapPluginComponentBase, RepeaterPluginSettingChangedEventName } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
 import { PluginEnablementService } from "../PluginEnablementService.js";
-import { buildRepeaterEndpointUrl } from "../shared/RepeaterUrlBuilder.js";
-import { getApplicationRoot } from "../shared/RepeaterProfileService.js";
 import { translateRepeater } from "../RepeaterTranslations.js";
-import { setRepeaterClientEndpointOffline } from "../RepeaterEndpointStatus.js";
+import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import {
+  createHamnetLocationSource,
   filterHamnetFeatures,
   getLineAnchor,
   getLinePath,
-  getPointAnchor,
-  parseHamnetGeoJson
+  getPointAnchor
 } from "../shared/HamnetGeoJson.js";
 import type {
   HamnetFeature,
@@ -27,9 +25,8 @@ import type {
 
 const HamnetPluginId: string = "hamnetLayerProvider";
 const HamnetShowAllSettingKey: string = "showAll";
-const HamnetRefreshMilliseconds: number = 300000;
+const HamnetShowInfoPanelSettingKey: string = "showInfoPanel";
 const HamnetStaleMilliseconds: number = 900000;
-const HamnetFetchTimeoutMilliseconds: number = 15000;
 const HamnetLineZIndex: number = 50;
 const HamnetPointZIndex: number = 60;
 const HamnetSiteRadiusPixels: number = 5;
@@ -152,20 +149,19 @@ function formatTemplate(template: string, values: Record<string, string | number
 
 export class RepeaterHamnetPlugin extends RepeaterMapPluginComponentBase {
 
+  protected get requiredFeeds(): RepeaterFeedId[] {
+    return ["hamnet"];
+  }
+
   protected static get ownStyles(): ReadonlyArray<string> {
     return [hamnetStyles];
   }
 
-  private attachedRepeaterId: string | null = null;
   private collection: HamnetFeatureCollection | null = null;
   private filtered: HamnetFilterResult | null = null;
   private stale: boolean = false;
   private showAll: boolean = false;
-  private disposed: boolean = false;
-  private requestGeneration: number = 0;
-  private fetchController: AbortController | null = null;
-  private fetchTimeout: number = 0;
-  private refreshTimer: number = 0;
+  private showInfoPanel: boolean = true;
   private hideSuppressTimer: number = 0;
   private suppressMapClickHide: boolean = false;
   private hoveredFeature: HamnetFeature | null = null;
@@ -173,7 +169,6 @@ export class RepeaterHamnetPlugin extends RepeaterMapPluginComponentBase {
   private mapMarkers: IMapMarker[] = [];
   private mapPolylines: IMapPolyline[] = [];
   private mapListeners: Array<() => void> = [];
-  private mapEventUnsubscribes: Array<() => void> = [];
   private tooltipOverlay: IMapDomOverlay | null = null;
   private tooltipElement: HTMLElement | null = null;
   private tooltipTextElement: HTMLElement | null = null;
@@ -234,51 +229,32 @@ export class RepeaterHamnetPlugin extends RepeaterMapPluginComponentBase {
   }
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
-    this.disposed = false;
-    this.attachedRepeaterId = context.entry.id;
     this.showAll = PluginEnablementService.getSetting<boolean>(HamnetPluginId, HamnetShowAllSettingKey, false) === true;
-    window.addEventListener("repeater-language-changed", this.onLanguageChanged);
-    window.addEventListener(RepeaterPluginSettingChangedEventName, this.onPluginSettingChanged);
+    this.showInfoPanel = PluginEnablementService.getSetting<boolean>(
+      HamnetPluginId, HamnetShowInfoPanelSettingKey, true) === true;
+    this.onWindow("repeater-language-changed", this.onLanguageChanged);
+    this.onWindow(RepeaterPluginSettingChangedEventName, this.onPluginSettingChanged);
 
-    this.mapEventUnsubscribes.push(context.map.onMapEvent("mousemove", (payload?: { lat?: number; lon?: number }): void => {
+    this.addPluginCleanup(context.map.onMapEvent("mousemove", (payload?: { lat?: number; lon?: number }): void => {
       if (!payload || typeof payload.lat !== "number" || typeof payload.lon !== "number") return;
       this.lastCursor = { lat: payload.lat, lon: payload.lon };
       if (this.hoveredFeature !== null) {
         this.tooltipOverlay?.setPosition(payload.lat, payload.lon);
       }
     }));
-    this.mapEventUnsubscribes.push(context.map.onMapEvent("click", (): void => {
+    this.addPluginCleanup(context.map.onMapEvent("click", (): void => {
       if (this.suppressMapClickHide) return;
       this.hidePopup();
     }));
 
     this.updateStatus();
-    void this.fetchHamnet();
   }
 
   protected onPluginDetached(): void {
-    this.disposed = true;
-    this.requestGeneration++;
-    this.fetchController?.abort();
-    this.fetchController = null;
-    if (this.fetchTimeout !== 0) {
-      window.clearTimeout(this.fetchTimeout);
-      this.fetchTimeout = 0;
-    }
-    if (this.refreshTimer !== 0) {
-      window.clearTimeout(this.refreshTimer);
-      this.refreshTimer = 0;
-    }
     if (this.hideSuppressTimer !== 0) {
       window.clearTimeout(this.hideSuppressTimer);
       this.hideSuppressTimer = 0;
     }
-    window.removeEventListener("repeater-language-changed", this.onLanguageChanged);
-    window.removeEventListener(RepeaterPluginSettingChangedEventName, this.onPluginSettingChanged);
-
-    for (const unsubscribe of this.mapEventUnsubscribes) unsubscribe();
-    this.mapEventUnsubscribes = [];
-
     this.lastCursor = null;
     this.hideTooltip();
     this.hidePopup();
@@ -292,11 +268,6 @@ export class RepeaterHamnetPlugin extends RepeaterMapPluginComponentBase {
     this.popupContentElement = null;
 
     this.clearMapFeatures();
-
-    if (this.attachedRepeaterId !== null) {
-      setRepeaterClientEndpointOffline(this.attachedRepeaterId, "hamnet", false);
-      this.attachedRepeaterId = null;
-    }
   }
 
   private onLanguageChanged = (): void => {
@@ -305,8 +276,15 @@ export class RepeaterHamnetPlugin extends RepeaterMapPluginComponentBase {
 
   private onPluginSettingChanged = (event: Event): void => {
     const detail: any = (event as CustomEvent).detail;
-    if (!detail || detail.pluginId !== HamnetPluginId || detail.key !== HamnetShowAllSettingKey) return;
+    if (!detail || detail.pluginId !== HamnetPluginId) return;
     const nextValue: boolean = Boolean(detail.value);
+    if (detail.key === HamnetShowInfoPanelSettingKey) {
+      if (nextValue === this.showInfoPanel) return;
+      this.showInfoPanel = nextValue;
+      this.updateStatus();
+      return;
+    }
+    if (detail.key !== HamnetShowAllSettingKey) return;
     if (nextValue === this.showAll) return;
     this.showAll = nextValue;
     if (this.collection !== null && this.isPluginAttached) {
@@ -317,71 +295,23 @@ export class RepeaterHamnetPlugin extends RepeaterMapPluginComponentBase {
   };
 
   private getLocationSource(): HamnetLocationSource {
-    const rawProfile = this.pluginContext.profile.raw;
-    const info = this.pluginContext.info;
-    return {
-      rxlist: rawProfile.rxlist ?? info.rxlist,
-      rx: rawProfile.rx ?? info.rx,
-      location: rawProfile.location ?? info.location
-    };
+    return createHamnetLocationSource(this.pluginContext.profile.raw, this.pluginContext.info);
   }
 
-  private reportEndpointHealth(offline: boolean): void {
-    if (this.attachedRepeaterId !== null) {
-      setRepeaterClientEndpointOffline(this.attachedRepeaterId, "hamnet", offline);
-    }
-  }
-
-  private async fetchHamnet(): Promise<void> {
-    if (this.disposed || !this.isPluginAttached) return;
-
-    const generation: number = ++this.requestGeneration;
-    if (this.refreshTimer !== 0) {
-      window.clearTimeout(this.refreshTimer);
-      this.refreshTimer = 0;
-    }
-    this.fetchController?.abort();
-    const controller: AbortController = new AbortController();
-    this.fetchController = controller;
-    const timeout: number = window.setTimeout((): void => controller.abort(), HamnetFetchTimeoutMilliseconds);
-    this.fetchTimeout = timeout;
-
-    try {
-      if (!this.pluginContext.entry.endpoints.hamnet) throw new Error("No HAMNET URL");
-      const url: string = buildRepeaterEndpointUrl(getApplicationRoot(), this.pluginContext.entry, "hamnet");
-      const response: Response = await fetch(url, { signal: controller.signal, cache: "no-cache" });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const data: HamnetFeatureCollection = parseHamnetGeoJson(await response.json());
-      if (this.disposed || generation !== this.requestGeneration || !this.isPluginAttached) return;
-
-      this.collection = data;
-      this.filtered = filterHamnetFeatures(data, this.getLocationSource(), this.showAll);
-      const generatedAt: number = Date.parse(data.generatedAt ?? "");
-      this.stale = !Number.isFinite(generatedAt) || Date.now() - generatedAt > HamnetStaleMilliseconds;
-      this.renderFeatures();
-      this.updateStatus();
-      this.reportEndpointHealth(false);
-    } catch (error) {
-      if (this.disposed || generation !== this.requestGeneration) return;
-      this.updateStatus();
-      this.reportEndpointHealth(true);
-    } finally {
-      window.clearTimeout(timeout);
-      if (this.fetchTimeout === timeout) this.fetchTimeout = 0;
-      if (this.fetchController === controller) this.fetchController = null;
-      if (!this.disposed && generation === this.requestGeneration && this.isPluginAttached) {
-        this.refreshTimer = window.setTimeout((): void => {
-          this.refreshTimer = 0;
-          void this.fetchHamnet();
-        }, HamnetRefreshMilliseconds);
-      }
-    }
+  protected onHamnetData(repeaterId: string, collection: HamnetFeatureCollection, receivedAt: number): void {
+    if (!this.isPluginAttached) return;
+    this.collection = collection;
+    this.filtered = filterHamnetFeatures(collection, this.getLocationSource(), this.showAll);
+    const generatedAt: number = Date.parse(collection.generatedAt ?? "");
+    this.stale = !Number.isFinite(generatedAt) || Date.now() - generatedAt > HamnetStaleMilliseconds;
+    this.renderFeatures();
+    this.updateStatus();
   }
 
   private updateStatus(): void {
     if (this.statusRoot === null) return;
 
-    this.statusRoot.hidden = this.collection === null;
+    this.statusRoot.hidden = this.collection === null || !this.showInfoPanel;
 
     if (this.filtered !== null) {
       this.statusStatsElement!.textContent = formatTemplate(

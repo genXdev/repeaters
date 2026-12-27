@@ -2,6 +2,135 @@
 
 </hr>
 
+## Map UI, orientation plugins, and API client refactor
+
+| Date | Author |
+|---|---|
+| 2026-12-27 | genXdev |
+
+- Closing the smart receiver list in the site-info sidebar now clears the
+  pinned receiver so the sidebar background resumes following the active
+  receiver or default image.
+- Closing the search panel no longer resets the map view.
+- Search result panning for profile locations now applies configured APRS
+  relocations, so selecting a relocated location such as Curacao centers the map
+  on its relocated position.
+- The map fullscreen button is now always shown, including on mobile installed
+  PWAs.
+- Added small bottom-aligned hour labels (`HH:00`) centered on each exact hour
+  to the timeline canvas on mobile platforms, using the audio-levels label font
+  and text color token.
+- Made the map status label use a slightly larger font on mobile and, when it
+  sits below the center and fullscreen buttons, let it extend to stay 1em left
+  of the OpenFreeMap zoom buttons or 4em left of the Google Maps zoom buttons.
+- Sized the audio-levels `rms`/`peak` label and dBFS value columns to their
+  measured text widths with small padding, maximizing the horizontal space
+  available to the audio bars, added 1em outer padding on both sides,
+  switched the row labels to lowercase, and right-aligned dBFS values in a
+  fixed two-digit-width column so they do not shift while audio plays. The
+  audio-levels background now matches the timeline background in every theme.
+- Added per-theme semi-transparent map button backgrounds tuned to each map
+  tint so the center and fullscreen button icons stay visible, with hover
+  overlaying the theme hover color instead of replacing the background. The
+  stations sidebar now shares the map button background token; the dark themes
+  use `rgba(60, 66, 85, 0.8)` so the callsign labels stay readable. Theme menu
+  items are now prefixed with the localized `Theme: ` label.
+- Kept the Layers menu open after toggling its items and the Settings menu open
+  after selecting a theme while still updating all toggle effects, preserved
+  the open dropdown's scroll position across rerenders, and added
+  close-on-outside-click handling for open header menus including empty header
+  space.
+- Sorted search results so APRS stations with callsigns starting with `P`
+  appear first, followed by transmitters, receivers, profile locations, HAMNET
+  entries, and remaining APRS stations.
+- Switched the map status label to “Application will now reload” from the
+  moment the service worker auto-reload timer starts, keeping the 5-second
+  reload delay unchanged.
+- Delayed live worker event delivery by 0.3 seconds on the UI thread while
+  the live audiostream is effectively enabled, with ordered flushing on stream
+  suppression/snapshot delivery and timer cleanup on unsubscribe, transport
+  failure, and page hide.
+- Added a “Show info panel” HAMNET menu item after “All HAMNET sites and
+  links” with the same icon; it defaults to enabled, persists the
+  `showInfoPanel` setting, and shows or hides the HAMNET data panel.
+- Made the stations, HAMNET, and search plugins orientation-keyed with separate
+  portrait and landscape enablement persistence, matching site info: stations
+  defaults to enabled in both orientations, HAMNET and search default to
+  disabled in both orientations. The search panel close button persists the
+  orientation-keyed search plugin disabled state.
+- Extended the default map view and Center Map bounds 20 km to the west.
+- Moved the map status label 0.5em below the center and fullscreen buttons in
+  portrait orientation while the site-info sidebar is active.
+- Positioned the stations sidebar 0.5em below the OpenFreeMap zoom-out button
+  while keeping the Google Maps zoom-control offset for that provider.
+- Narrowed the search input by 5em on mobile when the site-info sidebar is
+  active so the close button stays visible.
+- Search now omits APRS tracked stations while the stations plugin is disabled.
+- Moved the “Show search” menu item from the Layers menu to the Settings menu
+  next to “Measure distances”.
+- Added a per-orientation “Show only tracks” Stations setting (default
+  disabled) that limits map markers and tracks to stations with more than one
+  waypoint without changing the callsign sidebar. Search omits APRS stations
+  without a visible map marker or track and rebuilds results when the setting
+  or orientation changes.
+- Changed the “All HAMNET sites and links” menu item to use the HAMNET menu
+  icon.
+- Removed the checkbox from the “Show search” Settings menu item.
+- Renamed `RepeaterSignalClient` to `RepeaterAPIClient` and added UI-side
+  reference-counted, idempotent subscriptions that aggregate component topic
+  and feed demand per repeater.
+- Added SharedWorker per-repeater service reference counting for `live` and
+  `aprs` feeds, so APRS SSE and snapshot requests start only when demanded;
+  components now declare explicit subscribed topics and required feeds instead
+  of using blanket `AllTopics` subscriptions.
+- Moved HAMNET fetching, caching, 5-minute refresh, and endpoint health into
+  the SharedWorker `hamnet` service shared by the HAMNET and Search plugins;
+  Search omits HAMNET data while the HAMNET plugin is disabled.
+- Routed timeline recording URL resolution through the worker RPC and
+  documented WHEP/FLV/recording audio playback as UI-thread media exceptions.
+- Enabled PI2NOS `Tx_PJ2` Curacao coverage via `profileOverrides` using the
+  `pi2nos_3_curacao_0.png`–`pi2nos_3_curacao_8.png` maps, and translated
+  coverage overlay bounds through configured APRS relocations.
+- Added keyboard navigation to search results: ArrowDown/ArrowUp walk the
+  active result and center/zoom the map to it after a 500 ms debounce; Enter
+  applies the active result and closes the search plugin. Clicking a result
+  moves the active highlight to it immediately and cancels pending debounced
+  selection.
+- Search now lists all entries before a query is typed, making filtering
+  optional, and uses the magnify menu icon, masked in the same color as the
+  close button, for its search button instead of a Unicode symbol.
+- Fixed the site-info “Show open receiver names” toggle so clicking it shows
+  the smart receiver list and clicking “hide” returns to the normal view.
+- Positioned the search panel one quarter of the map height from the top,
+  clamped below the map status label, and allowed its results list to extend
+  down to half the timeline height plus 1em above the map bottom, clear of the
+  OpenFreeMap attribution label. When the HAMNET status panel is visible, the
+  search results list stops above it with a 0.5em gap.
+- Paused map position/zoom persistence after a search result or site-info
+  transmitter selection until it is deselected/closed; the next Center Map
+  click restores the persisted view from before that selection and resumes
+  persistence even after the originating plugin is closed. Overlapping pause
+  sources are reference-counted. The center button icon flashes between white
+  and red while persistence is paused. Manual map drags, zooms, keyboard
+  navigation, and zoom-control clicks clear the pause and pending Center Map
+  restore snapshot, and map movement updates now persist after a one-second
+  debounce instead of waiting for the map idle event. The paused state, restore
+  snapshot, and paused view are stored in `sessionStorage` so they survive
+  application reloads and service-worker update reloads; closing the search
+  plugin keeps the pause state active.
+- Added asynchronous Cloudflare trace IP detection for Caribbean IPv4 ranges,
+  switching PI2NOS branding to PJ2NOS (map overlay logo, browser tab title,
+  menu/header labels, and site-info sidebar header) without delaying the
+  default PI2NOS UI or changing the `#` deep-link hash.
+- Refactored shared helpers and long methods without changing behavior:
+  consolidated geospatial, APRS key, application-root, placeholder, HAMNET
+  location-source, and plugin-default helpers; added plugin cleanup scopes for
+  window and map listeners; and split the menu, map setup, site-info,
+  stations list/tracking, bars drawing, and timeline lifecycle methods into
+  focused helpers.
+
+</hr>
+
 ## Station images, sidebar gradients, and receiver list
 
 | Date | Author |
@@ -308,7 +437,7 @@
   untouched; if that Program Files installation is in use during an upgrade,
   the launcher uses a temporary per-user copy for that run instead of
   disturbing the running installation. Updated `ensuretoolchain.ps1` to pin
-  `GenXdev.PWA` 3.45.0, place
+  `GenXdev.PWA` 3.46.0, place
   the running PowerShell directory first in the user `PATH`, put
   `$PSHOME\Modules` first in `PSModulePath`, import `build.psm1`, and maintain
   the VS Code terminal bootstrap profile hook at the top of the user profile.

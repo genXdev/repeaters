@@ -6,6 +6,7 @@ import type {
 } from "../shared/RepeaterModels.js";
 import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
 import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { getTransmitterMapLocation } from "./PluginHelpers.js";
@@ -21,6 +22,14 @@ interface RingGroup {
 
 export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
 
+  protected get subscribedTopics(): string[] {
+    return ["Logic:transmit"];
+  }
+
+  protected get requiredFeeds(): RepeaterFeedId[] {
+    return ["live"];
+  }
+
   private ringGroups: RingGroup[] = [];
   private transmitting: boolean = false;
   private ringUpdatePosition: number = 0;
@@ -30,13 +39,12 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
   private logicTransmit: LogicTransmitEvent | null = null;
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
-    window.addEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.onWindow(RepeaterHistoryStateEventName, this.onHistoryState);
     const state = this.getCachedState(this.repeaterId ?? "");
     this.applyStateEvents(state?.live?.events ?? null);
   }
 
   protected onPluginDetached(): void {
-    window.removeEventListener(RepeaterHistoryStateEventName, this.onHistoryState);
     this.setTransmittingStop();
     this.removeRings();
   }

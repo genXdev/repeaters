@@ -46,7 +46,6 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-input-bg: #2a2a2a;
     --repeater-color-input-text: #f5f5f5;
     --repeater-color-input-border: #555555;
-    --repeater-color-stations-bg: #212121;
     --repeater-color-stations-icon-color: #ffffff;
     --repeater-color-stations-text: #f5f5f5;
     --repeater-color-stations-border-light: rgba(255, 255, 255, 0.12);
@@ -78,6 +77,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-rx-circle: #ffffff;
     --repeater-color-multilateration-circle: #9575cd;
     --repeater-color-map-background: #1e1e1e;
+    --repeater-color-map-button-bg: rgba(60, 66, 85, 0.8);
     --repeater-color-map-error-bg: rgba(33, 33, 33, 0.94);
     --repeater-color-map-error-border: #cf6679;
     --repeater-color-map-error-text: #cf6679;
@@ -142,7 +142,6 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-input-bg: #ffffff;
     --repeater-color-input-text: #000000;
     --repeater-color-input-border: #9A9A9A;
-    --repeater-color-stations-bg: #367BC1;
     --repeater-color-stations-icon-color: #ffffff;
     --repeater-color-stations-text: #ffffff;
     --repeater-color-stations-border-light: rgba(255, 255, 255, 0.1);
@@ -156,7 +155,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-timeline-panel-shadow: rgba(0, 0, 0, 0.25);
     --repeater-color-timeline-waveform-ink: #ffffff;
     --repeater-color-timeline-waveform-cursor: #ff0000;
-    --repeater-color-audio-levels-bg: rgb(15, 55, 95);
+    --repeater-color-audio-levels-bg: rgba(21, 94, 168, 1);
     --repeater-color-audio-levels-text: #ffffff;
     --repeater-color-audio-levels-track: rgba(255, 255, 255, 0.12);
     --repeater-color-audio-levels-border: rgba(196, 214, 233, 0.55);
@@ -169,6 +168,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-rx-circle: #ffffff;
     --repeater-color-multilateration-circle: #9575cd;
     --repeater-color-map-background: #e8f1e0;
+    --repeater-color-map-button-bg: rgba(87, 116, 180, 0.75);
     --repeater-color-map-error-bg: rgba(255, 255, 255, 0.94);
     --repeater-color-map-error-border: #c0392b;
     --repeater-color-map-error-text: #c0392b;
@@ -230,7 +230,6 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-input-bg: #ffffff;
     --repeater-color-input-text: #1f2426;
     --repeater-color-input-border: #b8bfba;
-    --repeater-color-stations-bg: #47535c;
     --repeater-color-stations-icon-color: #0d47a1;
     --repeater-color-stations-text: #ffffff;
     --repeater-color-stations-border-light: rgba(255, 255, 255, 0.15);
@@ -249,7 +248,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-timeline-waveform-echolink-dark: #a324a8;
     --repeater-color-timeline-waveform-pending: #cfd4d0;
     --repeater-color-timeline-waveform-cursor: #fb8c00;
-    --repeater-color-audio-levels-bg: #38434b;
+    --repeater-color-audio-levels-bg: #47535c;
     --repeater-color-audio-levels-text: #ffffff;
     --repeater-color-audio-levels-track: rgba(255, 255, 255, 0.14);
     --repeater-color-audio-levels-border: rgba(255, 255, 255, 0.45);
@@ -262,6 +261,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-rx-circle: #000000;
     --repeater-color-multilateration-circle: #5e35b1;
     --repeater-color-map-background: #f2f3f0;
+    --repeater-color-map-button-bg: rgba(43, 55, 65, 0.75);
     --repeater-color-map-error-bg: rgba(250, 251, 249, 0.95);
     --repeater-color-map-error-border: #c62828;
     --repeater-color-map-error-text: #c62828;
@@ -323,7 +323,6 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-input-bg: #ffffff;
     --repeater-color-input-text: #30261c;
     --repeater-color-input-border: #cbb8a4;
-    --repeater-color-stations-bg: #7a4518;
     --repeater-color-stations-icon-color: #0d47a1;
     --repeater-color-stations-text: #ffffff;
     --repeater-color-stations-border-light: rgba(255, 255, 255, 0.15);
@@ -342,7 +341,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-timeline-waveform-echolink-dark: #a324a8;
     --repeater-color-timeline-waveform-pending: #ecdcc8;
     --repeater-color-timeline-waveform-cursor: #fb8c00;
-    --repeater-color-audio-levels-bg: #5f3511;
+    --repeater-color-audio-levels-bg: #7a4518;
     --repeater-color-audio-levels-text: #ffffff;
     --repeater-color-audio-levels-track: rgba(255, 255, 255, 0.14);
     --repeater-color-audio-levels-border: rgba(255, 255, 255, 0.45);
@@ -355,6 +354,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-rx-circle: #000000;
     --repeater-color-multilateration-circle: #5e35b1;
     --repeater-color-map-background: #f8f4f0;
+    --repeater-color-map-button-bg: rgba(92, 48, 12, 0.75);
     --repeater-color-map-error-bg: rgba(253, 250, 247, 0.95);
     --repeater-color-map-error-border: #c62828;
     --repeater-color-map-error-text: #c62828;
@@ -416,7 +416,6 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-input-bg: #ffffff;
     --repeater-color-input-text: #253029;
     --repeater-color-input-border: #b9c4b4;
-    --repeater-color-stations-bg: #224e7a;
     --repeater-color-stations-icon-color: #0d47a1;
     --repeater-color-stations-text: #ffffff;
     --repeater-color-stations-border-light: rgba(255, 255, 255, 0.15);
@@ -435,7 +434,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-timeline-waveform-echolink-dark: #a324a8;
     --repeater-color-timeline-waveform-pending: #cbd5c8;
     --repeater-color-timeline-waveform-cursor: #fb8c00;
-    --repeater-color-audio-levels-bg: #183a5c;
+    --repeater-color-audio-levels-bg: #224e7a;
     --repeater-color-audio-levels-text: #ffffff;
     --repeater-color-audio-levels-track: rgba(255, 255, 255, 0.14);
     --repeater-color-audio-levels-border: rgba(255, 255, 255, 0.45);
@@ -448,6 +447,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-rx-circle: #000000;
     --repeater-color-multilateration-circle: #5e35b1;
     --repeater-color-map-background: #f8f4f0;
+    --repeater-color-map-button-bg: rgba(23, 58, 97, 0.75);
     --repeater-color-map-error-bg: rgba(248, 249, 244, 0.95);
     --repeater-color-map-error-border: #c62828;
     --repeater-color-map-error-text: #c62828;
@@ -509,7 +509,6 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-input-bg: #2f4255;
     --repeater-color-input-text: #e3edf2;
     --repeater-color-input-border: #526b7a;
-    --repeater-color-stations-bg: #263746;
     --repeater-color-stations-icon-color: #ffffff;
     --repeater-color-stations-text: #e3edf2;
     --repeater-color-stations-border-light: rgba(255, 255, 255, 0.12);
@@ -528,7 +527,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-timeline-waveform-echolink-dark: #a324a8;
     --repeater-color-timeline-waveform-pending: #8895a5;
     --repeater-color-timeline-waveform-cursor: #fb8c00;
-    --repeater-color-audio-levels-bg: #1f2d3b;
+    --repeater-color-audio-levels-bg: #263746;
     --repeater-color-audio-levels-text: #e3edf2;
     --repeater-color-audio-levels-track: rgba(255, 255, 255, 0.12);
     --repeater-color-audio-levels-border: rgba(227, 237, 242, 0.45);
@@ -541,6 +540,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-rx-circle: #ffffff;
     --repeater-color-multilateration-circle: #9575cd;
     --repeater-color-map-background: #45516e;
+    --repeater-color-map-button-bg: rgba(28, 43, 58, 0.55);
     --repeater-color-map-error-bg: rgba(38, 55, 70, 0.95);
     --repeater-color-map-error-border: #ef7a85;
     --repeater-color-map-error-text: #ef7a85;
@@ -602,7 +602,6 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-input-bg: #1b1b1b;
     --repeater-color-input-text: #e8e8e8;
     --repeater-color-input-border: #4a4a4a;
-    --repeater-color-stations-bg: #171717;
     --repeater-color-stations-icon-color: #ffffff;
     --repeater-color-stations-text: #e8e8e8;
     --repeater-color-stations-border-light: rgba(255, 255, 255, 0.1);
@@ -621,7 +620,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-timeline-waveform-echolink-dark: #a324a8;
     --repeater-color-timeline-waveform-pending: #777777;
     --repeater-color-timeline-waveform-cursor: #fb8c00;
-    --repeater-color-audio-levels-bg: #151515;
+    --repeater-color-audio-levels-bg: #171717;
     --repeater-color-audio-levels-text: #e8e8e8;
     --repeater-color-audio-levels-track: rgba(255, 255, 255, 0.1);
     --repeater-color-audio-levels-border: rgba(255, 255, 255, 0.25);
@@ -634,6 +633,7 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-rx-circle: #ffffff;
     --repeater-color-multilateration-circle: #9575cd;
     --repeater-color-map-background: #0c0c0c;
+    --repeater-color-map-button-bg: rgba(60, 66, 85, 0.8);
     --repeater-color-map-error-bg: rgba(26, 26, 26, 0.95);
     --repeater-color-map-error-border: #ef7a85;
     --repeater-color-map-error-text: #ef7a85;

@@ -113,6 +113,7 @@ Agent subject guides are listed in the routing table above.
 | [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) | Image resolver, manifest rules, missing coverage images, and SVG-map icons. |
 | [docs/feature-map-providers.md](docs/feature-map-providers.md) | Map provider abstraction, `repeaters.json` `mapProvider`, Google Maps and OpenFreeMap providers, themes, controls, and assets. |
 | [docs/feature-map-status.md](docs/feature-map-status.md) | Map status label, service worker update state, and endpoint health tracking. |
+| [docs/feature-pj2nos-branding.md](docs/feature-pj2nos-branding.md) | Async IP-range detection and PJ2NOS branding for the PI2NOS repeater. |
 
 ### Domain and repository guides
 

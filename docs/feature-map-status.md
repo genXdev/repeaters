@@ -3,8 +3,16 @@
 `RepeaterMapView` shows a small status label in the top-left corner of the map
 area, offset past the site-info sidebar. The offset and maximum width follow
 the reserved site-info width, including the mobile 0.6 sidebar scale, so the
-label stays clear of the sidebar and map buttons. The label stays hidden while
-no status applies and remains hidden until the map finishes its initial setup.
+label stays clear of the sidebar and map buttons. In portrait orientation with
+the site-info sidebar active, the label starts 0.5em below the bottom of the
+center and fullscreen buttons instead of at the top map inset. The label stays
+hidden while no status applies and remains hidden until the map finishes its
+initial setup.
+
+On mobile platforms, the status label uses a slightly larger font (`0.9em`).
+When the label is below the center and fullscreen buttons, its maximum width
+extends to stay 1em left of the OpenFreeMap zoom buttons or 4em left of the
+larger Google Maps zoom buttons.
 
 ## Contents
 
@@ -20,7 +28,10 @@ no status applies and remains hidden until the map finishes its initial setup.
   service worker installation is treated as application initialization and
   does not show the label. Auto-reload on service worker update is likewise
   limited to updates of an already-controlled page; the initial installation
-  does not reload the page.
+  does not reload the page. From the moment the 5-second auto-reload timer
+  starts, the label switches to the localized `status.reloadingApplication`
+  message (`Application will now reload`), which takes precedence over the
+  updating and offline messages.
 - Endpoint failures must be confirmed before they appear: stream endpoints
   (`events`, `aprsEvents`) must stay disconnected for 8 seconds without a
   successful connection, request endpoints report offline after two consecutive
@@ -55,15 +66,15 @@ Endpoint health is tracked per repeater:
 
 - The SharedWorker tracks worker-observed endpoints (`config`, `info`,
   `profile`, `events`, `history`, `telemetryHistory`, `historyIndex`,
-  `historyRoot`, and optional `aprsEvents`/`aprsStations`) with
-  `RepeaterEndpointStatusTracker`. Changes are sent to clients as
-  `endpoint-status` worker messages and included in subscribe snapshots as
-  `offlineEndpoints`.
-- Renderer-observed endpoints (`whep`, `flv`, `recordings`, and the optional
-  `hamnet` endpoint reported by the HAMNET plugin) report through
-  `RepeaterEndpointStatus`. `RepeaterSignalClient` merges the worker statuses
-  into the same per-repeater notification event. The HAMNET plugin clears its
-  `hamnet` status when it detaches.
+  `historyRoot`, the optional `hamnet` endpoint, and optional
+  `aprsEvents`/`aprsStations`) with `RepeaterEndpointStatusTracker`. Changes
+  are sent to clients as `endpoint-status` worker messages and included in
+  subscribe snapshots as `offlineEndpoints`. Endpoint status for a stopped
+  service is cleared when its last consumer releases demand.
+- Renderer-observed media endpoints (`whep`, `flv`, `recordings`) report
+  through `RepeaterEndpointStatus` as documented UI-thread media exceptions.
+  `RepeaterAPIClient` merges the worker statuses into the same per-repeater
+  notification event.
 - `audiolevel` is a client-observed synthetic group, not an endpoint. The
   audio-levels plugin reports it through `setRepeaterAudioLevelOffline` when:
   - The plugin is attached to the active repeater.

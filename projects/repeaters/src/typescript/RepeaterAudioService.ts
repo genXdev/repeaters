@@ -1,5 +1,5 @@
 import type { RepeaterConfigEntry } from "./shared/RepeaterModels.js";
-import { getApplicationRoot } from "./shared/RepeaterProfileService.js";
+import { getApplicationRoot } from "./shared/RepeaterApplicationRoot.js";
 import { buildRepeaterEndpointUrl } from "./shared/RepeaterUrlBuilder.js";
 import { prepareRepeaterAudioLevelMeter, registerRepeaterAudioElement } from "./RepeaterAudioLevelMeter.js";
 import { setRepeaterClientEndpointOffline } from "./RepeaterEndpointStatus.js";

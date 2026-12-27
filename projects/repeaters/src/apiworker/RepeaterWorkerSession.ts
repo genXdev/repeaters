@@ -4,15 +4,18 @@ import type {
   RepeaterEndpointKey
 } from "../typescript/shared/RepeaterModels.js";
 import type {
+  RepeaterFeedId,
   WorkerRequest,
   WorkerResponse
 } from "../typescript/shared/RepeaterWorkerProtocol.js";
 import { AllTopics, SessionExpiryMilliseconds } from "../typescript/shared/RepeaterWorkerProtocol.js";
+import type { HamnetFeatureCollection } from "../typescript/shared/HamnetGeoJson.js";
 import type { RepeaterSignalWorker } from "./RepeaterSignalWorker.js";
 
 interface SubscriptionRecord {
   repeaterId: string;
   topics: string[];
+  feeds: RepeaterFeedId[];
 }
 
 export class RepeaterWorkerSession {
@@ -64,8 +67,29 @@ export class RepeaterWorkerSession {
     return false;
   }
 
+  public hasFeedSubscription(repeaterId: string, feed: RepeaterFeedId): boolean {
+    for (const subscription of this.subscriptions.values()) {
+      if (subscription.repeaterId === repeaterId && subscription.feeds.includes(feed)) return true;
+    }
+
+    return false;
+  }
+
   public sendEvent(repeaterId: string, topic: string, payload: unknown, timestamp: number): void {
     this.send({ kind: "event", repeaterId: repeaterId, topic: topic, payload: payload, timestamp: timestamp });
+  }
+
+  public sendHamnetData(
+    repeaterId: string,
+    collection: HamnetFeatureCollection,
+    receivedAt: number
+  ): void {
+    this.send({
+      kind: "hamnet-data",
+      repeaterId: repeaterId,
+      collection: collection,
+      receivedAt: receivedAt
+    });
   }
 
   public sendConnectionState(repeaterId: string, state: RepeaterConnectionState): void {
@@ -86,7 +110,11 @@ export class RepeaterWorkerSession {
 
         case "subscribe": {
           await this.worker.whenReady();
-          this.subscriptions.set(message.id, { repeaterId: message.repeaterId, topics: message.topics });
+          this.subscriptions.set(message.id, {
+            repeaterId: message.repeaterId,
+            topics: message.topics,
+            feeds: message.feeds ?? []
+          });
 
           const state: RepeaterCachedState | undefined = this.worker.getCachedState(message.repeaterId);
 
@@ -98,6 +126,7 @@ export class RepeaterWorkerSession {
           this.worker.handleRepeaterSubscribed(message.repeaterId);
           this.send({ kind: "snapshot", repeaterId: message.repeaterId, state: state });
           this.send({ kind: "connection-state", repeaterId: message.repeaterId, state: state.connection });
+          this.worker.sendCachedHamnetData(this, message.repeaterId);
           return;
         }
 

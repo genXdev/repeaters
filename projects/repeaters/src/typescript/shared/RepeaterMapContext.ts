@@ -149,7 +149,8 @@ export type MapEventName =
   | "click"
   | "mousemove"
   | "projection_changed"
-  | "dragend";
+  | "dragend"
+  | "user_view_changed";
 
 export interface MapClickPayload {
   lat: number;

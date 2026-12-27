@@ -141,6 +141,30 @@
           "Curacao": { "map": { "imageUrl": "curacao.png" } },
           "Geertruidenberg": { "map": { "imageUrl": "geertruidenberg.png" } },
           "Roosendaal": { "map": { "imageUrl": "roosendaal.png" } }
+        },
+        "tx": {
+          "Tx_PJ2": {
+            "map": {
+              "coverage": {
+                "bounds": {
+                  "southWest": { "lat": 12.0245, "lon": -69.193 },
+                  "northEast": { "lat": 12.405, "lon": -68.72 }
+                },
+                "setList": ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"],
+                "set": {
+                  "s1": { "type": "Handheld", "agl": 1.75, "gaindBi": 0, "imageUrl": "pi2nos_3_curacao_0.png" },
+                  "s2": { "type": "Mobile", "agl": 2, "gaindBi": 4.5, "imageUrl": "pi2nos_3_curacao_1.png" },
+                  "s3": { "type": "Base", "agl": 7.5, "gaindBi": 9, "imageUrl": "pi2nos_3_curacao_2.png" },
+                  "s4": { "type": "Base", "agl": 10, "gaindBi": 9, "imageUrl": "pi2nos_3_curacao_3.png" },
+                  "s5": { "type": "Base", "agl": 12, "gaindBi": 9, "imageUrl": "pi2nos_3_curacao_4.png" },
+                  "s6": { "type": "Base", "agl": 15, "gaindBi": 9, "imageUrl": "pi2nos_3_curacao_5.png" },
+                  "s7": { "type": "Base", "agl": 20, "gaindBi": 9, "imageUrl": "pi2nos_3_curacao_6.png" },
+                  "s8": { "type": "Base", "agl": 25, "gaindBi": 9, "imageUrl": "pi2nos_3_curacao_7.png" },
+                  "s9": { "type": "Base", "agl": 30, "gaindBi": 9, "imageUrl": "pi2nos_3_curacao_8.png" }
+                }
+              }
+            }
+          }
         }
       }
     },
