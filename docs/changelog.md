@@ -2,6 +2,34 @@
 
 </hr>
 
+## Portrait sidebar, active receiver highlight, and map-area view persistence
+
+| Date | Author |
+|---|---|
+| 2026-12-27 | genXdev |
+
+- Scaled the site-info sidebar down by 0.6 (to 13.2em wide) in portrait
+  orientation on all platforms, matching the mobile layout, and updated its
+  scale when the orientation changes.
+- Persisted the site-info smart receiver list open state in plugin settings so
+  the receiver names panel is restored when the site-info plugin attaches until
+  it is closed.
+- Highlighted the active/open receiver row in the site-info smart receiver list
+  with bold text and the selected-column background while the repeater has a
+  live active/open receiver or historical playback has an available active/open
+  receiver.
+- Keyed persisted and restored map views on the map area's width and height
+  after sidebar and timeline reservation instead of the window viewport, using
+  new local and session storage keys so old viewport settings are ignored, and
+  debounced restoration when resizing, orientation changes, or plugin layout
+  changes alter that area.
+- Fixed missing OpenFreeMap zoom buttons after the map view rerendered (for
+  example when switching repeaters) by re-inserting the MapLibre stylesheet
+  when it is no longer present in the shadow root.
+- Changed the `pc7x-blue` site-info sidebar gradient to `#055eb8`→`#4288ce`.
+
+</hr>
+
 ## Tracks and QRV only filter and map view persistence
 
 | Date | Author |

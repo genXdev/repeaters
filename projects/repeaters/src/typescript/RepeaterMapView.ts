@@ -100,11 +100,12 @@ function parsePersistedMapView(value: any): PersistedMapView | null {
 }
 
 const CountryHighlightKmlPath: string = "assets/data/nederland013.kml";
-const MapViewStoragePrefix: string = "repeaters.mapView.";
-const MapViewPersistenceStoragePrefix: string = "repeaters.mapViewPersistence.v1.";
+export const RepeaterMapViewStoragePrefix: string = "repeaters.mapAreaView.";
+const MapViewPersistenceStoragePrefix: string = "repeaters.mapViewPersistence.v2.";
 const MapViewStoreVersion: number = 2;
 const MaxPersistedMapViews: number = 50;
 const ViewportRestoreDelayMilliseconds: number = 500;
+const LayoutViewportRestoreDelayMilliseconds: number = 100;
 const MapViewPersistDelayMilliseconds: number = 1000;
 
 const statusServiceTitleFallbacks: Record<RepeaterServiceKey, string> = {
@@ -671,6 +672,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     this.listenForMapViewChanges(repeaterId, context);
     this.hideLoading();
     this.mountEnabledPlugins(entry);
+    this.applyViewportMapView();
     this.initializationComplete = true;
     this.updateStatusLabel();
   }
@@ -921,6 +923,11 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     requestAnimationFrame((): void => {
       this.mapContextValue?.resize();
     });
+
+    if (!this.tearingDownMap && this.mapContextValue !== null &&
+        this.getViewportKey() !== this.activeViewportKey) {
+      this.scheduleViewportMapRestore(LayoutViewportRestoreDelayMilliseconds);
+    }
   }
 
   private onPluginToggle = (event: Event): void => {
@@ -1246,7 +1253,14 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
   };
 
   private getViewportKey(): string {
-    return Math.round(window.innerWidth) + "x" + Math.round(window.innerHeight);
+    const mapElement: HTMLElement | null = this.mapElement;
+    const width: number = mapElement && mapElement.clientWidth > 0
+      ? mapElement.clientWidth
+      : Math.round(window.innerWidth);
+    const height: number = mapElement && mapElement.clientHeight > 0
+      ? mapElement.clientHeight
+      : Math.round(window.innerHeight);
+    return "map:" + width + "x" + height;
   }
 
   private readMapViewStore(repeaterId: string): PersistedMapViewStore {
@@ -1257,7 +1271,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     };
 
     try {
-      const raw: string | null = window.localStorage.getItem(MapViewStoragePrefix + repeaterId);
+      const raw: string | null = window.localStorage.getItem(RepeaterMapViewStoragePrefix + repeaterId);
       if (!raw) return empty;
 
       const parsed: any = JSON.parse(raw);
@@ -1301,7 +1315,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
 
   private writeMapViewStore(repeaterId: string, store: PersistedMapViewStore): void {
     try {
-      window.localStorage.setItem(MapViewStoragePrefix + repeaterId, JSON.stringify(store));
+      window.localStorage.setItem(RepeaterMapViewStoragePrefix + repeaterId, JSON.stringify(store));
     } catch (error) {
       // storage may be unavailable
     }
@@ -1363,7 +1377,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     }
   }
 
-  private scheduleViewportMapRestore(): void {
+  private scheduleViewportMapRestore(delayMilliseconds: number = ViewportRestoreDelayMilliseconds): void {
     if (this.viewportRestoreTimer) {
       window.clearTimeout(this.viewportRestoreTimer);
       this.viewportRestoreTimer = 0;
@@ -1372,7 +1386,7 @@ export class RepeaterMapView extends RepeaterSignalComponentBase {
     this.viewportRestoreTimer = window.setTimeout((): void => {
       this.viewportRestoreTimer = 0;
       this.applyViewportMapView();
-    }, ViewportRestoreDelayMilliseconds);
+    }, delayMilliseconds);
   }
 
   private applyViewportMapView(): void {

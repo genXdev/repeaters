@@ -27,10 +27,14 @@ export function isRepeaterMobilePlatform(): boolean {
 }
 
 export const RepeaterSiteInfoBaseWidthEm: number = 22;
-export const RepeaterMobileSiteInfoScale: number = 0.6;
+export const RepeaterCompactSiteInfoScale: number = 0.6;
+
+export function isRepeaterSiteInfoCompact(): boolean {
+  return isRepeaterMobilePlatform() || getRepeaterLayoutOrientation() === "portrait";
+}
 
 export function getRepeaterSiteInfoScale(): number {
-  return isRepeaterMobilePlatform() ? RepeaterMobileSiteInfoScale : 1;
+  return isRepeaterSiteInfoCompact() ? RepeaterCompactSiteInfoScale : 1;
 }
 
 export function getRepeaterSiteInfoWidthEm(): number {

@@ -29,6 +29,7 @@ import type { RepeaterHistoryStateDetail } from "./shared/HistoryReplay.js";
 import { getRepeaterTheme, RepeaterThemeEventName, RepeaterThemes, setRepeaterTheme } from "./RepeaterTheme.js";
 import type { RepeaterThemeDefinition } from "./RepeaterTheme.js";
 import { RepeaterPluginSettingChangedEventName } from "./RepeaterMapPlugin.js";
+import { RepeaterMapViewStoragePrefix } from "./RepeaterMapView.js";
 import { getRepeaterMapProviderCapabilities } from "./MapProviders.js";
 import {
     isRepeaterAudioStreamEnabled,
@@ -231,7 +232,7 @@ export class RepeaterMenu extends RepeaterSignalComponentBase {
 
   private readSavedMapType(repeaterId: string): string {
     try {
-      const raw: string | null = window.localStorage.getItem("repeaters.mapView." + repeaterId);
+      const raw: string | null = window.localStorage.getItem(RepeaterMapViewStoragePrefix + repeaterId);
       if (!raw) return "terrain";
       const parsed = JSON.parse(raw);
       return typeof parsed?.mapType === "string" ? parsed.mapType : "terrain";

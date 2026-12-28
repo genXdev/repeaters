@@ -161,8 +161,15 @@ The header menu is built after icons load from the image manifest.
   update reload) restores the paused view and pending restore without
   overwriting the persisted `localStorage` view. Map type changes and map
   movement updates persist the view after a one-second debounce while not
-  paused. View state is stored per viewport; resizing or changing orientation
-  restores the saved view for that viewport or resets it after a short delay.
+  paused. View state is stored per map area, keyed by the map element's width
+  and height after sidebar and timeline reservation, so layouts with different
+  active plugins persist separate views. Persisted views and paused persistence
+  state use separate storage keys from the old viewport-keyed data, so old
+  viewport settings are ignored. Initial plugin mounts are applied immediately
+  when the map activates and later layout changes restore the saved view for
+  that map area or reset it after a short debounce (100 ms for plugin layout
+  changes, 500 ms for window resize or orientation changes), once layout
+  changes settle.
 - Country highlight loads the Netherlands coverage boundary from
   `assets/data/nederland013.kml`, defaults enabled, and toggles through the map
   context. Theme and language changes refresh map styles and labels.
@@ -171,8 +178,9 @@ The header menu is built after icons load from the image manifest.
 
 - The map view reserves space for the site-info sidebar and timeline so mounted
   plugins shrink the map rather than covering it. The reserved site-info width
-  is 22em on desktop and 13.2em on mobile, matching the sidebar's 0.6 mobile
-  scale, so the map starts at the sidebar's right edge.
+  is 22em on desktop landscape and 13.2em on mobile platforms and in portrait
+  orientation on all platforms, matching the sidebar's 0.6 compact scale, so
+  the map starts at the sidebar's right edge.
 - When timeline and audio levels are both visible:
   - Audio levels normally appears as a full-width strip above the timeline.
   - In landscape, audio levels moves to a side layout beside the map and the

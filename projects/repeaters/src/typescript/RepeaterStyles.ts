@@ -128,8 +128,8 @@ export const repeaterDocumentStyles: string = `
     --repeater-color-language-border: rgba(0, 0, 0, 0.3);
     --repeater-color-language-border-light: rgba(255, 255, 255, 0.1);
     --repeater-color-language-active-shadow: rgba(255, 255, 255, 0.5);
-    --repeater-color-site-info-bg-top: #87ceeb;
-    --repeater-color-site-info-bg-bottom: #5f90a5;
+    --repeater-color-site-info-bg-top: #055EB8;
+    --repeater-color-site-info-bg-bottom: #4288CE;
     --repeater-color-site-info-tint: rgba(220, 220, 223, 0.23);
     --repeater-color-site-info-receiver-list-text-shadow: rgba(0, 0, 0, 0.95);
     --repeater-color-site-info-receiver-list-text: #ffffff;

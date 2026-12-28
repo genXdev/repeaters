@@ -305,9 +305,12 @@ project-root `robots.txt` when the selected list is empty.
 When `Features.Sitemap` is enabled, output `sitemap.xml` is generated during
 post-copy using the list for the build flavor:
 
-- Each entry may be a URL (wrapped as `<url><loc>...</loc></url>` with XML
-  escaping) or a raw XML entry starting with `<`, including multiline `<url>`
-  blocks.
+- Each entry may be a relative path from the project root such as `/` or
+  `/config` (resolved against the flavor's `AppMetaData.SiteUrlOptimized` or
+  `SiteUrlUnoptimized` plus `VirtualDir`; a relative entry requires that site
+  URL to be set), an absolute URL (wrapped as `<url><loc>...</loc></url>` with
+  XML escaping), or a raw XML entry starting with `<`, including multiline
+  `<url>` blocks.
 - Non-empty entries are wrapped in the standard XML declaration and `<urlset
   xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` root.
 - Empty lists fall back to a tracked project-root `sitemap.xml` when present.
@@ -593,7 +596,7 @@ generic `api/` route. In `web.config` use `{R:1}` for the matched remainder;
 | Option | Type | Default | Purpose |
 |---|---|---|---|
 | `CustomErrors` | string | `"On"` | IIS `customErrors` mode: `Off`, `On`, or `RemoteOnly`. |
-| `MimeTypes` | object[] | `[]` | MIME mappings `{ "FileExtension": ".wasm", "MimeType": "application/wasm" }`. |
+| `MimeTypes` | object[] | `.xml` mapping | MIME mappings `{ "FileExtension": ".wasm", "MimeType": "application/wasm" }`. `.xml` → `application/xml; charset=utf-8` is emitted by default; a configured `.xml` entry overrides it. |
 | `ExtraHeaders` | object[] | `[]` | Response headers `{ "Name": "...", "Value": "..." }` to set. |
 | `RemovedHeaders` | string[] | `[]` | Response header names to remove. |
 | `EnableHttpsRedirect` | bool | `true` | Emits an HTTP-to-HTTPS redirect rule. Localhost hosts are excluded. |

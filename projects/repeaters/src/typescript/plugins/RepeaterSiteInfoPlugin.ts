@@ -16,6 +16,7 @@ import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
 import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
 import { getRepeaterLanguage, translateRepeater } from "../RepeaterTranslations.js";
 import { getRepeaterSiteInfoScale, RepeaterSiteInfoBaseWidthEm } from "../RepeaterPlatform.js";
+import { PluginEnablementService } from "../PluginEnablementService.js";
 import {
   formatFrequencyMhz,
   translateRelocatedBounds,
@@ -26,6 +27,9 @@ import {
   RepeaterReceiverHoverEventName
 } from "./RepeaterRxPresenterHelpers.js";
 import type { RepeaterReceiverEventDetail } from "./RepeaterRxPresenterHelpers.js";
+
+const SiteInfoPluginId: string = "siteInfoOverlayProvider";
+const SmartValuesSettingKey: string = "smartValues";
 
 const siteInfoStyles: string = `
 :host {
@@ -170,6 +174,15 @@ h3 {
     padding: 0.05em 0.2em;
 }
 
+.level-row.active {
+    background-color: var(--repeater-color-site-info-column-selected);
+}
+
+.level-row.active .level-name,
+.level-row.active .level-value {
+    font-weight: bold;
+}
+
 .level-name,
 .level-value {
     color: var(--repeater-color-site-info-receiver-list-text);
@@ -257,7 +270,11 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
   }
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
-    this.style.fontSize = getRepeaterSiteInfoScale() + "em";
+    this.smartValues = PluginEnablementService.getSetting<boolean>(
+      SiteInfoPluginId, SmartValuesSettingKey, false) === true;
+    this.updateSiteInfoScale();
+    this.onWindow("resize", this.updateSiteInfoScale);
+    this.onWindow("orientationchange", this.updateSiteInfoScale);
     this.onWindow("repeater-language-changed", this.onLanguageChanged);
     this.onWindow(Pj2NosBrandingChangedEventName, this.onPj2NosBrandingChanged);
     this.onWindow(RepeaterHistoryStateEventName, this.onHistoryState);
@@ -491,6 +508,10 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
     });
   }
 
+  private updateSiteInfoScale = (): void => {
+    this.style.fontSize = getRepeaterSiteInfoScale() + "em";
+  };
+
   private onLanguageChanged = (): void => {
     this.refresh();
   };
@@ -523,6 +544,7 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
 
   private setSmartValues(visible: boolean): void {
     this.smartValues = visible;
+    PluginEnablementService.setSetting(SiteInfoPluginId, SmartValuesSettingKey, visible);
     if (!visible) {
       this.pinnedReceiverId = null;
       this.updateAutoBackground();
@@ -725,6 +747,7 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
     const context: RepeaterMapPluginContext = this.pluginContext;
     const voterState = this.historical ? this.historicalVoterState : this.lastVoterState;
     const rxState = voterState?.rx ?? {};
+    const activeReceiverId: string | null = this.historical ? this.historicalReceiverId : this.liveReceiverId;
     const rows: HTMLElement[] = [];
     const receiverIds: string[] = context.profile.raw.rxlist ?? context.info.rxlist ?? Object.keys(rxState);
 
@@ -735,7 +758,10 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
       const name: string = context.profile.raw.rx?.[receiverId]?.name ?? receiverId;
       const levelText: HTMLElement = h("span", { className: "level-value" }, String(state.lvl));
 
-      rows.push(h("div", { className: "level-row", "data-receiver-id": receiverId },
+      rows.push(h("div", {
+        className: "level-row" + (receiverId === activeReceiverId ? " active" : ""),
+        "data-receiver-id": receiverId
+      },
         h("span", { className: "level-name" }, name),
         levelText
       ));

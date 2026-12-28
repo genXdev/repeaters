@@ -1,26 +1,30 @@
 import { getApplicationRoot } from "./shared/RepeaterApplicationRoot.js";
 
 let mapLibreModulePromise: Promise<any> | null = null;
-const loadedStyleRoots: WeakSet<Node> = new WeakSet<Node>();
+const loadedStyleRoots: WeakMap<Node, HTMLStyleElement> = new WeakMap<Node, HTMLStyleElement>();
 
 async function loadMapLibreStyles(root: Node): Promise<void> {
-  if (loadedStyleRoots.has(root)) return;
+  let style: HTMLStyleElement | undefined = loadedStyleRoots.get(root);
+  if (style && root.contains(style)) return;
 
-  const href: string = new URL("assets/scripts/maplibre-gl.css", getApplicationRoot()).href;
-  const response: Response = await fetch(href, { cache: "no-cache" });
-  if (!response.ok) {
-    throw new Error("MapLibre GL stylesheet failed to load (" + response.status + ")");
+  if (!style) {
+    const href: string = new URL("assets/scripts/maplibre-gl.css", getApplicationRoot()).href;
+    const response: Response = await fetch(href, { cache: "no-cache" });
+    if (!response.ok) {
+      throw new Error("MapLibre GL stylesheet failed to load (" + response.status + ")");
+    }
+
+    style = document.createElement("style");
+    style.dataset.repeaterMaplibreStyle = "true";
+    style.textContent = await response.text();
+    loadedStyleRoots.set(root, style);
   }
 
-  const style: HTMLStyleElement = document.createElement("style");
-  style.dataset.repeaterMaplibreStyle = "true";
-  style.textContent = await response.text();
   if (root instanceof ShadowRoot) {
     root.appendChild(style);
   } else {
     document.head.appendChild(style);
   }
-  loadedStyleRoots.add(root);
 }
 
 function loadMapLibreScript(): Promise<any> {
