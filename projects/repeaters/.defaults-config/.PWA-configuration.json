@@ -79,6 +79,7 @@
         },
         "AppMetaData": {
           "IncludeInCatalog": true,
+          "CatalogGithubUri": "https://github.com/genXdev/repeaters",
           "CatalogIndex": 6,
           "Robots": {
             "Index": false,
@@ -90,10 +91,7 @@
             ],
             "RobotsTxtUnoptimized": [
               "User-agent: *",
-              "Disallow: /assets/scripts/",
-              "Disallow: /assets/scripts/*",
-              "Disallow: /src/",
-              "Disallow: /src/*"
+              "Disallow: *"
             ]
           },
           "SiteUrlOptimized": "https://pi2nos.hamnet.nl/",
@@ -332,8 +330,7 @@
           "AutoInstall": true
         },
         "Sitemap": {
-          "Optimized": [],
-          "Unoptimized": []
+          "Optimized": []
         }
       }
     },

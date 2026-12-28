@@ -3,9 +3,10 @@
 `RepeaterSiteInfoPlugin` renders the left side-info sidebar. It shows
 callsign/name/homepage, frequency, CTCSS, EchoLink node, radio transmitters,
 coverage map selection, smart receiver values, and timeline shortcut rows.
-The sidebar is 22em wide on desktop and is scaled down by 0.6 (to 13.2em) on
-mobile platforms, including landscape mode; its content scales with the
-sidebar width.
+The sidebar is 22em wide on desktop in landscape orientation and is scaled down
+by 0.6 (to 13.2em) on mobile platforms (including landscape) and in portrait
+orientation on all platforms; its content scales and resizes with the sidebar
+width when the orientation changes.
 
 ## Contents
 
@@ -35,9 +36,8 @@ sidebar width.
   - The selected image is drawn over a per-theme top-to-bottom gradient from
     `--repeater-color-site-info-bg-top` to
     `--repeater-color-site-info-bg-bottom` with the theme site-info tint
-    overlay. The `pc7x-blue` theme uses the legacy sky-blue `#87ceeb` to
-    `#5f90a5` gradient and legacy `rgba(220, 220, 223, 0.23)` tint from the old
-    web client.
+    overlay. The `pc7x-blue` theme uses a `#055eb8` to `#4288ce` gradient and
+    legacy `rgba(220, 220, 223, 0.23)` tint from the old web client.
   - Theme sidebar gradients: `dark` `#3c4045`→`#191b1e`, `positron`
     `#5f6f7b`→`#3a4650`, `bright` `#995c22`→`#5d3110`, `liberty`
     `#3a73a5`→`#1b3f66`, `fiord` `#3d5670`→`#1e2c3a`, `openfreemap-dark`
@@ -76,6 +76,13 @@ sidebar width.
   sidebar background image. Smart values update on live voter
   events/snapshots, switch to the historical `Voter:sql_state` receiver values
   during historical playback, and return to live values when playback stops.
+  The open state of the smart receiver list is persisted in `localStorage`
+  through the plugin settings, so the list is shown again when the site-info
+  plugin attaches until it is closed. The active/open receiver row is
+  highlighted with bold text and the
+  `--repeater-color-site-info-column-selected` background while the repeater
+  has a live active/open receiver or while historical playback has an available
+  historical active/open receiver.
 - Timeline shortcut rows are hidden unless the timeline is visible. Rows provide
   advance (spacebar), pause (`P`), stop (`Q`), center (`C`), next (`Z`), prior
   (`X`), next block (`A`), and prior block (`S`) controls.

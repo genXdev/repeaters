@@ -101,7 +101,7 @@ tooltips and popups. Shared helpers:
 - The default map view fits the Netherlands KML bounds plus always-visible
   repeater logo overlays, centered and fully visible in the map area, with the
   western boundary extended by 20 km. The same bounds are used by the Center
-  Map button; persisted viewport views still win over the default view when
+  Map button; persisted map-area views still win over the default view when
   restoring.
 - OpenFreeMap provides vector basemaps only; it has no built-in satellite
   imagery or terrain elevation source, so Google's terrain/satellite/roadmap/
@@ -147,10 +147,12 @@ tooltips and popups. Shared helpers:
   stations sidebar starts 0.5em below the zoom-out button instead of using the
   larger Google Maps zoom-control offset.
 - MapLibre controls are styled inside the `RepeaterMapView` shadow root; the
-  MapLibre stylesheet is injected as a shadow-root `<style>` element and the
-  map container retains the app's `.map` absolute layout through
-  `.map.maplibregl-map`, with font sizing set from the app's scaled root
-  font-size so em-based control sizes follow dynamic scaling.
+  MapLibre stylesheet is injected as a shadow-root `<style>` element and
+  re-inserted if the map view rerenders, so the top-right zoom buttons keep
+  their styling across repeater changes. The map container retains the app's
+  `.map` absolute layout through `.map.maplibregl-map`, with font sizing set
+  from the app's scaled root font-size so em-based control sizes follow dynamic
+  scaling.
 - The plugin layer, site-info sidebar, timeline reservation, status label,
   and plugin panels remain provider-neutral; regular MapLibre overlays are
   positioned inside the same `.map` container, while `abovePlugins` overlays
