@@ -1,34 +1,40 @@
 import type {
+  LiveEvent,
   LiveEventMap,
   TelemetryEntry,
-  TelemetryState
+  TelemetryState,
+  VoterSqlStateEvent
 } from "./RepeaterModels.js";
+import type { RepeaterHistoryStateDetail } from "./RepeaterEvents.js";
 
 const TelemetryFreshnessMilliseconds: number = 65000;
-
-export const RepeaterHistoryStateEventName: string = "repeater-history-state";
-
-export type RepeaterHistoryAudioSource = "receiver" | "echolink";
-
-export interface RepeaterHistoryStateDetail {
-  repeaterId: string;
-  active: boolean;
-  state: TelemetryState | null;
-  at: number | null;
-  audioSource: RepeaterHistoryAudioSource | null;
-  parrotActive: boolean;
-}
 
 function unavailableState(): TelemetryState {
   return { available: false, events: {}, info: null };
 }
 
-function eventKey(event: any): string {
+function eventKey(event: LiveEvent | undefined): string {
   if (event?.event === "digital:session") {
     return "digital:session:" + event.receiver;
   }
 
   return String(event?.event ?? "");
+}
+
+export function getVoterSqlState(
+  events: LiveEventMap | null | undefined,
+  legacyFirst: boolean = false
+): VoterSqlStateEvent | undefined {
+  const event = legacyFirst
+    ? events?.["Voter_sql_state"] ?? events?.["Voter:sql_state"]
+    : events?.["Voter:sql_state"] ?? events?.["Voter_sql_state"];
+  return event as VoterSqlStateEvent | undefined;
+}
+
+export function getAvailableHistoryEvents(
+  detail: RepeaterHistoryStateDetail | null | undefined
+): LiveEventMap | null {
+  return detail?.state?.available ? detail.state.events : null;
 }
 
 export function reconstructTelemetryState(entries: TelemetryEntry[], at: number): TelemetryState {

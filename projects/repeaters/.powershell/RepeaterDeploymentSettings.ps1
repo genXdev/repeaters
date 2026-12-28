@@ -478,7 +478,7 @@ function Resolve-RepeatersPlan {
     $shortcuts = @($enabledEntries | ForEach-Object {
             $name = [string](Get-SettingValue $_.Entry 'name' $_.Id)
             [ordered]@{
-                Url         = '/#/map/google/' + $_.Id
+                Url         = '/#/map/' + $_.Id
                 Name        = $name
                 Description = 'Open ' + $name + ' statuspage'
             }

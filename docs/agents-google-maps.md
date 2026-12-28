@@ -11,16 +11,19 @@ or map options.
 ## Map provider rules
 
 - Keep provider details behind the map abstractions:
-  - [`RepeaterMapContext.ts`](../projects/repeaters/src/typescript/shared/RepeaterMapContext.ts)
+  - [`RepeaterMapContext.ts`](../projects/repeaters/src/typescript/maps/RepeaterMapContext.ts)
     is the plugin-facing map contract.
-  - [`RepeaterMapProvider.ts`](../projects/repeaters/src/typescript/shared/RepeaterMapProvider.ts)
+  - [`RepeaterMapProvider.ts`](../projects/repeaters/src/typescript/maps/RepeaterMapProvider.ts)
     defines provider capabilities and creation options.
-  - [`MapProviders.ts`](../projects/repeaters/src/typescript/MapProviders.ts)
+  - [`MapProviders.ts`](../projects/repeaters/src/typescript/maps/MapProviders.ts)
     is the provider registry selected through `repeaters.json` `mapProvider`
     (default `openfreemap`).
   - `GoogleMapContext` / `GoogleMapProvider` and
     `MapLibreMapContext` / `OpenFreeMapProvider` are the provider
     implementations.
+  - `GoogleMapsSdk.ts` and `MapLibreSdk.ts` define the typed local SDK surface
+    used by the provider implementations; extend those interfaces rather than
+    using `any`.
 - Plugins must use only `IMapContext` methods for markers, shapes, polylines,
   image overlays, DOM overlays, layer overlays, bounds overlays, and events.
   Provider-specific code belongs in the owning provider or style adapter.

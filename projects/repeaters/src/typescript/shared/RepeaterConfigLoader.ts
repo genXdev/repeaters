@@ -4,6 +4,7 @@ import type {
   RepeaterMapProviderId,
   RepeaterRegistryFile
 } from "./RepeaterModels.js";
+import { isRecord } from "./RepeaterJson.js";
 
 export interface IRepeaterConfigSource {
   load(applicationRoot: string): Promise<RepeaterRegistryFile>;
@@ -24,11 +25,11 @@ const requiredEndpointKeys: ReadonlyArray<keyof RepeaterEndpoints> = [
 ];
 
 function requireRecord(value: unknown, description: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new Error("Invalid repeaters.json: " + description + " must be an object");
   }
 
-  return value as Record<string, unknown>;
+  return value;
 }
 
 function requireString(value: unknown, description: string): string {
@@ -90,7 +91,9 @@ function parseRepeaterEntry(value: unknown, index: number): RepeaterConfigEntry 
   }
 
   if (entry.pluginDefaults !== undefined) {
-    parsed.pluginDefaults = requireRecord(entry.pluginDefaults, "repeaters[" + index + "].pluginDefaults");
+    parsed.pluginDefaults = requireRecord(
+      entry.pluginDefaults,
+      "repeaters[" + index + "].pluginDefaults") as Record<string, boolean | string | number>;
   }
 
   return parsed;

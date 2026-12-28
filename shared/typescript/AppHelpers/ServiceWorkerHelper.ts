@@ -33,7 +33,12 @@ interface BeforeInstallPromptEvent extends Event {
 
 export let serviceWorkerRegistration: ServiceWorkerRegistration | null = null;
 
-export const ServiceWorkerUpdateStateEventName: string = "serviceworker-update-state";
+export const ServiceWorkerUpdateStateEventName = "serviceworker-update-state";
+
+export interface ServiceWorkerUpdateStateDetail {
+  updating: boolean;
+  reloading: boolean;
+}
 
 let serviceWorkerUpdating: boolean = false;
 let serviceWorkerReloadPending: boolean = false;
@@ -48,11 +53,12 @@ export function ServiceWorkerIsReloading(): boolean {
 
 function notifyServiceWorkerUpdateState(): void {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(ServiceWorkerUpdateStateEventName, {
-      detail: {
-        updating: serviceWorkerUpdating,
-        reloading: serviceWorkerReloadPending
-      }
+    const detail: ServiceWorkerUpdateStateDetail = {
+      updating: serviceWorkerUpdating,
+      reloading: serviceWorkerReloadPending
+    };
+    window.dispatchEvent(new CustomEvent<ServiceWorkerUpdateStateDetail>(ServiceWorkerUpdateStateEventName, {
+      detail: detail
     }));
   }
 }

@@ -1,4 +1,5 @@
 import type { Coordinates } from "./RepeaterModels.js";
+import { clamp } from "./RepeaterMath.js";
 
 export const Wgs84EarthRadiusMeters: number = 6378137;
 export const MeanEarthRadiusMeters: number = 6371008.8;
@@ -22,7 +23,7 @@ export function haversineDistanceMeters(
   const lat2: number = second.lat * DegreesToRadians;
   const h: number = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return 2 * earthRadiusMeters * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
+  return 2 * earthRadiusMeters * Math.asin(Math.sqrt(clamp(h, 0, 1)));
 }
 
 export function bearingDegrees(first: Coordinates, second: Coordinates): number {
@@ -49,9 +50,9 @@ export function destinationPoint(
   const heading: number = headingDegrees * DegreesToRadians;
   const lat1: number = origin.lat * DegreesToRadians;
   const lon1: number = origin.lon * DegreesToRadians;
-  const lat2: number = Math.asin(Math.max(-1, Math.min(1,
+  const lat2: number = Math.asin(clamp(
     Math.sin(lat1) * Math.cos(angularDistance) +
-    Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(heading))));
+    Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(heading), -1, 1));
   const lon2: number = lon1 + Math.atan2(
     Math.sin(heading) * Math.sin(angularDistance) * Math.cos(lat1),
     Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2));

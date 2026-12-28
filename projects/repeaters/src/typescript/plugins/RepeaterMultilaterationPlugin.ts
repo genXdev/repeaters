@@ -1,19 +1,34 @@
-import type { IMapCircle, IMapDomOverlay, IMapPolyline, LatLon } from "../shared/RepeaterMapContext.js";
+import type {
+  IMapCircle,
+  IMapDomOverlay,
+  IMapPolyline,
+  LatLon,
+  MapClickPayload
+} from "../maps/RepeaterMapContext.js";
 import type {
   ReceiverInfo,
+  RepeaterCachedState,
   RepeaterConnectionState,
   VoterSqlStateEvent
 } from "../shared/RepeaterModels.js";
-import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
-import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import { RepeaterMapPluginComponentBase } from "../core/RepeaterMapPlugin.js";
+import type { RepeaterMapPluginContext } from "../core/RepeaterMapPlugin.js";
 import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
-import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
-import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
+import {
+  getAvailableHistoryEvents,
+  getVoterSqlState
+} from "../shared/HistoryReplay.js";
+import {
+  RepeaterHistoryStateEventName,
+  RepeaterThemeEventName
+} from "../shared/RepeaterEvents.js";
+import type { RepeaterHistoryStateDetail } from "../shared/RepeaterEvents.js";
+import { ThrottledAction } from "../shared/ThrottledAction.js";
 import {
   getReceiverLocation,
   getReceiverMapLocation,
   isRelocatedLocation
-} from "./PluginHelpers.js";
+} from "./support/PluginHelpers.js";
 import {
   MeanEarthRadiusMeters,
   destinationPoint,
@@ -27,8 +42,8 @@ import type {
   MultilaterationEstimate,
   MultilaterationReceiver
 } from "./RepeaterMultilaterationMath.js";
-import { getRepeaterThemeColor, RepeaterThemeEventName } from "../RepeaterTheme.js";
-import { translateRepeater } from "../RepeaterTranslations.js";
+import { getRepeaterThemeColor } from "../theming/RepeaterTheme.js";
+import { translateRepeater } from "../shared/RepeaterTranslations.js";
 
 const DrawThrottleMilliseconds: number = 250;
 const EstimateCircleRadiusMeters: number = 10000;
@@ -64,8 +79,8 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   private historicalState: VoterSqlStateEvent | null = null;
   private historical: boolean = false;
   private liveConnected: boolean = false;
-  private drawTimer: number = 0;
-  private lastDrawAt: number = 0;
+  private readonly drawScheduler: ThrottledAction =
+    new ThrottledAction(DrawThrottleMilliseconds, (): void => this.performDraw());
   private estimateCircle: IMapCircle | null = null;
   private estimateLabel: HTMLElement | null = null;
   private estimateOverlay: IMapDomOverlay | null = null;
@@ -84,9 +99,9 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
   }
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
-    this.onWindow(RepeaterHistoryStateEventName, this.onHistoryState);
-    this.onWindow(RepeaterThemeEventName, this.onThemeChanged);
-    this.addPluginCleanup(context.map.onMapEvent("click", (payload?: { lat?: number; lon?: number }): void => {
+    this.onRepeaterWindowEvent(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.onRepeaterWindowEvent(RepeaterThemeEventName, this.onThemeChanged);
+    this.addPluginCleanup(context.map.onMapEvent("click", (payload?: MapClickPayload): void => {
       if (!this.estimateTooltipVisible) return;
       if (this.estimateLocation && payload &&
         typeof payload.lat === "number" && typeof payload.lon === "number" &&
@@ -101,20 +116,15 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
       this.liveConnected = cached.connection?.live === "connected";
     }
     if (this.liveState === null) {
-      const event = cached?.live?.events?.["Voter:sql_state"]
-        ?? cached?.live?.events?.["Voter_sql_state"];
-      if (event) this.liveState = event as VoterSqlStateEvent;
+      const event: VoterSqlStateEvent | undefined = getVoterSqlState(cached?.live?.events);
+      if (event) this.liveState = event;
     }
 
-    if (this.liveState !== null) this.scheduleDraw();
+    if (this.liveState !== null) this.drawScheduler.schedule();
   }
 
   protected onPluginDetached(): void {
-    if (this.drawTimer !== 0) {
-      window.clearTimeout(this.drawTimer);
-      this.drawTimer = 0;
-    }
-
+    this.drawScheduler.cancel();
     this.cancelEstimateHide();
     this.hideEstimateTooltip();
     this.estimateCircle?.remove();
@@ -131,66 +141,44 @@ export class RepeaterMultilaterationPlugin extends RepeaterMapPluginComponentBas
     this.estimateLocation = null;
   }
 
-  protected onRepeaterSnapshot(repeaterId: string, state: any): void {
+  protected onRepeaterSnapshot(repeaterId: string, state: RepeaterCachedState): void {
     this.liveConnected = state?.connection?.live === "connected";
-    const event: VoterSqlStateEvent | undefined = state?.live?.events?.["Voter:sql_state"]
-      ?? state?.live?.events?.["Voter_sql_state"];
-    this.liveState = event ?? null;
-    if (this.isPluginAttached && !this.historical) this.scheduleDraw();
+    this.liveState = getVoterSqlState(state?.live?.events) ?? null;
+    if (this.isPluginAttached && !this.historical) this.drawScheduler.schedule();
   }
 
   protected onVoterSqlState(repeaterId: string, payload: VoterSqlStateEvent): void {
     this.liveState = payload;
     this.liveConnected = true;
-    if (this.isPluginAttached && !this.historical) this.scheduleDraw();
+    if (this.isPluginAttached && !this.historical) this.drawScheduler.schedule();
   }
 
   protected onRepeaterConnectionStateChanged(repeaterId: string, state: RepeaterConnectionState): void {
     if (repeaterId !== this.repeaterId) return;
     this.liveConnected = state.live === "connected";
-    if (this.isPluginAttached && !this.historical) this.scheduleDraw();
+    if (this.isPluginAttached && !this.historical) this.drawScheduler.schedule();
   }
 
-  private onHistoryState = (event: Event): void => {
-    const detail: RepeaterHistoryStateDetail = (event as CustomEvent<RepeaterHistoryStateDetail>).detail;
+  private onHistoryState = (detail: RepeaterHistoryStateDetail): void => {
     if (!detail || detail.repeaterId !== this.repeaterId) return;
 
     if (detail.active) {
       this.historical = true;
-      const events = detail.state?.available ? detail.state.events : null;
-      this.historicalState = ((events?.["Voter:sql_state"] ?? events?.["Voter_sql_state"]) as VoterSqlStateEvent | undefined) ?? null;
-      if (this.isPluginAttached) this.scheduleDraw();
+      this.historicalState = getVoterSqlState(getAvailableHistoryEvents(detail)) ?? null;
+      if (this.isPluginAttached) this.drawScheduler.schedule();
       return;
     }
 
     if (this.historical) {
       this.historical = false;
       this.historicalState = null;
-      if (this.isPluginAttached) this.scheduleDraw();
+      if (this.isPluginAttached) this.drawScheduler.schedule();
     }
   };
 
   private onThemeChanged = (): void => {
-    if (this.isPluginAttached) this.drawNow();
+    if (this.isPluginAttached) this.drawScheduler.runNow();
   };
-
-  private scheduleDraw(): void {
-    const elapsed: number = Date.now() - this.lastDrawAt;
-    if (elapsed >= DrawThrottleMilliseconds) {
-      this.drawNow();
-      return;
-    }
-    if (this.drawTimer !== 0) return;
-    this.drawTimer = window.setTimeout((): void => {
-      this.drawTimer = 0;
-      this.drawNow();
-    }, DrawThrottleMilliseconds - elapsed);
-  }
-
-  private drawNow(): void {
-    this.lastDrawAt = Date.now();
-    this.performDraw();
-  }
 
   private collectReceiverIds(context: RepeaterMapPluginContext): string[] {
     const profile = context.profile.raw;

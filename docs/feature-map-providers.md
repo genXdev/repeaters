@@ -19,7 +19,7 @@ The map layer is provider-neutral. Plugins render against the
 
 ## Providers
 
-- `IRepeaterMapProvider` (`shared/RepeaterMapProvider.ts`) exposes the provider
+- `IRepeaterMapProvider` (`maps/RepeaterMapProvider.ts`) exposes the provider
   `id`, `capabilities`, and `createMap(options): Promise<IMapContext>`.
 - `MapProviders.ts` is the registry: `getRepeaterMapProvider(id)` returns the
   provider implementation and `getRepeaterMapProviderCapabilities(id)` exposes
@@ -47,7 +47,7 @@ The map layer is provider-neutral. Plugins render against the
 
 ## Map context contract
 
-`IMapContext` (`shared/RepeaterMapContext.ts`) is the single contract used by
+`IMapContext` (`maps/RepeaterMapContext.ts`) is the single contract used by
 all map plugins. It covers center/zoom/bounds/projection, markers, polylines,
 circles, rectangles, image overlays, DOM overlays, layer overlays, bounds
 overlays, map events, cursor changes, map types, `refreshTheme()`, and
@@ -55,18 +55,20 @@ overlays, map events, cursor changes, map types, `refreshTheme()`, and
 top overlay layer above plugin panels; both providers support this for HAMNET
 tooltips and popups. Shared helpers:
 
-- `shared/RepeaterMapDefaults.ts` — fallback center/zoom plus the default-view
+- `maps/RepeaterMapDefaults.ts` — fallback center/zoom plus the default-view
   bounds calculation (country KML bounds merged with always-visible overlay
   bounds such as the repeater logo).
-- `shared/RepeaterKml.ts` — KML polygon parsing loaded by `RepeaterMapView`
+- `maps/RepeaterKml.ts` — KML polygon parsing loaded by `RepeaterMapView`
   and passed to both providers for the Netherlands country highlight.
-- `shared/RepeaterMapUserInteraction.ts` — shared DOM gesture detector used by
+- `maps/RepeaterMapUserInteraction.ts` — shared DOM gesture detector used by
   both providers to emit `user_view_changed` with a `move` or `zoom` kind for
   manual drags/panning, wheel/pinch zooms, double-click zooms, keyboard
   navigation, and zoom-control clicks without treating programmatic camera
   changes or single clicks as manual.
-- `RepeaterTheme.ts` — app theme list and `isRepeaterThemeDark` used by both
-  style adapters.
+- `maps/GoogleMapsSdk.ts` and `maps/MapLibreSdk.ts` — typed local SDK surfaces
+  for the Google Maps and MapLibre provider implementations.
+- `theming/RepeaterTheme.ts` — app theme list and `isRepeaterThemeDark` used by
+  both style adapters.
 
 ## Google Maps provider
 
@@ -76,7 +78,7 @@ tooltips and popups. Shared helpers:
   `roadmap`, `hybrid`), default `terrain`.
 - Zoom buttons are rendered by Google Maps in the top-right corner (large
   control style).
-- Styling uses `GoogleMapStyles.ts`; satellite and hybrid map types use
+- Styling uses `maps/GoogleMapStyles.ts`; satellite and hybrid map types use
   unstyled tiles.
 
 ## OpenFreeMap provider
@@ -122,7 +124,7 @@ tooltips and popups. Shared helpers:
 - The theme list in the Settings menu is shared by both providers. The default
   follows `prefers-color-scheme`: `positron` unless dark is preferred, in which
   case `dark`.
-- `MapLibreMapStyles.ts` maps themes to OpenFreeMap styles:
+- `maps/MapLibreMapStyles.ts` maps themes to OpenFreeMap styles:
   - `positron`, `bright`, `liberty`, `fiord` use the matching OpenFreeMap
     style.
   - `openfreemap-dark` uses the OpenFreeMap `dark` style unchanged.
@@ -179,8 +181,9 @@ tooltips and popups. Shared helpers:
   - `maplibre-gl-worker.js` (ESM worker, source map comment stripped)
   - `maplibre-gl.css`
   - `maplibre-gl.LICENSE.txt` (BSD-3-Clause)
-- `MapLibreLoader.ts` loads the stylesheet into the shadow root, dynamically
-  imports the module, and sets the worker URL before creating the map.
+- `maps/MapLibreLoader.ts` loads the stylesheet into the shadow root,
+  dynamically imports the module, and sets the worker URL before creating the
+  map.
 
 ## Adding a provider
 

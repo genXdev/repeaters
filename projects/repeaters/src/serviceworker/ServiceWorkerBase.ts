@@ -99,7 +99,7 @@ export abstract class ServiceWorkerBase {
 
       // Ensure icon path is valid (absolute or relative to root)
       if (!notificationOptions.icon) {
-        notificationOptions.icon = 'assets/images/icons/192x192.png';
+        notificationOptions.icon = "assets/images/icons/192x192.png";
       }
 
       await self.registration.showNotification(title, notificationOptions);

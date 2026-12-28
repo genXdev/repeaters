@@ -1,12 +1,14 @@
 import type {
   RepeaterCachedState,
   RepeaterConnectionState,
-  RepeaterEndpointKey
+  RepeaterEndpointKey,
+  RepeaterEventPayload
 } from "../typescript/shared/RepeaterModels.js";
 import type {
   RepeaterFeedId,
   WorkerRequest,
-  WorkerResponse
+  WorkerResponse,
+  WorkerResponseResult
 } from "../typescript/shared/RepeaterWorkerProtocol.js";
 import { AllTopics, SessionExpiryMilliseconds } from "../typescript/shared/RepeaterWorkerProtocol.js";
 import type { HamnetFeatureCollection } from "../typescript/shared/HamnetGeoJson.js";
@@ -75,7 +77,7 @@ export class RepeaterWorkerSession {
     return false;
   }
 
-  public sendEvent(repeaterId: string, topic: string, payload: unknown, timestamp: number): void {
+  public sendEvent(repeaterId: string, topic: string, payload: RepeaterEventPayload, timestamp: number): void {
     this.send({ kind: "event", repeaterId: repeaterId, topic: topic, payload: payload, timestamp: timestamp });
   }
 
@@ -140,7 +142,8 @@ export class RepeaterWorkerSession {
 
         case "request": {
           await this.worker.whenReady();
-          const result: unknown = await this.worker.handleRequest(message.repeaterId, message.method, message.params);
+          const result: WorkerResponseResult = await this.worker.handleRequest(
+            message.repeaterId, message.method, message.params);
           this.send({ kind: "response", requestId: message.requestId, ok: true, result: result });
           return;
         }

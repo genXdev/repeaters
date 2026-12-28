@@ -1,10 +1,11 @@
-import type { LatLon } from "../shared/RepeaterMapContext.js";
+import type { LatLon } from "../maps/RepeaterMapContext.js";
 import {
   MeanEarthRadiusMeters,
   bearingDegrees,
   destinationPoint,
   haversineDistanceMeters
 } from "../shared/RepeaterGeo.js";
+import { clamp } from "../shared/RepeaterMath.js";
 
 const DegreesToRadians: number = Math.PI / 180;
 const RadiansToDegrees: number = 180 / Math.PI;
@@ -55,7 +56,7 @@ export function computeDistanceEstimate(agl: number | undefined, level: number |
   if (level === undefined || !Number.isFinite(level)) return undefined;
   const horizon: number | undefined = effectiveHorizonMeters(agl);
   if (horizon === undefined) return undefined;
-  return horizon * (1 - Math.min(100, Math.max(0, level)) / 100);
+  return horizon * (1 - clamp(level, 0, 100) / 100);
 }
 
 function solveMultilateration(
@@ -114,8 +115,8 @@ function solveMultilateration(
       sum + (Math.abs(value) <= 1.5 ? value * value / 2 : 1.5 * (Math.abs(value) - 0.75)), 0);
 
   const clampPoint = (point: [number, number]): [number, number] => [
-    Math.min(centroid[0] + bound, Math.max(centroid[0] - bound, point[0])),
-    Math.min(centroid[1] + bound, Math.max(centroid[1] - bound, point[1]))
+    clamp(point[0], centroid[0] - bound, centroid[0] + bound),
+    clamp(point[1], centroid[1] - bound, centroid[1] + bound)
   ];
 
   const solveFrom = (start: [number, number]): { point: [number, number]; score: number } => {

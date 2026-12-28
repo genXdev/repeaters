@@ -1,7 +1,8 @@
+import { dispatchRepeaterEvent, Pj2NosBrandingChangedEventName } from "./RepeaterEvents.js";
+
 export const Pj2NosRepeaterId: string = "pi2nos";
 export const Pj2NosCallsign: string = "PJ2NOS";
 export const Pj2NosRepeaterName: string = "PJ2NOS repeater";
-export const Pj2NosBrandingChangedEventName: string = "repeater-pj2nos-branding-changed";
 
 const Pj2NosLogoImageName: string = "pi2nos.png";
 const Pj2NosReplacementLogoImageName: string = "pj2nos.png";
@@ -151,7 +152,7 @@ async function detectPj2NosClient(): Promise<void> {
     if (!isPj2NosClientIp(ip)) return;
 
     brandingActive = true;
-    window.dispatchEvent(new CustomEvent(Pj2NosBrandingChangedEventName));
+    dispatchRepeaterEvent(Pj2NosBrandingChangedEventName, undefined);
   } catch (error) {
     // Keep default PI2NOS branding when detection is unavailable.
   } finally {

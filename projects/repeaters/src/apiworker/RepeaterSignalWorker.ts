@@ -1,15 +1,30 @@
 import type {
   ApiConfig,
+  AprsEvent,
+  AprsQrvStation,
+  AprsStationListEvent,
+  AprsStationUpdateEvent,
+  AprsTrackedStation,
+  AprsTrackUpdateEvent,
+  LiveEvent,
+  LiveEventMap,
   LiveSnapshotFrame,
   RepeaterCachedState,
   RepeaterConfigEntry,
   RepeaterConnectionState,
   RepeaterEndpointKey,
+  RepeaterEventPayload,
   RepeaterInfoResponse,
   RepeaterProfile,
   RepeaterRegistryFile
 } from "../typescript/shared/RepeaterModels.js";
-import type { RepeaterFeedId, WorkerRequestMethod, WorkerResponse } from "../typescript/shared/RepeaterWorkerProtocol.js";
+import type {
+  RepeaterFeedId,
+  WorkerRequestMethod,
+  WorkerRequestParams,
+  WorkerResponse,
+  WorkerResponseResult
+} from "../typescript/shared/RepeaterWorkerProtocol.js";
 import type { HamnetFeatureCollection } from "../typescript/shared/HamnetGeoJson.js";
 import {
   aprsStationMatchesSymbol,
@@ -83,7 +98,11 @@ export class RepeaterSignalWorker {
     return this.repeaters.get(repeaterId)?.state;
   }
 
-  public async handleRequest(repeaterId: string, method: string, params?: unknown): Promise<unknown> {
+  public async handleRequest(
+    repeaterId: string,
+    method: string,
+    params?: WorkerRequestParams
+  ): Promise<WorkerResponseResult> {
     const runtime = this.repeaters.get(repeaterId);
 
     if (!runtime) {
@@ -210,8 +229,8 @@ export class RepeaterSignalWorker {
     const state: RepeaterCachedState = runtime.state;
     const aprsUrl: string = buildRepeaterEndpointUrl(this.applicationRoot, entry, "aprsEvents");
     const aprsConnection: AprsFeedConnection = new AprsFeedConnection(aprsUrl, {
-      onEvent: (topic: string, payload: any, timestamp: number): void => {
-        const scoped: any | null = this.scopeAprsEventForRepeater(entry.id, topic, payload);
+      onEvent: (topic: string, payload: AprsEvent, timestamp: number): void => {
+        const scoped: AprsEvent | null = this.scopeAprsEventForRepeater(entry.id, topic, payload);
         if (scoped === null) return;
         this.applyAprsEventToState(state, topic, scoped);
         this.broadcastEvent(entry.id, topic, scoped, timestamp);
@@ -295,7 +314,7 @@ export class RepeaterSignalWorker {
           onSnapshot: (frame: LiveSnapshotFrame): void => {
             state.live = frame;
           },
-          onEvent: (topic: string, payload: any, timestamp: number): void => {
+          onEvent: (topic: string, payload: LiveEvent, timestamp: number): void => {
             this.applyLiveEventToState(state, topic, payload, timestamp);
             this.broadcastEvent(entry.id, topic, payload, timestamp);
           },
@@ -346,9 +365,14 @@ export class RepeaterSignalWorker {
     }, SessionSweepIntervalMilliseconds);
   }
 
-  private applyLiveEventToState(state: RepeaterCachedState, topic: string, payload: any, timestamp: number): void {
+  private applyLiveEventToState(
+    state: RepeaterCachedState,
+    topic: string,
+    payload: LiveEvent,
+    timestamp: number
+  ): void {
     const current = state.live;
-    const events = current?.events ?? {};
+    const events: LiveEventMap = current?.events ?? {};
     state.live = {
       connected: current?.connected ?? true,
       events: { ...events, [topic]: payload },
@@ -377,12 +401,13 @@ export class RepeaterSignalWorker {
         return;
       }
 
-      const payload: any = await response.json();
+      const payload = await response.json() as { event?: string };
       if (cancelled()) return;
       runtime.endpointStatus.reportSuccess("aprsStations");
       if (!payload || typeof payload.event !== "string") return;
 
-      const scoped: any | null = this.scopeAprsEventForRepeater(state.repeaterId, payload.event, payload);
+      const scoped: AprsEvent | null = this.scopeAprsEventForRepeater(
+        state.repeaterId, payload.event, payload as AprsEvent);
       if (scoped === null) return;
       this.applyAprsEventToState(state, payload.event, scoped);
       this.broadcastEvent(state.repeaterId, payload.event, scoped, Date.now());
@@ -394,90 +419,103 @@ export class RepeaterSignalWorker {
     }
   }
 
-  private scopeAprsEventForRepeater(repeaterId: string, topic: string, payload: any): any | null {
+  private scopeAprsEventForRepeater(repeaterId: string, topic: string, payload: AprsEvent): AprsEvent | null {
     if (topic === "Proxy:qrvStation" || topic === "Proxy:qrtStation") {
-      return payload && payload.repeater === repeaterId ? payload : null;
+      const update = payload as AprsStationUpdateEvent;
+      return update && update.repeater === repeaterId ? update : null;
     }
 
     if (topic === "Proxy:stationList" && payload && typeof payload === "object") {
-      const qrvList: any[] = Array.isArray(payload.aprsQrvList) ? payload.aprsQrvList : [];
+      const list = payload as AprsStationListEvent;
+      const qrvList: AprsQrvStation[] = Array.isArray(list.aprsQrvList) ? list.aprsQrvList : [];
       return {
-        ...payload,
-        aprsQrvList: qrvList.filter((entry: any): boolean => entry?.repeater === repeaterId)
+        ...list,
+        aprsQrvList: qrvList.filter((entry: AprsQrvStation): boolean => entry?.repeater === repeaterId)
       };
     }
 
     return payload;
   }
 
-  private applyAprsEventToState(state: RepeaterCachedState, topic: string, payload: any): void {
+  private applyAprsEventToState(state: RepeaterCachedState, topic: string, payload: AprsEvent): void {
     if (topic === "Proxy:stationList") {
-      state.aprs = payload;
+      state.aprs = payload as AprsStationListEvent;
       return;
     }
 
     if (!payload) return;
 
     if (!state.aprs) {
-      state.aprs = {
+      const defaults: AprsStationListEvent = {
         event: "Proxy:stationList",
         echolinkList: [],
         aprsQrvList: [],
-        aprsTrackedList: [],
-        ...payload
-      } as any;
+        aprsTrackedList: []
+      };
+      state.aprs = { ...defaults, ...payload } as unknown as AprsStationListEvent;
       return;
     }
 
-    const aprs: any = state.aprs;
+    const aprs: AprsStationListEvent = state.aprs;
 
-    if (topic === "Proxy:qrvStation" && typeof payload.station === "string") {
-      const stationCall: string = normalizeAprsCallsign(payload.station);
-      if (!(aprs.aprsQrvList ?? []).some((entry: any): boolean =>
+    if (topic === "Proxy:qrvStation") {
+      const update = payload as AprsStationUpdateEvent;
+      if (typeof update.station !== "string") return;
+      const stationCall: string = normalizeAprsCallsign(update.station);
+      if (!(aprs.aprsQrvList ?? []).some((entry: AprsQrvStation): boolean =>
         normalizeAprsCallsign(String(entry.call)) === stationCall)) {
         aprs.aprsQrvList = [...(aprs.aprsQrvList ?? []), {
-          call: payload.station,
+          call: update.station,
           mom: Date.now(),
           mom0: Date.now(),
-          repeater: payload.repeater
+          repeater: update.repeater
         }];
       }
       return;
     }
 
-    if (topic === "Proxy:qrtStation" && typeof payload.station === "string") {
-      const stationCall: string = normalizeAprsCallsign(payload.station);
-      aprs.aprsQrvList = (aprs.aprsQrvList ?? []).filter((entry: any): boolean =>
+    if (topic === "Proxy:qrtStation") {
+      const update = payload as AprsStationUpdateEvent;
+      if (typeof update.station !== "string") return;
+      const stationCall: string = normalizeAprsCallsign(update.station);
+      aprs.aprsQrvList = (aprs.aprsQrvList ?? []).filter((entry: AprsQrvStation): boolean =>
         normalizeAprsCallsign(String(entry.call)) !== stationCall);
       return;
     }
 
-    if (topic === "Proxy:trackUpdate" && typeof payload.station === "string" && payload.pos) {
-      const list: any[] = aprs.aprsTrackedList ?? (aprs.aprsTrackedList = []);
-      let station: any = list.find((entry: any): boolean =>
-        entry.call === payload.station && aprsStationMatchesSymbol(entry, payload.pos));
+    if (topic === "Proxy:trackUpdate") {
+      const update = payload as AprsTrackUpdateEvent;
+      if (typeof update.station !== "string" || !update.pos) return;
+      const list: AprsTrackedStation[] = aprs.aprsTrackedList ?? (aprs.aprsTrackedList = []);
+      let station: AprsTrackedStation | undefined = list.find((entry: AprsTrackedStation): boolean =>
+        entry.call === update.station && aprsStationMatchesSymbol(entry, update.pos));
       if (!station) {
         station = {
-          call: payload.station,
-          mom: payload.pos.mom,
-          mom0: payload.pos.mom,
+          call: update.station,
+          mom: update.pos.mom,
+          mom0: update.pos.mom,
           pos: []
         };
         list.push(station);
       }
 
-      if (payload.reset) {
-        station.pos = [payload.pos];
-      } else if (payload.pos.repl && station.pos.length > 0) {
-        station.pos[station.pos.length - 1] = payload.pos;
+      if (update.reset) {
+        station.pos = [update.pos];
+      } else if (update.pos.repl && station.pos.length > 0) {
+        station.pos[station.pos.length - 1] = update.pos;
       } else {
-        station.pos.push(payload.pos);
+        station.pos.push(update.pos);
       }
-      station.mom = payload.pos.mom;
+      station.mom = update.pos.mom;
     }
   }
 
-  private broadcastEvent(repeaterId: string, topic: string, payload: unknown, timestamp: number): void {
+  private broadcastEvent(
+    repeaterId: string,
+    topic: string,
+    payload: RepeaterEventPayload,
+    timestamp: number
+  ): void {
     for (const session of this.sessions) {
       if (session.acceptsEvent(repeaterId, topic)) {
         session.sendEvent(repeaterId, topic, payload, timestamp);

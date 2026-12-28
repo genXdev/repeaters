@@ -20,7 +20,7 @@ interface IScroll {
     refresh(): void;
     destroy(): void;
     scrollTo(x: number, y: number, time?: number): void;
-    scrollToElement(element: HTMLElement | string, time?: number, offsetX?: boolean | number, offsetY?: boolean | number, easing?: unknown): void;
+    scrollToElement(element: HTMLElement | string, time?: number, offsetX?: boolean | number, offsetY?: boolean | number, easing?: (value: number) => number): void;
 }
 
 interface IScrollConstructor {
@@ -28,24 +28,3 @@ interface IScrollConstructor {
 }
 
 declare const IScroll: IScrollConstructor;
-
-interface FlvJsPlayer {
-    attachMediaElement(element: HTMLMediaElement): void;
-    load(): void;
-    play(): Promise<void> | void;
-    pause(): void;
-    unload(): void;
-    detachMediaElement(): void;
-    destroy(): void;
-    on(event: string, handler: (...args: any[]) => void): void;
-}
-
-interface FlvJsLib {
-    createPlayer(mediaDataSource: unknown, config?: unknown): FlvJsPlayer;
-    isSupported(): boolean;
-    Events: { ERROR: string; LOADING_COMPLETE: string };
-}
-
-interface Window {
-    flvjs?: FlvJsLib;
-}

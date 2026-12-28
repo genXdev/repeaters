@@ -2,29 +2,38 @@ import type {
   IMapBoundsOverlay,
   IMapCircle,
   LatLon
-} from "../shared/RepeaterMapContext.js";
+} from "../maps/RepeaterMapContext.js";
 import type {
   MapBounds,
   ReceiverInfo,
+  RepeaterCachedState,
   VoterSqlStateEvent
 } from "../shared/RepeaterModels.js";
-import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
-import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import { RepeaterMapPluginComponentBase } from "../core/RepeaterMapPlugin.js";
+import type { RepeaterMapPluginContext } from "../core/RepeaterMapPlugin.js";
 import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
-import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
-import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
-import { RepeaterThemeEventName } from "../RepeaterTheme.js";
-import { getReceiverMapLocation } from "./PluginHelpers.js";
+import {
+  getAvailableHistoryEvents,
+  getVoterSqlState
+} from "../shared/HistoryReplay.js";
+import {
+  dispatchRepeaterEvent,
+  RepeaterHistoryStateEventName,
+  RepeaterReceiverClickEventName,
+  RepeaterReceiverHoverEventName,
+  RepeaterThemeEventName
+} from "../shared/RepeaterEvents.js";
+import type { RepeaterHistoryStateDetail } from "../shared/RepeaterEvents.js";
+import { clamp } from "../shared/RepeaterMath.js";
+import { ThrottledAction } from "../shared/ThrottledAction.js";
+import { getReceiverMapLocation } from "./support/PluginHelpers.js";
 import {
   clampSignalLevel,
   createRxLabelElements,
   getRxCircleThemeColor,
   getRxStatusColors,
-  normalizeRxSqlStatus,
-  RepeaterReceiverClickEventName,
-  RepeaterReceiverHoverEventName
-} from "./RepeaterRxPresenterHelpers.js";
-import type { RepeaterReceiverEventDetail } from "./RepeaterRxPresenterHelpers.js";
+  normalizeRxSqlStatus
+} from "./support/RepeaterRxPresenterHelpers.js";
 
 const DrawThrottleMilliseconds: number = 500;
 const IdleCollapseMilliseconds: number = 2000;
@@ -78,9 +87,9 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
   private historicalState: VoterSqlStateEvent | null = null;
   private historical: boolean = false;
   private disallowLvlNoActive: boolean = false;
-  private drawTimer: number = 0;
   private idleTimer: number = 0;
-  private lastDrawAt: number = 0;
+  private readonly drawScheduler: ThrottledAction =
+    new ThrottledAction(DrawThrottleMilliseconds, (): void => this.drawAndScheduleIdle());
   private hoveredReceiverId: string | null = null;
   private hoverClearTimer: number = 0;
 
@@ -152,8 +161,8 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
       this.bindEntryEvents(entry);
     }
 
-    this.onWindow(RepeaterHistoryStateEventName, this.onHistoryState);
-    this.onWindow(RepeaterThemeEventName, this.onThemeChanged);
+    this.onRepeaterWindowEvent(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.onRepeaterWindowEvent(RepeaterThemeEventName, this.onThemeChanged);
     this.addPluginCleanup(context.map.onMapEvent("zoom_changed", this.onMapGeometryChanged));
     this.addPluginCleanup(context.map.onMapEvent("maptype_changed", this.onMapGeometryChanged));
 
@@ -164,10 +173,7 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
   }
 
   protected onPluginDetached(): void {
-    if (this.drawTimer !== 0) {
-      window.clearTimeout(this.drawTimer);
-      this.drawTimer = 0;
-    }
+    this.drawScheduler.cancel();
     if (this.idleTimer !== 0) {
       window.clearTimeout(this.idleTimer);
       this.idleTimer = 0;
@@ -190,9 +196,8 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
     this.receiverOrder = [];
   }
 
-  protected onRepeaterSnapshot(repeaterId: string, state: any): void {
-    const event: VoterSqlStateEvent | undefined = state?.live?.events?.["Voter:sql_state"]
-      ?? state?.live?.events?.["Voter_sql_state"];
+  protected onRepeaterSnapshot(repeaterId: string, state: RepeaterCachedState): void {
+    const event: VoterSqlStateEvent | undefined = getVoterSqlState(state?.live?.events);
     if (!event) return;
     this.liveState = event;
     if (this.isPluginAttached && !this.historical) this.onStateChanged();
@@ -203,14 +208,12 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
     if (this.isPluginAttached && !this.historical) this.onStateChanged();
   }
 
-  private onHistoryState = (event: Event): void => {
-    const detail: RepeaterHistoryStateDetail = (event as CustomEvent<RepeaterHistoryStateDetail>).detail;
+  private onHistoryState = (detail: RepeaterHistoryStateDetail): void => {
     if (!detail || detail.repeaterId !== this.repeaterId) return;
 
     if (detail.active) {
       this.historical = true;
-      const events = detail.state?.available ? detail.state.events : null;
-      this.historicalState = ((events?.["Voter:sql_state"] ?? events?.["Voter_sql_state"]) as VoterSqlStateEvent | undefined) ?? null;
+      this.historicalState = getVoterSqlState(getAvailableHistoryEvents(detail)) ?? null;
       if (this.isPluginAttached) this.onStateChanged();
       return;
     }
@@ -269,44 +272,30 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
   }
 
   private dispatchReceiverHover(receiverId: string | null): void {
-    const detail: RepeaterReceiverEventDetail = {
+    dispatchRepeaterEvent(RepeaterReceiverHoverEventName, {
       repeaterId: this.repeaterId ?? "",
       receiverId: receiverId
-    };
-    window.dispatchEvent(new CustomEvent(RepeaterReceiverHoverEventName, { detail: detail }));
+    });
   }
 
   private dispatchReceiverClick(receiverId: string): void {
-    const detail: RepeaterReceiverEventDetail = {
+    dispatchRepeaterEvent(RepeaterReceiverClickEventName, {
       repeaterId: this.repeaterId ?? "",
       receiverId: receiverId
-    };
-    window.dispatchEvent(new CustomEvent(RepeaterReceiverClickEventName, { detail: detail }));
+    });
   }
 
   private onStateChanged(): void {
     this.disallowLvlNoActive = false;
-    this.scheduleDraw();
-  }
-
-  private scheduleDraw(): void {
-    const elapsed: number = Date.now() - this.lastDrawAt;
-
-    if (elapsed >= DrawThrottleMilliseconds) {
-      this.drawNow();
-      return;
-    }
-
-    if (this.drawTimer !== 0) return;
-
-    this.drawTimer = window.setTimeout((): void => {
-      this.drawTimer = 0;
-      this.drawNow();
-    }, DrawThrottleMilliseconds - elapsed);
+    this.drawScheduler.schedule();
   }
 
   private drawNow(fromIdleTimer: boolean = false): void {
-    this.lastDrawAt = Date.now();
+    this.drawScheduler.markRun();
+    this.drawAndScheduleIdle(fromIdleTimer);
+  }
+
+  private drawAndScheduleIdle(fromIdleTimer: boolean = false): void {
     this.performDraw();
 
     if (fromIdleTimer) return;
@@ -341,7 +330,7 @@ export class RepeaterCirclesPlugin extends RepeaterMapPluginComponentBase {
     let virtualrange: number = isInetLink ? 25 : 150;
     if (profileCallsign === "PI2NON") virtualrange = 65;
 
-    const clampedZoom: number = Math.max(8, Math.min(16, zoom));
+    const clampedZoom: number = clamp(zoom, 8, 16);
     const maxInnerWidth2: number = Math.max(30, 500 - (62.5 * (clampedZoom - 8))) / 500;
     const maxInnerRadius1: number = Math.max(30, 2000 - (250 * (clampedZoom - 8)));
     const maxInnerRadius2: number = Math.max(30, 500 - (62.5 * (clampedZoom - 8)));

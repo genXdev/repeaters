@@ -28,7 +28,7 @@ export interface RepeaterConfigEntry {
   apiBase: string;
   endpoints: RepeaterEndpoints;
   profileOverrides?: Record<string, unknown>;
-  pluginDefaults?: Record<string, unknown>;
+  pluginDefaults?: Record<string, boolean | string | number>;
 }
 
 export interface RepeaterRegistryFile {
@@ -382,6 +382,10 @@ export interface AprsStationListEvent {
   aprsTrackedList: AprsTrackedStation[];
 }
 
+export interface EchoLinkClientsEvent {
+  clients?: string[];
+}
+
 export interface AprsStationUpdateEvent {
   event: "Proxy:qrvStation" | "Proxy:qrtStation";
   station: string;
@@ -399,3 +403,8 @@ export type AprsEvent =
   | AprsStationListEvent
   | AprsStationUpdateEvent
   | AprsTrackUpdateEvent;
+
+export type RepeaterEventPayload =
+  | LiveEvent
+  | AprsEvent
+  | EchoLinkClientsEvent;

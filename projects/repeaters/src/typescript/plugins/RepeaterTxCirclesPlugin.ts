@@ -1,15 +1,15 @@
-import type { IMapCircle, IMapPolyline, LatLon } from "../shared/RepeaterMapContext.js";
+import type { IMapCircle, IMapPolyline, LatLon } from "../maps/RepeaterMapContext.js";
 import type {
   LiveEventMap,
   LogicTransmitEvent,
   RepeaterProfile
 } from "../shared/RepeaterModels.js";
-import { RepeaterMapPluginComponentBase } from "../RepeaterMapPlugin.js";
-import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
+import { RepeaterMapPluginComponentBase } from "../core/RepeaterMapPlugin.js";
+import type { RepeaterMapPluginContext } from "../core/RepeaterMapPlugin.js";
 import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
-import { RepeaterHistoryStateEventName } from "../shared/HistoryReplay.js";
-import type { RepeaterHistoryStateDetail } from "../shared/HistoryReplay.js";
-import { getTransmitterMapLocation } from "./PluginHelpers.js";
+import { RepeaterHistoryStateEventName } from "../shared/RepeaterEvents.js";
+import type { RepeaterHistoryStateDetail } from "../shared/RepeaterEvents.js";
+import { getTransmitterMapLocation } from "./support/PluginHelpers.js";
 
 const TxCircleZIndex: number = 1000;
 const TxCircleStrokeColor: string = "#ff1a1a";
@@ -39,7 +39,7 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
   private logicTransmit: LogicTransmitEvent | null = null;
 
   protected onPluginAttached(context: RepeaterMapPluginContext): void {
-    this.onWindow(RepeaterHistoryStateEventName, this.onHistoryState);
+    this.onRepeaterWindowEvent(RepeaterHistoryStateEventName, this.onHistoryState);
     const state = this.getCachedState(this.repeaterId ?? "");
     this.applyStateEvents(state?.live?.events ?? null);
   }
@@ -54,8 +54,7 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
     if (this.isPluginAttached && !this.historical) this.evaluateTransmitting();
   }
 
-  private onHistoryState = (event: Event): void => {
-    const detail: RepeaterHistoryStateDetail = (event as CustomEvent<RepeaterHistoryStateDetail>).detail;
+  private onHistoryState = (detail: RepeaterHistoryStateDetail): void => {
     if (!detail || detail.repeaterId !== this.repeaterId) return;
 
     if (detail.active) {
@@ -71,7 +70,7 @@ export class RepeaterTxCirclesPlugin extends RepeaterMapPluginComponentBase {
   };
 
   private applyStateEvents(events: LiveEventMap | null): void {
-    this.logicTransmit = (events?.["Logic:transmit"] as LogicTransmitEvent | undefined) ?? null;
+    this.logicTransmit = events?.["Logic:transmit"] ?? null;
     this.evaluateTransmitting();
   }
 
