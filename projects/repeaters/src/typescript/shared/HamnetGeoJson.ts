@@ -1,9 +1,10 @@
 import type { Coordinates } from "./RepeaterModels.js";
 import { haversineDistanceMeters } from "./RepeaterGeo.js";
+import { isRecord } from "./RepeaterJson.js";
 
 export interface HamnetFeatureProperties {
-  callsign?: unknown;
-  style?: unknown;
+  callsign?: string;
+  style?: string;
 }
 
 export interface HamnetPointGeometry {
@@ -57,28 +58,37 @@ function toCoordinatePair(value: number[]): [number, number] {
   return [value[0], value[1]];
 }
 
-export function parseHamnetGeoJson(data: any): HamnetFeatureCollection {
-  if (data?.type !== "FeatureCollection" || !Array.isArray(data.features)) {
+function isHamnetFeature(value: unknown): value is HamnetFeature {
+  if (!isRecord(value)) return false;
+  const properties = value.properties;
+  const callsign = isRecord(properties) ? properties.callsign : undefined;
+  if (normalizeCallsign(callsign).length === 0) return false;
+
+  const geometry = value.geometry;
+  if (!isRecord(geometry)) return false;
+  const coordinates = geometry.coordinates;
+  return geometry.type === "Point"
+    ? isCoordinatePair(coordinates)
+    : geometry.type === "LineString" &&
+      Array.isArray(coordinates) &&
+      coordinates.length >= 2 &&
+      coordinates.every(isCoordinatePair);
+}
+
+export function parseHamnetGeoJson(data: unknown): HamnetFeatureCollection {
+  const record = isRecord(data) ? data : {};
+  if (record.type !== "FeatureCollection" || !Array.isArray(record.features)) {
     throw new Error("Invalid HAMNET GeoJSON");
   }
 
-  const features: HamnetFeature[] = data.features.filter((feature: any): boolean => {
-    const geometry = feature?.geometry;
-    return normalizeCallsign(feature?.properties?.callsign).length > 0 && (
-      geometry?.type === "Point"
-        ? isCoordinatePair(geometry.coordinates)
-        : geometry?.type === "LineString" &&
-          Array.isArray(geometry.coordinates) &&
-          geometry.coordinates.length >= 2 &&
-          geometry.coordinates.every(isCoordinatePair)
-    );
-  });
+  const candidates: unknown[] = record.features;
+  const features: HamnetFeature[] = candidates.filter(isHamnetFeature);
 
   if (features.length === 0) {
     throw new Error("Empty HAMNET GeoJSON");
   }
 
-  return { ...data, features: features };
+  return { ...(data as HamnetFeatureCollection), features: features };
 }
 
 export function createHamnetLocationSource(

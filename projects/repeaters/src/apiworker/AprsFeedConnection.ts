@@ -1,7 +1,8 @@
+import type { AprsEvent } from "../typescript/shared/RepeaterModels.js";
 import { SseStream } from "./SseStream.js";
 
 export interface AprsFeedConnectionCallbacks {
-  onEvent(topic: string, payload: any, timestamp: number): void;
+  onEvent(topic: string, payload: AprsEvent, timestamp: number): void;
   onConnectionChanged?(connected: boolean): void;
 }
 
@@ -28,15 +29,15 @@ export class AprsFeedConnection {
   }
 
   private onMessage(data: string): void {
-    let payload: any;
+    let payload: { event?: string } | null = null;
 
     try {
-      payload = JSON.parse(data);
+      payload = JSON.parse(data) as { event?: string } | null;
     } catch (error) {
       return;
     }
 
     if (!payload || typeof payload.event !== "string") return;
-    this.callbacks.onEvent(payload.event, payload, Date.now());
+    this.callbacks.onEvent(payload.event, payload as AprsEvent, Date.now());
   }
 }

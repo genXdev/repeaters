@@ -95,7 +95,7 @@ Endpoint health is tracked per repeater:
 ## Styling
 
 The label uses the `--repeater-color-status-*` tokens in
-[`RepeaterStyles.ts`](../projects/repeaters/src/typescript/RepeaterStyles.ts)
+[`RepeaterStyles.ts`](../projects/repeaters/src/typescript/theming/RepeaterStyles.ts)
 for every configured theme: `dark`, `positron`, `bright`, `liberty`,
 `openfreemap-dark`, `fiord`, and `pc7x-blue`. The `pc7x-blue` label uses a blue
 background with light text.

@@ -14,10 +14,23 @@ runtime configuration and data architecture.
 Project paths in the guides are relative to `projects/repeaters/` unless noted.
 
 - [`src/typescript/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/typescript)
-  — main browser app, `RepeaterMapView`, `RepeaterMenu`, `RepeaterStyles.ts`,
-  `RepeaterTheme.ts`, `RepeaterSignalComponentBase.ts`, map providers
-  (`MapProviders.ts`, `GoogleMapProvider.ts`, `OpenFreeMapProvider.ts`,
-  `GoogleMapContext.ts`, `MapLibreMapContext.ts`), and `plugins/`.
+  — main browser app:
+  - `main.tsx` entry point and generated `ApplicationConfiguration.ts` and
+    `WorkerLocations.ts`.
+  - `app/` — `RepeaterApp`, `RepeaterMapView`, and `RepeaterMenu` shell
+    components.
+  - `core/` — component and map-plugin base classes, plugin registry, API
+    client, endpoint status, hash router, and plugin enablement service.
+  - `maps/` — map providers, contexts, styles, loaders, map contracts, SDK
+    types, defaults, KML, map storage, and user-interaction detection.
+  - `audio/` — audio service, audio-level meter, and audio stream state.
+  - `theming/` — theme state and global styles (`RepeaterTheme.ts`,
+    `RepeaterStyles.ts`).
+  - `plugins/` — map plugins, with shared plugin helpers/styles in
+    `plugins/support/` and timeline/parrot modules in `plugins/timeline/`.
+  - `shared/` — cross-domain models, events, worker protocol, config/profile,
+    storage/JSON, geo/APRS/history, platform/translation/scroll helpers, and
+    general helpers.
 - [`src/apiworker/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/apiworker)
   — SharedWorker (`RepeaterSignalWorker`, sessions, live SSE, APRS feed, history
   service, IndexedDB cache).
@@ -52,6 +65,13 @@ Never hand-edit generated files; the generated-file list is in
 
 - Components extend `RepeaterSignalComponentBase` or
   `RepeaterMapPluginComponentBase`.
+- Client custom events are declared and dispatched through
+  `shared/RepeaterEvents.ts` (`RepeaterEventMap`, event-name constants,
+  `dispatchRepeaterEvent`, and `onRepeaterEvent`). Use the typed listener
+  helpers and `ListenerScope` for component and plugin cleanup.
+- Browser storage and JSON parsing boundaries use
+  `shared/RepeaterStorage.ts`, `shared/RepeaterJson.ts`, and
+  `maps/RepeaterMapStorage.ts`.
 - `RepeaterAPIClient` is the singleton UI-side client for the SharedWorker.
   Components declare subscribed event topics and required feeds (`live`,
   `aprs`, `hamnet`); the client aggregates demand per repeater with

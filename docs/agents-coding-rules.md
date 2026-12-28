@@ -23,6 +23,9 @@ or editing configuration and UI code.
   [agents-documentation-editing.md](./agents-documentation-editing.md).
 - One rule, one place. Look facts up from metadata/config rather than
   reconstructing them with string surgery.
+- Write module imports and asset path strings with double quotes. The build's
+  cache-busting reference rewrite only updates double-quoted strings; single
+  quotes break hashed file references at runtime.
 - Do not edit generated files or module manifests; the generated-file list is
   in
   [agents-build-and-validation.md](./agents-build-and-validation.md#generated-files).

@@ -22,6 +22,8 @@
  *   - render                : the only place where a descendant writes markup.
  */
 
+import { ListenerScope } from "../ListenerScope.js";
+
 const styleSheetCache = new WeakMap<Function, CSSStyleSheet>();
 
 function collectInheritedValues<TValue>(ctor: Function, propertyName: string): TValue[] {
@@ -102,6 +104,7 @@ export abstract class WebComponentBase extends HTMLElement {
     protected readonly serverRendered: boolean;
 
     private renderRoot: HTMLElement | ShadowRoot | null = null;
+    private readonly connectionListeners: ListenerScope = new ListenerScope();
 
     constructor() {
 
@@ -176,6 +179,29 @@ export abstract class WebComponentBase extends HTMLElement {
     }
 
     /**
+     * Adds a window listener that is removed automatically when the element
+     * disconnects.
+     */
+    protected listen<K extends keyof WindowEventMap>(
+        eventName: K,
+        handler: (event: WindowEventMap[K]) => void,
+        options?: boolean | AddEventListenerOptions
+    ): void;
+    protected listen(
+        eventName: string,
+        handler: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions
+    ): void;
+    protected listen(
+        eventName: string,
+        handler: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions
+    ): void {
+
+        this.connectionListeners.listen(window, eventName, handler, options);
+    }
+
+    /**
      * Whether a render may run. A descendant that needs data before it can
      * render overrides this to say so.
      */
@@ -202,6 +228,7 @@ export abstract class WebComponentBase extends HTMLElement {
 
     public disconnectedCallback(): void {
 
+        this.connectionListeners.clear();
         this.onDisconnected();
     }
 

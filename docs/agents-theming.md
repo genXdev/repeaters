@@ -10,7 +10,7 @@ component styles, CSS custom properties, or canvas/map restyling.
 ## Theme and styling rules
 
 - All UI colors live in CSS custom properties in
-  [`RepeaterStyles.ts`](../projects/repeaters/src/typescript/RepeaterStyles.ts).
+  [`RepeaterStyles.ts`](../projects/repeaters/src/typescript/theming/RepeaterStyles.ts).
   The default theme follows `prefers-color-scheme`: `dark` (dark grey palette
   matching the current site) when dark is preferred, otherwise `positron`. An
   explicit stored choice overrides the OS/browser preference. The theme list in
@@ -22,9 +22,9 @@ component styles, CSS custom properties, or canvas/map restyling.
   palette and `--repeater-color-rx-circle` for receiver circle outlines
   (white on `dark`, `openfreemap-dark`, `fiord`, and `pc7x-blue`; black on
   `positron`, `bright`, and `liberty`). Google map styles live in
-  [`GoogleMapStyles.ts`](../projects/repeaters/src/typescript/GoogleMapStyles.ts)
+  [`GoogleMapStyles.ts`](../projects/repeaters/src/typescript/maps/GoogleMapStyles.ts)
   and MapLibre/OpenFreeMap style mapping and restyles live in
-  [`MapLibreMapStyles.ts`](../projects/repeaters/src/typescript/MapLibreMapStyles.ts).
+  [`MapLibreMapStyles.ts`](../projects/repeaters/src/typescript/maps/MapLibreMapStyles.ts).
   The selected theme is persisted in `localStorage` under `repeaters.theme`.
   The site-info sidebar background uses each theme's
   `--repeater-color-site-info-bg-top` and
@@ -33,7 +33,7 @@ component styles, CSS custom properties, or canvas/map restyling.
   `--repeater-color-site-info-receiver-list-text-shadow`; the active receiver
   row uses `--repeater-color-site-info-column-selected` as its background.
 - Use
-  [`RepeaterTheme.ts`](../projects/repeaters/src/typescript/RepeaterTheme.ts)
+  [`RepeaterTheme.ts`](../projects/repeaters/src/typescript/theming/RepeaterTheme.ts)
   for theme access, theme metadata (`RepeaterThemes`), dark-theme checks, and
   updates. Components that render colors or canvas/map styles must respond to
   theme changes.

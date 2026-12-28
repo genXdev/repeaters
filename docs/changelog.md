@@ -2,6 +2,43 @@
 
 </hr>
 
+## Code style improvement + minor UI fixes
+
+| Date | Author |
+|---|---|
+| 2026-12-28 | genXdev |
+
+- Converted component and map-plugin DOM rendering from `h()` factory calls
+  to inline TSX markup and renamed the affected source files from `.ts` to
+  `.tsx`, without changing behavior.
+- Added typed JSX intrinsic element and event declarations in the shared JSX
+  runtime, a shared `classNames` helper, and a shared `ListenerScope` used by
+  the web component base class and plugin cleanup handling to remove repeated
+  manual listener bookkeeping.
+- Simplified repeated DOM builders and menu item factories, centralized map
+  view persistence pause events in the plugin base class, and split timeline
+  time helpers, waveform rendering, and session persistence into separate
+  modules.
+- Replaced avoidable `any`/`unknown` annotations with concrete event, payload,
+  config, plugin setting, worker request/response, media, map SDK, and map
+  style types.
+- Centralized custom event names and detail contracts with typed dispatch and
+  listener helpers, added safe storage and JSON field helpers, shared
+  voter/history-state helpers, a throttled action helper, and a numeric clamp
+  helper.
+- Kept keyboard focus in the search input after clicking a search result and
+  made ArrowUp/ArrowDown from a focused result button move the active result
+  and return focus to the input instead of only scrolling the result list.
+- Grouped the repeaters TypeScript sources into `app/`, `core/`, `maps/`,
+  `audio/`, `theming/`, `plugins/support/`, and `plugins/timeline/` folders,
+  keeping `main.tsx`, generated files, and cross-domain `shared/` helpers at
+  the source root.
+- Shortened repeater deep-link routes to `#/map/<repeaterId>`, redirecting
+  legacy `#/map/google/<repeaterId>` and `#/map/reload/<repeaterId>` links to
+  the canonical form, and updated PWA shortcut URLs.
+
+</hr>
+
 ## Portrait sidebar, active receiver highlight, and map-area view persistence
 
 | Date | Author |

@@ -118,12 +118,12 @@
           "SiteName": "repeaters",
           "Shortcuts": [
             {
-              "Url": "/#/map/google/pi2nos",
+              "Url": "/#/map/pi2nos",
               "Name": "PI2NOS",
               "Description": "Open PI2NOS statuspage"
             },
             {
-              "Url": "/#/map/google/pi3utr",
+              "Url": "/#/map/pi3utr",
               "Name": "PI3UTR",
               "Description": "Open PI3UTR statuspage"
             }

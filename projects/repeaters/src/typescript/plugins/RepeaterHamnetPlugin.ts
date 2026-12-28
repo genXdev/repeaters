@@ -2,12 +2,18 @@ import type {
   IMapDomOverlay,
   IMapMarker,
   IMapPolyline,
-  LatLon
-} from "../shared/RepeaterMapContext.js";
-import { RepeaterMapPluginComponentBase, RepeaterPluginSettingChangedEventName } from "../RepeaterMapPlugin.js";
-import type { RepeaterMapPluginContext } from "../RepeaterMapPlugin.js";
-import { PluginEnablementService } from "../PluginEnablementService.js";
-import { translateRepeater } from "../RepeaterTranslations.js";
+  LatLon,
+  MapClickPayload
+} from "../maps/RepeaterMapContext.js";
+import { RepeaterMapPluginComponentBase } from "../core/RepeaterMapPlugin.js";
+import type { RepeaterMapPluginContext } from "../core/RepeaterMapPlugin.js";
+import {
+  RepeaterLanguageChangedEventName,
+  RepeaterPluginSettingChangedEventName
+} from "../shared/RepeaterEvents.js";
+import type { RepeaterPluginSettingChangedDetail } from "../shared/RepeaterEvents.js";
+import { PluginEnablementService } from "../core/PluginEnablementService.js";
+import { translateRepeater } from "../shared/RepeaterTranslations.js";
 import type { RepeaterFeedId } from "../shared/RepeaterWorkerProtocol.js";
 import {
   createHamnetLocationSource,
@@ -98,7 +104,7 @@ const hamnetStyles: string = `
 }
 `;
 
-function getPointColor(styleValue: unknown): string {
+function getPointColor(styleValue: string | undefined): string {
   const style: string = String(styleValue ?? "");
   if (style.endsWith("-green")) return "#48bd42";
   if (style.endsWith("-blue")) return "#368ce9";
@@ -106,7 +112,7 @@ function getPointColor(styleValue: unknown): string {
   return "#aeafb4";
 }
 
-function getLineStrokeStyle(styleValue: unknown): { color: string; weight: number; opacity: number } {
+function getLineStrokeStyle(styleValue: string | undefined): { color: string; weight: number; opacity: number } {
   const style: string = String(styleValue ?? "").toLowerCase();
   const rssi: HamnetRssiStyle | undefined = HamnetRssiStyles[style];
   return {
@@ -116,7 +122,7 @@ function getLineStrokeStyle(styleValue: unknown): { color: string; weight: numbe
   };
 }
 
-function getRssiLabel(styleValue: unknown): string {
+function getRssiLabel(styleValue: string | undefined): string {
   const style: string = String(styleValue ?? "").toLowerCase();
   return HamnetRssiStyles[style]?.label ?? "No RSSI measurement";
 }
@@ -232,10 +238,10 @@ export class RepeaterHamnetPlugin extends RepeaterMapPluginComponentBase {
     this.showAll = PluginEnablementService.getSetting<boolean>(HamnetPluginId, HamnetShowAllSettingKey, false) === true;
     this.showInfoPanel = PluginEnablementService.getSetting<boolean>(
       HamnetPluginId, HamnetShowInfoPanelSettingKey, true) === true;
-    this.onWindow("repeater-language-changed", this.onLanguageChanged);
-    this.onWindow(RepeaterPluginSettingChangedEventName, this.onPluginSettingChanged);
+    this.onRepeaterWindowEvent(RepeaterLanguageChangedEventName, this.onLanguageChanged);
+    this.onRepeaterWindowEvent(RepeaterPluginSettingChangedEventName, this.onPluginSettingChanged);
 
-    this.addPluginCleanup(context.map.onMapEvent("mousemove", (payload?: { lat?: number; lon?: number }): void => {
+    this.addPluginCleanup(context.map.onMapEvent("mousemove", (payload?: MapClickPayload): void => {
       if (!payload || typeof payload.lat !== "number" || typeof payload.lon !== "number") return;
       this.lastCursor = { lat: payload.lat, lon: payload.lon };
       if (this.hoveredFeature !== null) {
@@ -274,8 +280,7 @@ export class RepeaterHamnetPlugin extends RepeaterMapPluginComponentBase {
     this.updateStatus();
   };
 
-  private onPluginSettingChanged = (event: Event): void => {
-    const detail: any = (event as CustomEvent).detail;
+  private onPluginSettingChanged = (detail: RepeaterPluginSettingChangedDetail | undefined): void => {
     if (!detail || detail.pluginId !== HamnetPluginId) return;
     const nextValue: boolean = Boolean(detail.value);
     if (detail.key === HamnetShowInfoPanelSettingKey) {

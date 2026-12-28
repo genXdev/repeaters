@@ -1,9 +1,16 @@
 import type { HamnetFeatureCollection } from "./HamnetGeoJson.js";
 import type {
+  ApiConfig,
+  HistoryIndex,
+  Recording,
   RepeaterCachedState,
   RepeaterConnectionState,
   RepeaterEndpointKey,
-  RepeaterRegistryFile
+  RepeaterEventPayload,
+  RepeaterInfoResponse,
+  RepeaterProfile,
+  RepeaterRegistryFile,
+  TelemetryEntry
 } from "./RepeaterModels.js";
 
 export type RepeaterFeedId = "live" | "aprs" | "hamnet";
@@ -17,6 +24,20 @@ export type WorkerRequestMethod =
   | "getTelemetry"
   | "getRecordingUrl";
 
+export type WorkerRequestParams =
+  | { fromIso: string; toIso: string }
+  | { recordingId: string; audioUrl?: string };
+
+export type WorkerResponseResult =
+  | ApiConfig
+  | RepeaterInfoResponse
+  | RepeaterProfile
+  | HistoryIndex
+  | Recording[]
+  | TelemetryEntry[]
+  | string
+  | null;
+
 export type WorkerRequest =
   | { kind: "init"; applicationRoot: string; clientVersion: string }
   | { kind: "subscribe"; id: number; repeaterId: string; topics: string[]; feeds: RepeaterFeedId[] }
@@ -26,7 +47,7 @@ export type WorkerRequest =
       requestId: number;
       repeaterId: string;
       method: WorkerRequestMethod;
-      params?: unknown;
+      params?: WorkerRequestParams;
     }
   | { kind: "heartbeat" }
   | { kind: "disconnect" };
@@ -39,14 +60,14 @@ export type WorkerResponse =
       kind: "event";
       repeaterId: string;
       topic: string;
-      payload: unknown;
+      payload: RepeaterEventPayload;
       timestamp: number;
     }
   | {
       kind: "response";
       requestId: number;
       ok: boolean;
-      result?: unknown;
+      result?: WorkerResponseResult;
       error?: string;
     }
   | {

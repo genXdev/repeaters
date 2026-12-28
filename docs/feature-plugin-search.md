@@ -19,7 +19,11 @@ receivers, and transmitters.
   events stop propagation so typing is not captured by global timeline
   shortcuts. ArrowDown/ArrowUp move the active result through the list with
   wrapping and scroll it into view; Enter applies the active result and closes
-  the search plugin. The close button disables the search plugin, persists the
+  the search plugin. Clicking a result makes it the active result and returns
+  focus to the search input, so ArrowDown/ArrowUp continue from the clicked
+  result instead of scrolling the list; ArrowDown/ArrowUp pressed while a
+  result button has focus also move the active result and return focus to the
+  input. The close button disables the search plugin, persists the
   disabled state for the current orientation, and does not move the map.
 - The panel starts one quarter of the map area down from the map top, clamped
   below the map status label when that label is active, and is left-aligned

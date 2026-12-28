@@ -13,9 +13,10 @@ import {
   loadRepeaterImageManifest,
   RepeaterImageResolver
 } from "./RepeaterImageManifest.js";
-import { isValidOverlayFrame } from "./RepeaterMapOverlayFrame.js";
+import { isValidOverlayFrame } from "../maps/RepeaterMapOverlayFrame.js";
 import { getApplicationRoot } from "./RepeaterApplicationRoot.js";
 import { getEffectiveOverlayImageName } from "./pj2nosHelper.js";
+import { isRecord } from "./RepeaterJson.js";
 
 export interface ResolvedMapOverlay extends MapOverlay {
   resolvedImageUrl: string;
@@ -33,10 +34,6 @@ export interface ResolvedRepeaterProfile {
   translations: Record<string, { name: string; menuItem: string }>;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 export function deepMergeProfile<TBase extends Record<string, unknown>>(
   base: TBase,
   overrides: Record<string, unknown> | undefined
@@ -48,7 +45,7 @@ export function deepMergeProfile<TBase extends Record<string, unknown>>(
   for (const [key, value] of Object.entries(overrides)) {
     const existing = result[key];
 
-    if (isPlainObject(existing) && isPlainObject(value)) {
+    if (isRecord(existing) && isRecord(value)) {
       result[key] = deepMergeProfile(existing, value);
     } else if (value !== undefined) {
       result[key] = value;
