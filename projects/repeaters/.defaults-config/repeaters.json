@@ -68,21 +68,6 @@
           "aprs": {
             "relocations": [
               {
-                "name": "aruba",
-                "source": {
-                  "latMin": 12.393,
-                  "lonMin": -70.104,
-                  "latMax": 12.640,
-                  "lonMax": -69.845
-                },
-                "destination": {
-                  "latMin": 52.547586,
-                  "lonMin": 2.940506,
-                  "latMax": 52.826586,
-                  "lonMax": 3.331306
-                }
-              },
-              {
                 "name": "curacao",
                 "source": {
                   "latMin": 12.0245,
@@ -91,25 +76,10 @@
                   "lonMax": -68.720
                 },
                 "destination": {
-                  "latMin": 51.956586,
-                  "lonMin": 2.940506,
-                  "latMax": 52.441086,
-                  "lonMax": 3.733506
-                }
-              },
-              {
-                "name": "bonaire",
-                "source": {
-                  "latMin": 12.0115,
-                  "lonMin": -68.435,
-                  "latMax": 12.329,
-                  "lonMax": -68.1565
-                },
-                "destination": {
-                  "latMin": 51.481586,
-                  "lonMin": 2.940506,
-                  "latMax": 51.851086,
-                  "lonMax": 3.368506
+                  "latMin": 51.9786621317404,
+                  "lonMin": 3.19037438916826,
+                  "latMax": 52.4238828006215,
+                  "lonMax": 3.84381405223375
                 }
               }
             ]
@@ -147,8 +117,8 @@
             "map": {
               "coverage": {
                 "bounds": {
-                  "southWest": { "lat": 12.0245, "lon": -69.193 },
-                  "northEast": { "lat": 12.405, "lon": -68.72 }
+                  "southWest": { "lat": 10.34329, "lon": -70.68938 },
+                  "northEast": { "lat": 13.94057, "lon": -67.00978 }
                 },
                 "setList": ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"],
                 "set": {

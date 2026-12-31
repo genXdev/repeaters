@@ -61,11 +61,11 @@ deployment profile system, which configures how the app is built and deployed
   registry).
 - Use it only for profile data that the fetched `repeater-info.json` does not
   carry or that must be corrected locally. Examples: `map.aprs.relocations` for
-  the Curacao / Aruba / Bonaire overlay relocation, location
+  the Curacao overlay relocation, location
   `map.imageUrl` / `map.defLocImageUrl` `.png` station filenames for PI2NOS and
   PI3UTR, including locations whose live profile has no image URL, and PI2NOS
   `Tx_PJ2` Curacao coverage sets using the `pi2nos_3_curacao_*.png` maps with
-  their geographic bounds.
+  their original ABC-region geographic bounds.
 - Overrides are merged deeply: plain objects are merged recursively, while
   arrays, strings, numbers, booleans, and `null` replace the fetched value.
   `undefined` values do not replace anything.
@@ -221,8 +221,10 @@ keeping the original image metadata in the live profile.
 `map.aprs.relocations` is an array of rectangle-to-rectangle translations used
 to show tracked APRS stations from another geographic region on a compacted or
 re-projected map overlay. Current live profiles do not include `map.aprs`; the
-PWA supplies the Caribbean relocations through `profileOverrides` (see
-[profileOverrides](#profileoverrides)).
+PWA supplies the Curacao relocation through `profileOverrides` (see
+[profileOverrides](#profileoverrides)). Its destination matches the frame of
+the single-Curacao overlay image, and no Aruba or Bonaire relocation is
+configured, so stations on those islands remain at their real coordinates.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -245,8 +247,8 @@ Current TypeScript behavior:
   plugin.
 - Receiver and transmitter display locations pass through this translation for
   receiver bars, receiver circles, TX circles, and search result panning. Site
-  info uses the same translation when panning to a selected transmitter
-  location. Relocated locations skip profile `barOffset` values, so the
+  info pans to the transmitter's real geographic location without applying
+  relocations. Relocated locations skip profile `barOffset` values, so the
   relocation is not combined with the Curacao antenna's large `moveIt` offset.
   Multilateration excludes receivers whose locations are relocated so island
   receivers do not distort the main geographic estimate.
@@ -410,8 +412,11 @@ transmitter.
   gain, and AGL height. If the selected set ID is missing from `set`, site info
   falls back to `setList[0]`.
 - The selected coverage image is added as an image overlay over `bounds` with
-  opacity `1`; bounds are translated through configured APRS relocations.
+  opacity `1`; bounds are not translated through APRS relocations.
   If its image URL is missing from the resolved map, no overlay is added.
+- PI2NOS `Tx_PJ2` override uses the original ABC-region bounds of the
+  `pi2nos_3_curacao_*.png` sheets so coverage is drawn at the real Caribbean
+  location at its original round shape and scale.
 - Coverage is only applied for a transmitter selected from the site-info
   transmitter rows.
 

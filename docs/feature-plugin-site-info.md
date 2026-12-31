@@ -55,9 +55,9 @@ width when the orientation changes.
   receiver updates continue during history.
 - Selecting a transmitter applies its background and coverage overlay, keeps
   the previously selected coverage set when it belongs to the new transmitter
-  or selects the first set, pans the map to the transmitter location (including
-  APRS relocation), and rerenders. Coverage overlay bounds are translated
-  through configured APRS relocations like the other map drawing plugins.
+  or selects the first set, pans the map to the transmitter's actual geographic
+  location without APRS relocation, and rerenders. Coverage overlay bounds are
+  used as-is without APRS relocation.
   Selecting a transmitter pauses map position/zoom persistence while it is
   selected, flashes the center button icon while paused, and marks the next
   Center Map click to restore the persisted view from before the selection;

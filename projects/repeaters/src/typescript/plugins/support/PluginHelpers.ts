@@ -4,7 +4,6 @@ import type {
   AprsRelocation,
   AprsTrackedStation,
   BarOffset,
-  MapBounds,
   RepeaterInfoResponse
 } from "../../shared/RepeaterModels.js";
 import type { ResolvedRepeaterProfile } from "../../shared/RepeaterProfileService.js";
@@ -130,13 +129,6 @@ export function translateRelocatedLocation(profile: ResolvedRepeaterProfile, loc
   }
 
   return { lat: lat, lon: lon };
-}
-
-export function translateRelocatedBounds(profile: ResolvedRepeaterProfile, bounds: MapBounds): MapBounds {
-  return {
-    southWest: translateRelocatedLocation(profile, bounds.southWest),
-    northEast: translateRelocatedLocation(profile, bounds.northEast)
-  };
 }
 
 export function isRelocatedLocation(profile: ResolvedRepeaterProfile, location: LatLon): boolean {

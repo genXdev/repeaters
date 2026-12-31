@@ -38,7 +38,7 @@ function Copy-SettingValue {
     if ($Value -is [System.Collections.IEnumerable]) {
         $items = [System.Collections.Generic.List[object]]::new()
         foreach ($item in $Value) { $items.Add((Copy-SettingValue -Value $item)) }
-        return @($items.ToArray())
+        return ,$items.ToArray()
     }
 
     return $Value
