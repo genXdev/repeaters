@@ -34,11 +34,7 @@ import type {
 import { getRepeaterLanguage, translateRepeater } from "../shared/RepeaterTranslations.js";
 import { getRepeaterSiteInfoScale, RepeaterSiteInfoBaseWidthEm } from "../shared/RepeaterPlatform.js";
 import { PluginEnablementService } from "../core/PluginEnablementService.js";
-import {
-  formatFrequencyMhz,
-  translateRelocatedBounds,
-  translateRelocatedLocation
-} from "./support/PluginHelpers.js";
+import { formatFrequencyMhz } from "./support/PluginHelpers.js";
 
 const SiteInfoPluginId: string = "siteInfoOverlayProvider";
 const SmartValuesSettingKey: string = "smartValues";
@@ -496,9 +492,8 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
     this.applySelectedTx();
     const location = this.pluginContext.profile.raw.location?.[tx.location];
     if (location) {
-      const translated = translateRelocatedLocation(this.pluginContext.profile, { lat: location.lat, lon: location.lon });
       this.setMapViewPersistencePaused(true, PersistenceSource);
-      this.mapContext.panTo(translated.lat, translated.lon);
+      this.mapContext.panTo(location.lat, location.lon);
     }
     this.refresh();
   }
@@ -533,7 +528,7 @@ export class RepeaterSiteInfoPlugin extends RepeaterMapPluginComponentBase {
     if (!imageUrl) return;
 
     this.coverageOverlay = this.mapContext.createImageOverlay({
-      bounds: translateRelocatedBounds(context.profile, coverage.bounds),
+      bounds: coverage.bounds,
       imageUrl: imageUrl,
       opacity: 1
     });

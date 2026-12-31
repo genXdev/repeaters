@@ -2,6 +2,29 @@
 
 </hr>
 
+## Curacao coverage, relocation, and transmitter panning
+
+| Date | Author |
+|---|---|
+| 2026-12-31 | genXdev |
+
+- Restored the PI2NOS `Tx_PJ2` coverage maps to their original ABC-region
+  geographic bounds and stopped translating coverage overlay bounds through
+  APRS relocations, so the coverage renders at the real Caribbean location with
+  its original round shape and scale.
+- Removed the Aruba and Bonaire APRS relocations so Caribbean stations and
+  tracks stay at their real coordinates instead of appearing over the
+  Netherlands, and moved the Curacao relocation destination onto the current
+  single-Curacao overlay frame.
+- Selecting a transmitter in site info now pans the map to its real geographic
+  location without APRS relocation, so selecting the Curacao transmitter moves
+  the map to the Caribbean coverage area.
+- Fixed the deployment `0.5` hook's setting copy so single-element arrays such
+  as `map.aprs.relocations` stay JSON arrays instead of becoming objects in the
+  generated `repeaters.json`.
+
+</hr>
+
 ## Code style improvement + minor UI fixes
 
 | Date | Author |
@@ -531,7 +554,7 @@
   untouched; if that Program Files installation is in use during an upgrade,
   the launcher uses a temporary per-user copy for that run instead of
   disturbing the running installation. Updated `ensuretoolchain.ps1` to pin
-  `GenXdev.PWA` 3.46.0, place
+  `GenXdev.PWA` 3.47.0, place
   the running PowerShell directory first in the user `PATH`, put
   `$PSHOME\Modules` first in `PSModulePath`, import `build.psm1`, and maintain
   the VS Code terminal bootstrap profile hook at the top of the user profile.

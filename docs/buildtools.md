@@ -141,7 +141,7 @@ build script runs:
    profiles, drafts, and DPAPI secrets and migrates them into the current
    project-local deployment stores with
    `buildscripts/migrate-legacy-deployment.ps1`.
-3. Looks for exactly `GenXdev.PWA` version 3.46.0. If missing, it installs that
+3. Looks for exactly `GenXdev.PWA` version 3.47.0. If missing, it installs that
    version from PSGallery for the current user (ensuring the NuGet provider and
    PSGallery repository exist and marking PSGallery trusted), deletes an
    existing [`docs/reference-genXdev.cmdlets.json`](./reference-genXdev.cmdlets.json)
