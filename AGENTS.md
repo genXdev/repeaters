@@ -84,7 +84,11 @@ match the old client, except for intentionally removed features: statistics,
 fingerprints, accounts/callsign validation, EchoLink OAuth, old repeaters, and
 the full EchoLink varified and authenticated client features.
 
-The APRS server lives in `projects/aprsserver`.
+The API proxy server lives in `projects/apiproxyserver` (PHP APRS server,
+endpoint proxies, shared live SSE/FLV relay, disk caching with audio window,
+CORS/Referer allowlists). The Cloudflare Worker with the same public contract
+lives in `projects/cloudflareWorker`; either can serve the public hostnames by
+DNS failover.
 
 Project source paths used in the agent guides are relative to
 `projects/repeaters/` unless noted.
@@ -111,6 +115,7 @@ Agent subject guides are listed in the routing table above.
 | [docs/feature-plugin-measure.md](docs/feature-plugin-measure.md) | Two-point distance measuring on the map. |
 | [docs/feature-plugin-search.md](docs/feature-plugin-search.md) | Search panel for profile locations, receivers, and transmitters. |
 | [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md) | Image resolver, manifest rules, missing coverage images, and SVG-map icons. |
+| [docs/feature-cloudflare-worker.md](docs/feature-cloudflare-worker.md) | Cloudflare Worker project: APRS server, endpoint proxies, live SSE/FLV fan-out, edge caching and audio window, CORS/Referer allowlists, deployment questionnaire, and Worker routes. |
 | [docs/feature-map-providers.md](docs/feature-map-providers.md) | Map provider abstraction, `repeaters.json` `mapProvider`, Google Maps and OpenFreeMap providers, themes, controls, and assets. |
 | [docs/feature-map-status.md](docs/feature-map-status.md) | Map status label, service worker update state, and endpoint health tracking. |
 | [docs/feature-pj2nos-branding.md](docs/feature-pj2nos-branding.md) | Async IP-range detection and PJ2NOS branding for the PI2NOS repeater. |
@@ -122,7 +127,7 @@ Agent subject guides are listed in the routing table above.
 | [README.md](README.md) | Repository overview, build quickstart, and contribution flow. |
 | [docs/README.md](docs/README.md) | Runtime configuration, reverse-proxy rules, feature guide index, and deployment/verification checklist. |
 | [docs/changelog.md](docs/changelog.md) | Changelog of the current branch changes. |
-| [docs/feature-aprsserver.md](docs/feature-aprsserver.md) | APRS server. |
+| [docs/feature-apiproxyserver.md](docs/feature-apiproxyserver.md) | API proxy server (PHP): APRS server, endpoint proxies, live SSE/FLV relay, caching and audio window, CORS/Referer allowlists, deployment, and DNS failover. |
 | [docs/buildtools.md](docs/buildtools.md) | General `GenXdev.PWA` reference: toolchain bootstrap, build pipeline, configuration, and plugin index. |
 | [docs/buildtools-plugins-custompowershell.md](docs/buildtools-plugins-custompowershell.md) | CustomPowerShellPlugin. |
 | [docs/buildtools-plugins-typescriptcompile.md](docs/buildtools-plugins-typescriptcompile.md) | TypescriptCompile. |

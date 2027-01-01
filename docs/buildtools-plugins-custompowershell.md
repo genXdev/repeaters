@@ -87,10 +87,17 @@ the `0.5_Process_DeploymentSettings.ps1` settings hook.
   configuration/state and generate `repeaters.json`.
 - [`projects/repeaters/.powershell/7_PreDeployment.ps1`](../projects/repeaters/.powershell/7_PreDeployment.ps1)
   generates the image manifest.
-- [`projects/aprsserver/.powershell/4_CopyToOutput.ps1`](../projects/aprsserver/.powershell/4_CopyToOutput.ps1)
-  packages the APRS files into the build output; a profile `Optimized` value is
-  applied generically by `DeploymentPlugin` when present, so APRS has no `0.5`
-  hook.
+- [`projects/apiproxyserver/.powershell/0.5_Process_DeploymentSettings.ps1`](../projects/apiproxyserver/.powershell/0.5_Process_DeploymentSettings.ps1)
+  generates `config/deployment.json` from the deployment profile answers and
+  `config/deployment.defaults.json`.
+- [`projects/apiproxyserver/.powershell/4_CopyToOutput.ps1`](../projects/apiproxyserver/.powershell/4_CopyToOutput.ps1)
+  packages the API proxy server files into the build output; a profile
+  `Optimized` value is applied generically by `DeploymentPlugin` when present.
+- [`projects/cloudflareWorker/.powershell/4_CopyToOutput.ps1`](../projects/cloudflareWorker/.powershell/4_CopyToOutput.ps1)
+  packages the Worker `src` and `config` folders into the build output;
+  [`9_PostDeployment.ps1`](../projects/cloudflareWorker/.powershell/9_PostDeployment.ps1)
+  publishes the Worker and manages its routes with the resolved profile
+  settings. See [feature-cloudflare-worker.md](./feature-cloudflare-worker.md).
 
 See [feature-images-and-assets.md](./feature-images-and-assets.md) for the
 image manifest and [docs/README.md](./README.md#important-points-for-any-deployment)

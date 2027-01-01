@@ -5,7 +5,7 @@ function build {
     Builds and optionally deploys the Repeaters PWA projects.
 .DESCRIPTION
     Runs under PowerShell 7.7.0+. Ensures the execution policy is RemoteSigned,
-    makes GenXdev.PWA 3.47.0 available, prepares the working project
+    makes GenXdev.PWA 3.49.0 available, prepares the working project
     configurations, and invokes Build-PWAProject. Deployment profiles and
     deployment are handled by the GenXdev.PWA DeploymentPlugin.
 #>

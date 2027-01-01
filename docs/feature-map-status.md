@@ -73,6 +73,8 @@ Endpoint health is tracked per repeater:
   service is cleared when its last consumer releases demand.
 - Renderer-observed media endpoints (`whep`, `flv`, `recordings`) report
   through `RepeaterEndpointStatus` as documented UI-thread media exceptions.
+  A successful live-audio transport clears failure state for both `whep` and
+  `flv`, so one working transport keeps the `audio` group online.
   `RepeaterAPIClient` merges the worker statuses into the same per-repeater
   notification event.
 - `audiolevel` is a client-observed synthetic group, not an endpoint. The

@@ -1,5 +1,4 @@
 import type {
-  ApiConfig,
   HistoryIndex,
   HistoryResponse,
   Recording,
@@ -11,8 +10,8 @@ import type {
   TelemetryHistoryResponse
 } from "../typescript/shared/RepeaterModels.js";
 import { buildRepeaterEndpointUrl } from "../typescript/shared/RepeaterUrlBuilder.js";
-import { sharedHistoryCache } from "./RepeaterHistoryCache.js";
-import type { HistoryCacheEntry } from "./RepeaterHistoryCache.js";
+import { sharedPersistentCache } from "./RepeaterHistoryCache.js";
+import type { PersistentCacheEntry } from "./RepeaterHistoryCache.js";
 import type { RepeaterEndpointStatusTracker } from "./RepeaterEndpointStatusTracker.js";
 
 const BucketMilliseconds: number = 5 * 60 * 1000;
@@ -21,13 +20,16 @@ const MaxApiTelemetryRangeMilliseconds: number = 5 * 60 * 1000;
 const IndexMaximumAgeMilliseconds: number = 30 * 1000;
 const RecentBucketMaximumAgeMilliseconds: number = 5 * 1000;
 const FrozenBucketMaximumAgeMilliseconds: number = 30 * 24 * 60 * 60 * 1000;
+const HistoryIndexRetentionMilliseconds: number = 7 * 24 * 60 * 60 * 1000;
+const RecentBucketRetentionMilliseconds: number = 24 * 60 * 60 * 1000;
+const ApiRangeCacheMaximumAgeMilliseconds: number = 5 * 1000;
+const ApiRangeCacheRetentionMilliseconds: number = 60 * 60 * 1000;
 const ApiTimeoutMilliseconds: number = 10 * 1000;
 const BucketConcurrency: number = 12;
 
 export class RepeaterHistoryService {
 
   private indexPromise: Promise<HistoryIndex | null> | null = null;
-  private configPromise: Promise<ApiConfig | null> | null = null;
   private readonly bucketPromises: Map<string, Promise<unknown>> = new Map<string, Promise<unknown>>();
 
   constructor(
@@ -37,13 +39,9 @@ export class RepeaterHistoryService {
   ) {
   }
 
-  public async getConfig(): Promise<ApiConfig | null> {
-    if (this.configPromise === null) {
-      const url = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "config");
-      this.configPromise = this.fetchJson<ApiConfig>(url, 30 * 1000, "config").catch((): null => null);
-    }
-
-    return this.configPromise;
+  private cacheScope(): string {
+    return this.repeater.id + "|" +
+      buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "historyRoot");
   }
 
   public async getHistoryIndex(): Promise<HistoryIndex | null> {
@@ -107,8 +105,9 @@ export class RepeaterHistoryService {
   }
 
   private async fetchHistoryIndex(): Promise<HistoryIndex | null> {
-    const cacheKey: string = "index:" + this.repeater.id;
-    const cached: HistoryCacheEntry<HistoryIndex> | undefined = await sharedHistoryCache.get<HistoryIndex>(cacheKey);
+    const cacheKey: string = "index:" + this.cacheScope();
+    const cached: PersistentCacheEntry<HistoryIndex> | undefined =
+      await sharedPersistentCache.get<HistoryIndex>(cacheKey);
 
     if (cached?.data && Date.now() - cached.fetchedAt < IndexMaximumAgeMilliseconds) {
       return cached.data;
@@ -117,7 +116,9 @@ export class RepeaterHistoryService {
     try {
       const url: string = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "historyIndex");
       const index: HistoryIndex = await this.fetchJson<HistoryIndex>(url, 10 * 1000, "historyIndex");
-      await sharedHistoryCache.set(cacheKey, index);
+      await sharedPersistentCache.set<HistoryIndex>(cacheKey, index, {
+        retentionMilliseconds: HistoryIndexRetentionMilliseconds
+      });
       return index;
     } catch (error) {
       return cached?.data ?? null;
@@ -162,7 +163,8 @@ export class RepeaterHistoryService {
       const url: string = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "history") +
         "?from=" + encodeURIComponent(new Date(chunkStart).toISOString()) +
         "&to=" + encodeURIComponent(new Date(chunkEnd).toISOString());
-      const response: HistoryResponse = await this.fetchJson<HistoryResponse>(url, ApiTimeoutMilliseconds, "history");
+      const response: HistoryResponse = await this.fetchJsonCached<HistoryResponse>(
+        url, ApiTimeoutMilliseconds, "history");
       recordings.push(...(response.recordings ?? []));
     }
 
@@ -214,7 +216,7 @@ export class RepeaterHistoryService {
       const url: string = buildRepeaterEndpointUrl(this.applicationRoot, this.repeater, "telemetryHistory") +
         "?from=" + encodeURIComponent(new Date(chunkStart).toISOString()) +
         "&to=" + encodeURIComponent(new Date(chunkEnd).toISOString());
-      const response: TelemetryHistoryResponse = await this.fetchJson<TelemetryHistoryResponse>(
+      const response: TelemetryHistoryResponse = await this.fetchJsonCached<TelemetryHistoryResponse>(
         url, ApiTimeoutMilliseconds, "telemetryHistory");
       entries.push(...(response.entries ?? []));
     }
@@ -225,17 +227,22 @@ export class RepeaterHistoryService {
   }
 
   private fetchCachedBucket<TResult>(bucketValue: string, fileName: string): Promise<TResult | null> {
-    const cacheKey: string = "bucket:" + this.repeater.id + ":" + bucketValue + ":" + fileName;
+    const cacheKey: string = "bucket:" + this.cacheScope() + ":" + bucketValue + ":" + fileName;
     const inFlightKey: string = cacheKey;
     const existing = this.bucketPromises.get(inFlightKey) as Promise<TResult | null> | undefined;
     if (existing) return existing;
 
-    const maximumAge: number = bucketValue.startsWith("frozen/")
+    const isFrozen: boolean = bucketValue.startsWith("frozen/");
+    const maximumAge: number = isFrozen
       ? FrozenBucketMaximumAgeMilliseconds
       : RecentBucketMaximumAgeMilliseconds;
+    const retentionMilliseconds: number = isFrozen
+      ? FrozenBucketMaximumAgeMilliseconds
+      : RecentBucketRetentionMilliseconds;
 
     const promise: Promise<TResult | null> = (async (): Promise<TResult | null> => {
-      const cached: HistoryCacheEntry<TResult> | undefined = await sharedHistoryCache.get<TResult>(cacheKey);
+      const cached: PersistentCacheEntry<TResult> | undefined =
+        await sharedPersistentCache.get<TResult>(cacheKey);
       if (cached && Date.now() - cached.fetchedAt < maximumAge) {
         return cached.data;
       }
@@ -251,7 +258,9 @@ export class RepeaterHistoryService {
 
         if (response.status === 403 || response.status === 404) {
           this.endpointStatus?.reportSuccess("historyRoot");
-          await sharedHistoryCache.set<TResult>(cacheKey, null);
+          await sharedPersistentCache.set<TResult>(cacheKey, null, {
+            retentionMilliseconds: retentionMilliseconds
+          });
           return null;
         }
 
@@ -263,13 +272,17 @@ export class RepeaterHistoryService {
         const contentType: string = response.headers.get("content-type") ?? "";
         if (contentType.includes("html")) {
           this.endpointStatus?.reportSuccess("historyRoot");
-          await sharedHistoryCache.set<TResult>(cacheKey, null);
+          await sharedPersistentCache.set<TResult>(cacheKey, null, {
+            retentionMilliseconds: retentionMilliseconds
+          });
           return null;
         }
 
         const data: TResult = await response.json() as TResult;
         this.endpointStatus?.reportSuccess("historyRoot");
-        await sharedHistoryCache.set(cacheKey, data);
+        await sharedPersistentCache.set<TResult>(cacheKey, data, {
+          retentionMilliseconds: retentionMilliseconds
+        });
         return data;
       } catch (error) {
         this.endpointStatus?.reportFailure("historyRoot");
@@ -328,6 +341,33 @@ export class RepeaterHistoryService {
     }
 
     return start < toMs && end > fromMs;
+  }
+
+  private async fetchJsonCached<TResult>(
+    url: string,
+    timeoutMilliseconds: number,
+    endpointKey: RepeaterEndpointKey
+  ): Promise<TResult> {
+    const cacheKey: string = "api-range:" + endpointKey + ":" + url;
+    const cached: PersistentCacheEntry<TResult> | undefined =
+      await sharedPersistentCache.get<TResult>(cacheKey);
+
+    if (cached && cached.data !== null &&
+        Date.now() - cached.fetchedAt < ApiRangeCacheMaximumAgeMilliseconds) {
+      this.endpointStatus?.reportSuccess(endpointKey);
+      return cached.data;
+    }
+
+    try {
+      const data: TResult = await this.fetchJson<TResult>(url, timeoutMilliseconds, endpointKey);
+      await sharedPersistentCache.set<TResult>(cacheKey, data, {
+        retentionMilliseconds: ApiRangeCacheRetentionMilliseconds
+      });
+      return data;
+    } catch (error) {
+      if (cached && cached.data !== null) return cached.data;
+      throw error;
+    }
   }
 
   private async fetchJson<TResult>(

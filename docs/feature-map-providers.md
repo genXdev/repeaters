@@ -163,8 +163,9 @@ tooltips and popups. Shared helpers:
 ## Deployment and CSP
 
 - The deployment questionnaire asks `MapProvider` (`OpenFreeMap` default or
-  `Google`). The `MapsApiKey` secret question is a child branch of the
-  `Google` choice, so it is skipped for `OpenFreeMap`. The `0.5` hook writes
+  `Google`). The optional `MapsApiKey` secret question is a child branch of the
+  `Google` choice, so the wizard skips it for `OpenFreeMap` and secret
+  resolution ignores secrets in unselected branches. The `0.5` hook writes
   `mapProvider` to `repeaters.json`, validates the value, and requires the
   Google Maps API key only for `Google`.
 - OpenFreeMap deployments add `https://tiles.openfreemap.org` to the CSP

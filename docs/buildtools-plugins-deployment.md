@@ -54,10 +54,14 @@ Add a `DeploymentPlugin` entry with publisher `GenXdev` to the project's
 
 - `PluginVersion` is optional; the highest available version is used when
   omitted.
-- `DeploymentPlugin` always asks its module-owned standard questions first:
+- `DeploymentPlugin` asks its enabled module-owned standard questions first:
   - `Transport` (`None`, `Local`, `OpenSsh`, `Custom` with branch fields).
   - `Cloudflare` (`Do you use Cloudflare?` → clear cache and warm urls? →
     `ApiToken` secret and `ZoneId`).
+  - Each can be disabled with `PluginConfiguration.StandardQuestions`
+    (`Transport`, `Cloudflare`, `Optimized` booleans, default `true`).
+- `StandardQuestions.OpenSshMirrorDefault` (default `false`) sets the default
+  of the OpenSSH `Mirror` question.
 - `PluginConfiguration.Settings` adds project-specific questions after them and
   may be omitted or empty when only standard questions are needed.
 - Project settings cannot override `Transport`, `Cloudflare`, or `Optimized`;
@@ -124,9 +128,10 @@ Build mode is not part of the normal deployment wizard:
   when present (explicit switches win).
 
 Profiles are project-local: each project has its own
-`<ProjectRoot>/.private/deployment/` store. `projects/repeaters` and
-`projects/aprsserver` share the standard questions and each carry their own
-project-specific questions and profiles.
+`<ProjectRoot>/.private/deployment/` store. `projects/repeaters`, `projects/apiproxyserver`, and
+`projects/cloudflareWorker` each carry their own project-specific questions
+and profiles; the Worker adds its own `Worker`, `Repeaters`, and `Aprs`
+question trees.
 
 ```mermaid
 flowchart LR
@@ -151,9 +156,10 @@ The same sources are published in several distinct flavors:
   (`pi2nos.hamnet.nl`, `pi3utr.hamnet.nl`,
   `source-pi2nos.hamnet.nl`, `source-pi3utr.hamnet.nl`).
 - Contributor personal staging and prototype sites, optimized and unoptimized
-  (for example `repeaters.genxdev.net`,
-  `source-repeaters.genxdev.net`), each on a different host.
-- The companion APRS server, deployed independently to a Linux host.
+  (for example `repeaters.genxdev.net`), each on a different host.
+- The companion API proxy server, deployed independently to a Linux host as
+  the HAMNET/on-premises fallback for the Cloudflare Worker, which serves the
+  same public contract on Cloudflare edge infrastructure.
 
 Without profiles, every contributor has to hand-edit tracked files before each
 build. Profiles keep deployment-specific values in ignored local data plus
@@ -200,9 +206,14 @@ tracked generic configuration and hooks.
 | [`projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`](../projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1) | yes | Applies remaining profile settings to the live `PWAMetaPlugin` instance and writes `repeaters.json` (a profile `Optimized` value is applied generically by `DeploymentPlugin` first when present). |
 | [`projects/repeaters/.powershell/RepeaterDeploymentSettings.ps1`](../projects/repeaters/.powershell/RepeaterDeploymentSettings.ps1) | yes | Project-specific helper for the `0.5` hook: repeater topology planning, proxy/CSP/shortcut metadata, runtime registry generation. |
 | [`projects/repeaters/.powershell/7_PreDeployment.ps1`](../projects/repeaters/.powershell/7_PreDeployment.ps1) | yes | Generates the image manifest during deployment. |
-| [`projects/aprsserver/.PWA-configuration.json`](../projects/aprsserver/.PWA-configuration.json) | yes | Tracked APRS project config using standard `DeploymentPlugin` questions and the declarative OpenSSH `PostDeploy` recipe. |
-| [`projects/aprsserver/.powershell/4_CopyToOutput.ps1`](../projects/aprsserver/.powershell/4_CopyToOutput.ps1) | yes | Packages the APRS server files into the build output (`src`, `bin`, `public`, `apache`, `systemd`, `config`, root README/installer), excluding `config/config.php` and logs. |
-| [`projects/aprsserver/.powershell/7_PreDeployment.ps1`](../projects/aprsserver/.powershell/7_PreDeployment.ps1) | yes | Logs that the APRS project is ready for packaging. |
+| [`projects/apiproxyserver/.PWA-configuration.json`](../projects/apiproxyserver/.PWA-configuration.json) | yes | Tracked API proxy server project config using the standard `Transport` question, disabling the standard `Cloudflare` question through `StandardQuestions`, adding the shared `Repeaters`, `AllowedOrigins`, `AllowedReferers`, `AudioCacheWindowHours`, and `Aprs` questions, and the declarative OpenSSH `PostDeploy` recipe. |
+| [`projects/apiproxyserver/.powershell/0.5_Process_DeploymentSettings.ps1`](../projects/apiproxyserver/.powershell/0.5_Process_DeploymentSettings.ps1) | yes | Generates non-secret `config/deployment.json` from the deployment profile answers and `config/deployment.defaults.json`; the PHP server merges it over `config/config.php`. |
+| [`projects/apiproxyserver/.powershell/4_CopyToOutput.ps1`](../projects/apiproxyserver/.powershell/4_CopyToOutput.ps1) | yes | Packages the API proxy server files into the build output (`src`, `bin`, `public`, `apache`, `systemd`, `config`, root README/installer), excluding `config/config.php`, `config/deployment.defaults.json`, and logs while including generated `config/deployment.json`. |
+| [`projects/apiproxyserver/.powershell/7_PreDeployment.ps1`](../projects/apiproxyserver/.powershell/7_PreDeployment.ps1) | yes | Logs that the API proxy server project is ready for packaging. |
+| [`projects/cloudflareWorker/.PWA-configuration.json`](../projects/cloudflareWorker/.PWA-configuration.json) | yes | Tracked Cloudflare Worker config with `StandardQuestions` disabled and the project-specific `Worker`, `Repeaters`, and `Aprs` question trees. |
+| [`projects/cloudflareWorker/.powershell/4_CopyToOutput.ps1`](../projects/cloudflareWorker/.powershell/4_CopyToOutput.ps1) | yes | Packages the Worker `src` and `config` folders into the build output. |
+| [`projects/cloudflareWorker/.powershell/Publish-CloudflareWorker.ps1`](../projects/cloudflareWorker/.powershell/Publish-CloudflareWorker.ps1) | yes | Validates profile settings, builds the Worker configuration and upload metadata, uploads the Worker modules with Durable Object bindings/migration, and creates or updates Worker routes. |
+| [`projects/cloudflareWorker/.powershell/9_PostDeployment.ps1`](../projects/cloudflareWorker/.powershell/9_PostDeployment.ps1) | yes | Runs `Publish-CloudflareWorker.ps1` during post-deployment with the packaged output and resolved profile settings. |
 | `projects/*/.private/deployment/deploy.settings.psd1` | no (ignored) | Project-local private settings; stores `DefaultProfile`. |
 | `projects/*/.private/deployment/profiles/<name>.psd1` | no (ignored) | One project-local deployment profile per file. |
 | `projects/*/.private/deployment/secrets/*.dpapi` | no (ignored) | DPAPI-encrypted secrets (`<profile>-<key>.dpapi`, lower-case; chars outside `a-z0-9._-` are percent-encoded). |
@@ -250,14 +261,18 @@ wizard or manual editor.
 ### 4.3 Question tree and profile shape
 
 `DeploymentPlugin` is configured in the project's `.PWA-configuration.json`.
-The module always asks these standard questions first:
+The module-owned standard questions run first unless disabled by
+`PluginConfiguration.StandardQuestions` (`Transport`, `Cloudflare`, and
+editor-only `Optimized` booleans, all defaulting to `true`). The same object has
+`OpenSshMirrorDefault` (default `false`) to set the OpenSSH `Mirror` question
+default; the repeaters project sets it to `true`:
 
 1. `Transport` selection (`None`, `Local`, `OpenSsh`, `Custom`, default
    `None`) with branch fields:
    - `Local`: `LocalPath`, `Mirror` (default true).
    - `OpenSsh`: `Server`, `Port` (default 22), `UserName`, `RemotePath`,
      optional `IdentityFile`, optional `Password` secret, `Mirror` (default
-     false).
+     `OpenSshMirrorDefault`).
    - `Custom`: `Script`, optional `Arguments`, `Mirror` (default false).
 2. `Cloudflare` boolean (`Do you use Cloudflare?`, default true).
    - On yes, a `ClearCacheAndWarmUrls` boolean asks whether to clear the cache
@@ -273,7 +288,12 @@ The module always asks these standard questions first:
    - Disabled profiles store `Cloudflare = $null` or
      `Cloudflare = @{ ClearCacheAndWarmUrls = $null }`.
 
-After the standard questions, the repeaters project questions run:
+A disabled standard question is omitted from the wizard and profile editor;
+the runtime treats a missing `Transport` as `None` and skips missing Cloudflare
+handling. `Transport`, `Cloudflare`, and `Optimized` remain reserved project
+setting keys even when hidden.
+
+After the enabled standard questions, the repeaters project questions run:
 
 1. `SiteUrl` string.
 2. `VirtualDir` optional string.
@@ -281,24 +301,59 @@ After the standard questions, the repeaters project questions run:
 4. `ServiceWorkerScope` optional string.
 5. `EnableHttpsRedirect`, `WwwRedirect` booleans.
 6. `MapProvider` selection (`OpenFreeMap` default or `Google`). Its `Google`
-   branch contains the `MapsApiKey` secret question; `OpenFreeMap` skips it.
+   branch contains the optional `MapsApiKey` secret question; `OpenFreeMap` skips
+   the branch, and secret resolution ignores secrets in unselected branches.
+   The `0.5` hook still requires a real key when Google is selected.
 7. `Repeaters` wizard:
-   - `ApiMode` selection (`Proxy` default or `Direct`).
+   - `UseCloudflareWorker` selection (`Yes` default or `No`).
+     - `Yes` asks `ConfigureApiProxyServerFallback` (`Yes` default or `No`).
+       `Yes` asks the shared `ApiProxyServerUrl`; `No` uses the official HAMNET
+       origins as origin reverse-proxy fallback.
+     - `No` asks `ConfigureApiProxyServer` (`Yes` default or `No`). `Yes` asks
+       the shared `ApiProxyServerUrl`; `No` asks `UseDirect` (default false).
+       `UseDirect = false` reverse-proxies same-origin paths to the official
+       HAMNET origins; `UseDirect = true` makes the browser call those origins
+       directly, which requires CORS on the official upstreams.
+   - `ApiProxyServerUrl` is the API proxy server root/origin (default
+     `http://192.168.1.14:8099/`). Its question description includes the
+     Hobbyscoop live same-host example `http://127.0.0.1:8099/`, the LAN
+     Pi-hole example `http://192.168.1.14:8099/`, and a public host example.
+     Do not include `/pi2nos/` or `/pi3utr/`; the local prefixes and APRS paths
+     are appended automatically.
    - `DefaultRepeaterId` string (default `pi2nos`).
    - `PI2NOS` and `PI3UTR` booleans with per-repeater `onTrue` submenus for
-     `LocalApiProxyPrefix`, `UpstreamOrigin`, and `AprsBaseUrl`.
+     `LocalApiProxyPrefix` only. APRS has no separate base URL question and is
+     derived from the selected backend.
 
-The APRS project has no project-specific deployment questions; it uses the
-standard `Transport` and `Cloudflare` questions plus its declarative OpenSSH
-`PostDeploy` recipe.
+The API proxy server project uses the standard `Transport` question, disables
+the standard `Cloudflare` question through
+`PluginConfiguration.StandardQuestions`, and adds the shared `Repeaters`,
+`AllowedOrigins`, `AllowedReferers`, `AudioCacheWindowHours`, and `Aprs`
+project questions plus its declarative OpenSSH `PostDeploy` recipe. Its
+`0.5_Process_DeploymentSettings.ps1` hook turns those answers into
+`config/deployment.json`, which the PHP server merges over
+`config/config.php`.
+
+The `cloudflareWorker` project disables the module-owned standard questions via
+`PluginConfiguration.StandardQuestions` and adds `Worker`, `Repeaters`, and
+`Aprs` question trees. They collect the Cloudflare Worker name, account id,
+DPAPI `DeploymentApiToken` secret, route `ZoneName` and comma-separated
+`HostNames` for route management, optional `workers.dev` enablement, allowed
+CORS origins, per-repeater local prefixes/upstream origins, and APRS-IS
+host, port, callsign, and source filters. The Worker also
+provides edge caching for metadata/history/audio endpoints and a shared FLV
+relay per repeater. The project `9_PostDeployment.ps1` hook uploads the Worker
+and manages routes through the Cloudflare API. See
+[feature-cloudflare-worker.md](./feature-cloudflare-worker.md).
 
 `Optimized` is not asked by the normal deploy wizard. It is included in the
 `-ChangeDeployProfile` profile editor; existing profile `Optimized` values are
 applied when present, with explicit build switches winning. Profile `Settings`
-uses a nested hashtable. Disabled repeater booleans store `$null`; enabled
-repeaters store their nested field hashtable. `VirtualDir`,
-`ServiceWorkerScope`, `IdentityFile`, `Password`, and `Arguments` are `$null`
-when left empty.
+uses a nested hashtable. Selection answers store the chosen choice key and
+keyless selection branches merge their fields into the enclosing settings
+object. Disabled repeater booleans store `$null`; enabled repeaters store their
+nested field hashtable. `VirtualDir`, `ServiceWorkerScope`, `IdentityFile`,
+`Password`, and `Arguments` are `$null` when left empty.
 
 Each question or group in the standard and project deployment trees can carry a
 multiline `description`:
@@ -312,7 +367,7 @@ multiline `description`:
 - Profile names allow spaces and normal filename characters; only
   Windows-forbidden file characters and trailing spaces or dots are rejected,
   with the specific reason shown.
-- Standard questions provide transport and Cloudflare guidance; project
+- Enabled standard questions provide transport and Cloudflare guidance; project
   questions include contributor hints for site identity, robots, Maps key, and
   repeater topology.
 
@@ -353,8 +408,8 @@ configure the profile:
 
 - `All settings` runs the guided question wizard seeded with the current
   profile values as prompt defaults, then asks to confirm saving the profile.
-  This editor wizard includes the standard `Transport`, `Cloudflare`, and
-  editor-only `Optimized` questions before the project questions.
+  This editor wizard includes the enabled standard `Transport`, `Cloudflare`,
+  and editor-only `Optimized` questions before the project questions.
 - `Select a setting` opens the ordered manual root settings menu.
 
 The manual root menu contains the tree's root settings plus:
@@ -476,17 +531,21 @@ For `repeaters`, the hook:
    configuration. `Sitemap.Optimized`/`Sitemap.Unoptimized` entries similarly
    drive generated `sitemap.xml` for the selected build flavor.
 2. Builds the repeater API plan from `Settings.Repeaters` (and optional manual
-   profile overrides), including Proxy/Direct mode, enabled repeaters, proxy
-   rules, direct CSP origins, and shortcuts.
-3. Resolves the Google Maps API key from the already-resolved
-   `Settings.MapsApiKey` secret, rejects a missing or placeholder key, and
-   writes the effective `projects/repeaters/repeaters.json` with the key and
-   topology. The build copies and content-hashes that file like any other
-   client asset.
+   profile overrides), including the Cloudflare Worker/API proxy server/HAMNET
+   topology, enabled repeaters, local prefixes, derived API and APRS proxy
+   routes or direct endpoints, direct CSP origins, and shortcuts.
+3. Resolves the Google Maps API key from the active `Google` branch's
+   `Settings.MapsApiKey` secret, rejects a missing or placeholder key only when
+   `MapProvider` is `Google`, and writes the effective
+   `projects/repeaters/repeaters.json` with the key and topology. The build
+   copies and content-hashes that file like any other client asset.
 
-For `aprsserver`, `DeploymentPlugin` applies a profile `Settings.Optimized`
-value when present, so no `0.5` hook is needed; the APRS source files are
-packaged by `4_CopyToOutput.ps1`.
+For `apiproxyserver`, the `0.5` hook (`0.5_Process_DeploymentSettings.ps1`)
+turns the shared `Repeaters`, `AllowedOrigins`, `AllowedReferers`,
+`AudioCacheWindowHours`, and `Aprs` answers into `config/deployment.json`. The
+API proxy server files are packaged by `4_CopyToOutput.ps1`, and its OpenSSH
+post-deploy recipe restarts both `genxdev-apiproxyserver-ingest` and
+`genxdev-apiproxyserver-relay`.
 
 In-process hooks `1_PreProcessing.ps1`, `7_PreDeployment.ps1`, and
 `9_PostDeployment.ps1` also receive `$Deployment` as a third parameter when
@@ -521,14 +580,16 @@ Optional `Transports.PostDeploy.<Transport>` configuration supports
 
 `Mirror` and `Preserve` behavior:
 
-- Existing repeaters profiles set `Mirror = $true` for `Local`, `OpenSsh`, and
-  report `Mirror` in the `Custom` context, so stale cache-busted files from
-  earlier builds are removed at the destination while `Preserve` patterns are
-  skipped.
-- The standard `OpenSsh` and `Custom` question defaults are `Mirror = $false`;
-  set `Mirror` to true in the profile transport branch when stale cleanup is
-  wanted.
-- Existing APRS profiles omit `Mirror` (effective false) and keep server
+- Repeaters deployment profiles use `Mirror = $true` for `Local` and, by
+  default, `OpenSsh`, and report `Mirror` in the `Custom` context, so stale
+  cache-busted files from earlier builds are removed at the destination while
+  `Preserve` patterns are skipped.
+- The module standard `OpenSsh` and `Custom` question defaults are
+  `Mirror = $false`; the repeaters project sets
+  `PluginConfiguration.StandardQuestions.OpenSshMirrorDefault = true` so new
+  OpenSSH profiles default `Mirror` to yes. Set `Mirror` explicitly in a profile
+  transport branch when a different value is needed.
+- API proxy server OpenSSH profiles default `Mirror` to no and keep server
   configuration/runtime state.
 - Optional per-profile `Exclude` and `Preserve` arrays in a `Local` or `OpenSsh`
   branch are merged with the project-level `Transports.PostDeploy` lists, so
@@ -560,23 +621,29 @@ warming requests are reported as warnings and do not fail the deployment (the
 files remain deployed). Stored `ApiToken` secrets resolve normally, and
 `ZoneId`/`UserAgent` are edited through the profile editor.
 
-APRS OpenSSH deployment uses declarative `Transports.PostDeploy.OpenSsh` in
-[`projects/aprsserver/.PWA-configuration.json`](../projects/aprsserver/.PWA-configuration.json):
+API proxy server OpenSSH deployment uses declarative
+`Transports.PostDeploy.OpenSsh` in
+[`projects/apiproxyserver/.PWA-configuration.json`](../projects/apiproxyserver/.PWA-configuration.json):
 
 - upload only `src`, `bin`, `public`, `apache`, `systemd`, `config` and root
   `README.md` (when present) /
-  [`install-apache-php.sh`](../projects/aprsserver/install-apache-php.sh);
+  [`install-apache-php.sh`](../projects/apiproxyserver/install-apache-php.sh);
 - exclude `config/config.php` and `*.log`;
 - upload and overwrite `config/banned*.json` from the tracked ban lists;
-- run the post-deploy commands that create `var/`, create
+- run the post-deploy commands that create `var/cache`, create
   `config/config.php` from the sample when missing, tune ring buffer/source
-  filters, and fix permissions;
-- attempt `sudo -n systemctl restart genxdev-aprs-ingest` (a restart failure
-  is a warning because files are already deployed).
+  filters, and fix permissions on both daemon scripts;
+- attempt `sudo -n sh -c 'systemctl restart genxdev-apiproxyserver-ingest
+  genxdev-apiproxyserver-relay'` (a restart failure is a warning because files
+  are already deployed).
 
-APRS deployment does not mirror, so server configuration and runtime state are
-kept. `Custom` APRS transport runs its script with the packaged build output
-as `SourcePath`; the script handles its own installation/restart behavior.
+The API proxy server OpenSSH question defaults `Mirror` to no; keep it disabled
+so server configuration and runtime state are kept. The OpenSSH post-deploy
+recipe uploads the installer but does not run it; run
+`install-apache-php.sh` once manually on a new server (see
+[feature-apiproxyserver.md#install-on-linux-debianraspbian](./feature-apiproxyserver.md#install-on-linux-debianraspbian)).
+`Custom` transport runs its script with the packaged build output as
+`SourcePath`; the script handles its own installation/restart behavior.
 
 ### 4.9 Runtime API definitions (`repeaters.json`)
 
@@ -588,9 +655,9 @@ profile-driven:
 | **Runtime content** | `defaultRepeaterId`, `mapProvider` (`openfreemap` default or `google`), enabled repeaters, per-repeater `apiBase`, endpoints (`config`, `info`, `events`, `history`, `telemetryHistory`, `recordings`, `historyIndex`, `historyRoot`, `profile`, `whep`, `flv`, `hamnet`, optional `aprsEvents`/`aprsStations`), and `googleMapsApiKey` (Google provider only). |
 | **URL resolution** | `new URL(apiBase + endpoint, applicationRoot)` accepts both relative same-origin proxy paths and absolute upstream URLs; absolute endpoint URLs are returned as-is by [`RepeaterUrlBuilder.ts`](../projects/repeaters/src/typescript/shared/RepeaterUrlBuilder.ts). |
 | **Coupling** | Public proxy paths and CSP origins must match these definitions. `WebServer.ReverseProxyEndpoints` and `repeaters.json` are derived from the same profile topology. |
-| **Profile model** | `Settings.Repeaters` has `ApiMode` (`Proxy` or `Direct`), `DefaultRepeaterId`, `PI2NOS`/`PI3UTR` (enabled plus `LocalApiProxyPrefix`, `UpstreamOrigin`, `AprsBaseUrl`), and optional manual `ExtraRepeaters`/`Endpoints`. `Settings.MapProvider` (`OpenFreeMap` default or `Google`) is written to `repeaters.json` as `mapProvider`. The Google Maps API key is not stored in the profile; it resolves from the DPAPI secret `secrets/<profile>-mapsapikey.dpapi` and is used only for the Google provider. Content data (`id`, `callsign`, `name`, `profileOverrides`) stays in the tracked registry template. |
+| **Profile model** | `Settings.Repeaters` has `UseCloudflareWorker`, `ConfigureApiProxyServerFallback`, `ConfigureApiProxyServer`, shared `ApiProxyServerUrl`, `UseDirect`, `DefaultRepeaterId`, `PI2NOS`/`PI3UTR` (enabled plus `LocalApiProxyPrefix`), and optional manual `ExtraRepeaters`/`Endpoints`. The hook still reads legacy profile fields (`ApiMode`, per-repeater `UpstreamOrigin`, per-entry/shared `AprsBaseUrl`). `Settings.MapProvider` (`OpenFreeMap` default or `Google`) is written to `repeaters.json` as `mapProvider`. The Google Maps API key is not stored in the profile; it resolves from the DPAPI secret `secrets/<profile>-mapsapikey.dpapi` and is used only for the Google provider. Content data (`id`, `callsign`, `name`, `profileOverrides`) stays in the tracked registry template. |
 | **Generation** | The working `repeaters.json` is generated before compilation by the `0.5` hook for deployments (or copied from the template for plain builds). The PWA build copies and content-hashes it and rewrites references. Tracked defaults are never modified by a build or deployment. |
-| **Derivation and validation** | The profile plan derives `ReverseProxyEndpoints` (Proxy mode) and CSP `connect-src`/`media-src` origins (Direct mode) into the live `PWAMetaPlugin` configuration and derives manifest `Shortcuts` from enabled repeaters. `DefaultRepeaterId` must be enabled; Proxy mode requires an absolute `UpstreamOrigin`; Direct mode sets the upstream origin as `apiBase` and absolute APRS endpoints; empty `AprsBaseUrl` removes APRS endpoints. The `0.5` hook rejects a missing or placeholder Maps API key only when the provider is `Google`; `OpenFreeMap` removes `googleMapsApiKey` from entries and adds `https://tiles.openfreemap.org` to the CSP origins. |
+| **Derivation and validation** | The profile plan derives `ReverseProxyEndpoints` (Proxy mode) and CSP `connect-src`/`media-src` origins (Direct mode) into the live `PWAMetaPlugin` configuration and derives manifest `Shortcuts` from enabled repeaters. `DefaultRepeaterId` must be enabled. When `ApiProxyServerUrl` is selected, `api/`, history, metadata, and `repeater-info.json` targets use `<ApiProxyServerUrl>/<LocalApiProxyPrefix>/...` and APRS uses `<ApiProxyServerUrl>/<LocalApiProxyPrefix>/api/aprs/`; without an API proxy server, official HAMNET origins are used and shared APRS is `https://pi2nos.hamnet.nl/api/aprs/`. `Direct` is only available when no Cloudflare Worker or API proxy server is selected; it sets each official HAMNET origin as `apiBase`, omits proxy rules, and writes absolute APRS endpoints. The `0.5` hook rejects invalid URLs and a missing or placeholder Maps API key only when the provider is `Google`; `OpenFreeMap` removes `googleMapsApiKey` from entries and adds `https://tiles.openfreemap.org` to the CSP origins. |
 
 ### 5.0 Configuration and secrets
 
@@ -607,7 +674,9 @@ profile-driven:
   plan (applied to the live plugin configuration by the `0.5` hook), or from
   the tracked `.defaults-config/.PWA-configuration.json` defaults when no
   profile is configured; see [README.md](./README.md) for runtime rules.
-- The APRS server config (`projects/aprsserver/config/config.php`) and stored
-  secrets are never committed. Never log or commit API keys or credentials.
-  See [feature-aprsserver.md](./feature-aprsserver.md) for APRS
-  configuration options.
+- The API proxy server config (`projects/apiproxyserver/config/config.php`)
+  and stored secrets are never committed. Never log or commit API keys or
+  credentials. See
+  [feature-apiproxyserver.md](./feature-apiproxyserver.md) for its
+  configuration options (including `allowedOrigins`, `allowedReferers`,
+  `apiRepeaters`, `cache`, and `relay`).

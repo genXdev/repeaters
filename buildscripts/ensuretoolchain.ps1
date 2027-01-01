@@ -4,7 +4,7 @@
     Unattended bootstrap for the Repeaters build.
 .DESCRIPTION
     Runs under PowerShell 7.7.0+. Ensures the execution policy is RemoteSigned,
-    makes GenXdev.PWA 3.47.0 available, and imports it.
+    makes GenXdev.PWA 3.49.0 available, and imports it.
 #>
 param (
 )
@@ -34,7 +34,7 @@ begin {
 
     $MinimumPSVersion = [version]'7.7.0'
     $RequiredModuleName = 'GenXdev.PWA'
-    $RequiredModuleVersion = [version]'3.47.0'
+    $RequiredModuleVersion = [version]'3.49.0'
     $referencePath = Join-Path $PSScriptRoot '..\docs\reference-genXdev.cmdlets.json'
 
     if ($PSVersionTable.PSVersion -lt $MinimumPSVersion) {
@@ -107,7 +107,7 @@ begin {
     function Test-ProjectDeploymentMigrationNeeded {
         param([Parameter(Mandatory = $true)][string]$SolutionRoot)
 
-        foreach ($projectName in @('repeaters', 'aprsserver')) {
+        foreach ($projectName in @('repeaters', 'apiproxyserver')) {
             $deploymentRoot = Join-Path $SolutionRoot "projects/$projectName/.private/deployment"
             if (-not [System.IO.Directory]::Exists($deploymentRoot)) { continue }
 
@@ -157,6 +157,46 @@ begin {
                     $secretName = [System.IO.Path]::GetFileNameWithoutExtension($file)
                     if ($secretName -imatch '^(maps|repeaters|aprs)-') { return $true }
                 }
+            }
+        }
+        return $false
+    }
+
+    function Test-ApiProxyServerWorkspaceMigrationNeeded {
+        param([Parameter(Mandatory = $true)][string]$SolutionRoot)
+
+        $newProjectConfig = Join-Path $SolutionRoot 'projects/apiproxyserver/.PWA-configuration.json'
+        if (-not [System.IO.File]::Exists($newProjectConfig)) { return $false }
+
+        $oldProjectRoot = Join-Path $SolutionRoot 'projects/aprsserver'
+        if ([System.IO.Directory]::Exists((Join-Path $oldProjectRoot '.private'))) { return $true }
+        if ([System.IO.File]::Exists((Join-Path $oldProjectRoot 'config/config.php'))) { return $true }
+        if ([System.IO.File]::Exists((Join-Path $oldProjectRoot '.powershell/deploy.settings.psd1'))) { return $true }
+        if ([System.IO.Directory]::Exists((Join-Path $oldProjectRoot '.powershell/local'))) { return $true }
+
+        $legacyPathPattern = '(?i)(?<=[\\/])aprsserver(?=[\\/"'']|$)'
+        $newProjectRoot = Join-Path $SolutionRoot 'projects/apiproxyserver'
+        $newDeploymentRoot = Join-Path $newProjectRoot '.private/deployment'
+        $candidates = [System.Collections.Generic.List[string]]::new()
+        foreach ($folderName in @('profiles', 'drafts')) {
+            $folder = Join-Path $newDeploymentRoot $folderName
+            if (-not [System.IO.Directory]::Exists($folder)) { continue }
+            foreach ($file in [System.IO.Directory]::EnumerateFiles($folder, '*.psd1')) {
+                $candidates.Add($file)
+            }
+        }
+        if ([System.IO.File]::Exists((Join-Path $newDeploymentRoot 'deploy.settings.psd1'))) {
+            $candidates.Add((Join-Path $newDeploymentRoot 'deploy.settings.psd1'))
+        }
+        if ([System.IO.File]::Exists((Join-Path $newProjectRoot '.powershell/deploy.settings.psd1'))) {
+            $candidates.Add((Join-Path $newProjectRoot '.powershell/deploy.settings.psd1'))
+        }
+        foreach ($file in $candidates) {
+            try {
+                if ([regex]::IsMatch([System.IO.File]::ReadAllText($file), $legacyPathPattern)) { return $true }
+            }
+            catch {
+                continue
             }
         }
         return $false
@@ -289,6 +329,11 @@ if ($env:TERM_PROGRAM -eq 'vscode' -or $env:VSCODE_PID -or $env:VSCODE_IPC_HOOK_
     Add-PowerShellToUserPath
 
     $solutionRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+    if (Test-ApiProxyServerWorkspaceMigrationNeeded -SolutionRoot $solutionRoot) {
+        Write-Host '[build.ps1] Migrating previous project workspace files to the apiproxyserver project...'
+        & (Join-Path $PSScriptRoot 'migrate-apiproxyserver-workspace.ps1') -SolutionRoot $solutionRoot
+    }
+
     if (Test-LegacyDeploymentMigrationNeeded -SolutionRoot $solutionRoot) {
         Write-Host '[build.ps1] Migrating legacy deployment profiles to project-local stores...'
         & (Join-Path $PSScriptRoot 'migrate-legacy-deployment.ps1') -SolutionRoot $solutionRoot

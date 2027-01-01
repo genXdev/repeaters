@@ -30,8 +30,12 @@ tooltips, popups, and a data panel.
   marked stale; the data panel shows the update line derived from
   `generatedAt`.
 - Failed refreshes keep the last successful data and retry after 5 minutes.
-  When the last consumer releases demand, the worker stops refreshing and
-  clears the cached data.
+  Successful collections are persisted in IndexedDB (7-day retention); when
+  demand starts, the last known-good collection is sent immediately while the
+  refresh runs, so the overlay appears quickly and remains available while
+  offline. When the last consumer releases demand, the worker stops refreshing
+  and clears in-memory data; the persistent last-known copy remains for the
+  next start.
 
 ## Filtering
 

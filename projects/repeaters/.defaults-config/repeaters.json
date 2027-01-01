@@ -7,7 +7,7 @@
       "callsign": "PI2NOS",
       "name": "PI2NOS",
       "googleMapsApiKey": "Enter-Your-GoogleMaps-API-Key-Here",
-      "apiBase": "",
+      "apiBase": "pi2nos/",
       "endpoints": {
         "config": "api/config",
         "info": "api/info",

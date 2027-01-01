@@ -2,6 +2,145 @@
 
 </hr>
 
+## Cloudflare Worker + apiproxyserver
+
+| Date | Author |
+|---|---|
+| 2027-01-01 | genXdev |
+
+- Added `projects/cloudflareWorker`, a dependency-free Cloudflare Worker
+  project with a shared APRS server implementation ported from the PHP server:
+  APRS-IS TCP ingest via `cloudflare:sockets`, packet parsing, QRV/QRT and
+  track tracking, persisted Durable Object state, `api/aprs/events` SSE with
+  `Last-Event-ID`/`since` replay, `api/aprs/stations`, and
+  `api/aprs/health`. APRS ingest desired state and last demand are persisted so
+  the Durable Object alarm resumes ingestion after eviction/restart when still
+  within the idle window, idle shutdown clears the desired state, cleanup covers
+  waypoint age/cap pruning, and health exposes ingest/cleanup/persist/alarm and
+  tracker/waypoint metrics. Added lifecycle integration tests and tracker
+  waypoint cleanup/cap tests. Waypoint tracking now exposes configurable
+  `minimumWaypointChangeMeters`, `waypointAppendDistanceMeters`, and
+  `maxWaypointJumpMeters` (default 3000); jumps over the maximum reset only that
+  callsign/SSID track, existing tracks are sanitized at the last jump boundary,
+  and stored snapshot waypoints keep `repl: false` like the PHP tracker.
+- Added same-origin proxies for all repeater endpoints (`api/*`, `history/*`,
+  `metadata/*`, `repeater-info.json`, WHEP signaling, and FLV live audio) for
+  each enabled repeater, with configurable repeater prefixes and upstream
+  origins.
+- Added configurable CORS and Referer allowlists to both the Cloudflare Worker
+  and API proxy server. The official default hosts are
+  `https://pi2nos.hamnet.nl/`, `https://pi3utr.hamnet.nl/`,
+  `https://repeaters.genxdev.net/`; allowed origins receive
+  `Access-Control-Allow-Origin` and exposed range/cache headers, preflights
+  return `204`, upstream CORS headers are replaced, and requests with a
+  non-empty disallowed `Referer` return `403`. Contributor guidance documents
+  using the shared Cloudflare Worker endpoints from prototype websites and
+  requesting allowlist updates from PA1KOS via `pa1kos@proton.me` or
+  `info@genxdev.net`; the root README now keeps only a short routing overview
+  and links to the detailed guides.
+- Added shared live SSE fan-out: one upstream `api/events` connection per
+  repeater Durable Object with full-state capture, reconnect and
+  `Last-Event-ID` recovery, throttled state persistence, idle shutdown, and
+  per-client SSE streams that immediately receive the full state and then every
+  upstream frame with keepalives.
+- Added edge caching through the Cloudflare Cache API for profile/config and
+  metadata (5 minutes), API fallbacks and other non-live API GET/HEAD
+  responses (`api/history`, `api/telemetry/history`, 10 seconds), history
+  indexes/recent buckets (short TTL), immutable frozen history (30 days), and
+  audio/recordings (configurable `audioWindowSeconds`, default 8 hours, with
+  `Range`/`206`, `416`, and ETag `304` handling). Audio older than the window
+  is not cached and old entries expire automatically according to their TTL;
+  expired audio with a path timestamp is proxied directly without a header
+  probe, and concurrent cache misses in a Worker isolate coalesce into one
+  upstream request.
+- Added a shared FLV relay Durable Object per repeater: one upstream
+  `api/live/flv` stream, FLV tag framing with cached header/metadata/codec init
+  tags replayed to late joiners, per-client timestamp rebasing, slow-client
+  disconnection, idle shutdown, and the `FLV_RELAY` deployment binding with a
+  migration path for existing Workers. The PWA now tries the shared HTTP-FLV
+  relay first and falls back to WHEP/WebRTC when FLV is unavailable or fails;
+  either working live-audio transport keeps the shared audio status online.
+  WHEP remains a per-session signaling proxy (one upstream SDP `POST` per
+  listener) because its WebRTC media connects the browser directly to
+  Hobbyscoop and cannot be fanned out by the HTTP proxies.
+- Added the `cloudflareWorker` deployment questionnaire (Worker name, account
+  id, DPAPI API token secret, zone and multiple route host names, workers.dev,
+  CORS origins and Referers, audio cache window, repeater prefixes/upstreams, APRS
+  callsign/filters), with the module-owned standard `Transport`,
+  `Cloudflare`, and `Optimized` questions disabled through
+  `PluginConfiguration.StandardQuestions`, and a post-deployment publisher that uploads
+  modules and bindings, applies the first-deploy Durable Object migration,
+  creates or updates Worker routes, and optionally enables the workers.dev
+  subdomain.
+- Renamed `projects/aprsserver` to `projects/apiproxyserver` and expanded it
+  into the full PHP companion server: repeater endpoint proxies, disk cache with
+  `Range`/`304` support for profile/config, metadata, history, audio, recordings,
+  and API fallback/other GET API responses (`cache.apiTtlSeconds`, 10 seconds),
+  the audio age window with expired-cache cleanup and direct old-audio range
+  proxying when a path timestamp proves expiry, a `bin/api-relay.php` systemd
+  daemon that shares one upstream SSE and one
+  upstream FLV connection per repeater with persisted state and per-client
+  streams, the same CORS/Referer allowlists, shared deployment profile
+  questions for repeaters/origins/audio window/APRS (host, port, callsign,
+  filters) with a generated `config/deployment.json` override,
+  configuration defaults, Apache vhost,
+  systemd samples (ingest and relay), and an updated installer that migrates
+  old `genxdev-aprs` services/sites. The installer now defaults `--app-dir` to
+  its own directory, validates PHP 8, `php-curl`, port, Apache/service users,
+  and the sample config, supports `--shared-apache` to leave
+  `/etc/apache2/ports.conf` and `000-default` untouched, sets
+  `config/deployment.json` group permissions, and prints next-step guidance.
+  Documentation now covers first-time installation, all installer options and
+  side effects, post-install configuration, upgrade/rollback/removal, and
+  troubleshooting across `docs/feature-apiproxyserver.md`, `docs/README.md`,
+  root `README.md`, and `docs/buildtools-plugins-deployment.md`. Build scripts,
+  VS Code tasks, and agent documentation were renamed accordingly.
+- Changed the default PI2NOS local proxy prefix from root to `pi2nos/` across
+  the repeaters registry template, default reverse-proxy map and deployment
+  questions, Cloudflare Worker defaults/questions/fallback and route examples,
+  and API proxy server defaults/questions/verification paths.
+- Reworked the repeaters deployment questionnaire around deployment topology:
+  `UseCloudflareWorker` first, then optional API proxy server/fallback with one
+  shared `ApiProxyServerUrl` (default `http://192.168.1.14:8099/`; Hobbyscoop
+  same-host example `http://127.0.0.1:8099/`), or official HAMNET origins;
+  `Direct` is asked only when no Cloudflare Worker or API proxy server is
+  selected. API and APRS paths are derived from the selected backend, removing
+  the separate per-repeater `UpstreamOrigin` and `AprsBaseUrl` wizard questions;
+  legacy profile shapes remain readable by the hook. Marked the Google
+  `MapsApiKey` secret optional for the OpenFreeMap branch and fixed
+  `GenXdev.PWA` secret resolution to skip secrets in unselected selection and
+  boolean branches. Added
+  `PluginConfiguration.StandardQuestions.OpenSshMirrorDefault` to
+  `GenXdev.PWA` and enabled it for repeaters so new OpenSSH deployment profiles
+  default to replacing remote content (`Mirror = $true`).
+- Documented the shared contract and DNS failover between the Cloudflare Worker
+  and the API proxy server in `docs/feature-apiproxyserver.md`,
+  `docs/feature-cloudflare-worker.md`, and the root `README.md` (replacing the
+  old CORS limitation story with the allowlist configuration and failover
+  procedure), and added a Cloudflare Worker overview and deployment summary to
+  `docs/README.md` alongside the API proxy server section. Added Node
+  unit/integration tests for the Worker.
+- Improved PWA client caching: the service worker now bypasses dynamic
+  `metadata` paths; `api/config`, `api/info`, and `repeater-info.json` are
+  persisted in IndexedDB with a 5-minute fresh TTL and stale fallback;
+  history/API fallback and HAMNET metadata caches use origin-scoped keys,
+  retention expiry, periodic pruning, and an entry cap; HAMNET overlays load
+  from a persisted last-known-good copy while refreshing; and content-hashed
+  `repeaters.json` no longer forces revalidation.
+- Added `buildscripts/migrate-apiproxyserver-workspace.ps1` and wired it into
+  `ensuretoolchain.ps1`: contributor workspaces automatically move ignored
+  `projects/aprsserver` deployment profiles/secrets/drafts, local
+  `config/config.php`, and VS Code deployment settings to
+  `projects/apiproxyserver`, rewrite legacy `/aprsserver` deployment paths
+  in profile/settings files, keep newer destination files, back up conflicts,
+  and remove the old folder when empty. When the old project `.private` folder
+  is detected, outdated repeaters deployment profiles/drafts are archived once
+  under `projects/repeaters/.private/deployment/legacy-profile-backup-*` while
+  DPAPI secrets, current profiles, custom scripts, and other project `.private`
+  folders remain untouched.
+
+</hr>
+
 ## Curacao coverage, relocation, and transmitter panning
 
 | Date | Author |
@@ -554,7 +693,7 @@
   untouched; if that Program Files installation is in use during an upgrade,
   the launcher uses a temporary per-user copy for that run instead of
   disturbing the running installation. Updated `ensuretoolchain.ps1` to pin
-  `GenXdev.PWA` 3.47.0, place
+  `GenXdev.PWA` 3.49.0, place
   the running PowerShell directory first in the user `PATH`, put
   `$PSHOME\Modules` first in `PSModulePath`, import `build.psm1`, and maintain
   the VS Code terminal bootstrap profile hook at the top of the user profile.

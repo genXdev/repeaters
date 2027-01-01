@@ -17,11 +17,16 @@ audio, coordinates live-audio suppression, and runs parrot mode.
   state, stop, and event entries. Telemetry state expires after 65 seconds
   without refresh; a stop or expired state makes playback state unavailable.
 - Static history buckets are the primary history source; history index and
-  bucket data are cached and requests fall back to history APIs when static
-  buckets are unavailable. History metadata and recording URL resolution go
-  through SharedWorker RPC requests. Recording audio playback and live WHEP/FLV
-  streams remain UI-thread media exceptions. History failures update the
-  endpoint status groups described in
+  bucket data are cached in IndexedDB with fresh/stale TTLs and requests fall
+  back to history APIs when static buckets are unavailable. History API
+  fallback responses are also cached briefly (5-second fresh TTL, 1-hour
+  retention). Cache keys include the repeater's resolved history root URL so
+  switching upstreams does not reuse old data. Entries carry retention
+  expirations; expired entries and the oldest entries over the 2000-entry cap
+  are pruned on startup, periodically, and during writes. History metadata and
+  recording URL resolution go through SharedWorker RPC requests. Recording
+  audio playback and live WHEP/FLV streams remain UI-thread media exceptions.
+  History failures update the endpoint status groups described in
   [feature-map-status.md](./feature-map-status.md).
 - During playback, the cursor selects a 5-minute telemetry bucket. If the cursor
   is in a recording segment, the audio source is `receiver` or `echolink`;
@@ -108,9 +113,11 @@ audio, coordinates live-audio suppression, and runs parrot mode.
   unaffected.
 - The repeater-menu Audiostream item is shown only while the timeline plugin is
   disabled for the active repeater; it uses the same stream state and toggle.
-- Live audio tries WHEP/WebRTC first and falls back to HTTP-FLV when available.
-  Failed media endpoints report through the endpoint status groups; blocked
-  autoplay does not mark the FLV endpoint offline.
+- Live audio tries the shared HTTP-FLV relay first and falls back to WHEP/WebRTC
+  when FLV is unavailable or fails. Failed media endpoints report through the
+  endpoint status groups; a successful FLV or WHEP stream clears the audio
+  transport status, and blocked autoplay does not mark the FLV endpoint
+  offline.
 - The map starts live audio when ready if effectively enabled and stops it on
   stream toggle, teardown, or repeater change. Detaching the timeline clears
   suppression and stops timeline audio.

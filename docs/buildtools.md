@@ -1,9 +1,10 @@
 # GenXdev.PWA
 
-`GenXdev.PWA` is the PowerShell module that builds the repeaters and APRS
-Progressive Web Applications. This document is the repository reference for
-the module, its build pipeline, toolchain bootstrap, and configuration. Each
-build plugin has its own document.
+`GenXdev.PWA` is the PowerShell module that builds the repeaters Progressive Web
+Application and packages the companion API proxy server and Cloudflare Worker
+projects. This document is the repository reference for the module, its build
+pipeline, toolchain bootstrap, and configuration. Each build plugin has its own
+document.
 
 Start at the [root README](../README.md) for the overview and build quickstart.
 Related documents:
@@ -46,7 +47,8 @@ Related documents:
 
 The tracked configuration defaults are
 [`../projects/repeaters/.defaults-config/.PWA-configuration.json`](../projects/repeaters/.defaults-config/.PWA-configuration.json)
-and [`../projects/aprsserver/.PWA-configuration.json`](../projects/aprsserver/.PWA-configuration.json).
+and [`../projects/apiproxyserver/.PWA-configuration.json`](../projects/apiproxyserver/.PWA-configuration.json)
+and [`../projects/cloudflareWorker/.PWA-configuration.json`](../projects/cloudflareWorker/.PWA-configuration.json).
 The build wrapper copies the repeaters defaults to the working
 `.PWA-configuration.json` and registry template to working `repeaters.json`
 before invoking `Build-PWAProject`; profile processing happens through
@@ -60,7 +62,8 @@ In this repository, use the `build` wrapper (see
 build -Project repeaters
 build -Project repeaters -DeployProfile production -Deploy
 build -Project repeaters -ChangeDeployProfile
-build -Project aprsserver -DeployProfile aprs -Deploy
+build -Project apiproxyserver -DeployProfile apiproxyserver -Deploy
+build -Project cloudflareWorker -DeployProfile cloudflareWorker -Deploy
 ```
 
 `-Optimized` and `-UnOptimized` are mutually exclusive and override build
@@ -140,8 +143,21 @@ build script runs:
 2. Detects legacy solution-root or project-local `.private/deployment`
    profiles, drafts, and DPAPI secrets and migrates them into the current
    project-local deployment stores with
-   `buildscripts/migrate-legacy-deployment.ps1`.
-3. Looks for exactly `GenXdev.PWA` version 3.47.0. If missing, it installs that
+   `buildscripts/migrate-legacy-deployment.ps1`. It also runs
+   `buildscripts/migrate-apiproxyserver-workspace.ps1` when a contributor
+   workspace still has ignored data under the previous project folder:
+   deployment profiles/secrets/drafts, `.powershell/deploy.settings.psd1`,
+   `.powershell/local`, and local `config/config.php` move to
+   `projects/apiproxyserver`, newer destination files are preserved (conflicts
+   are backed up under
+   `projects/apiproxyserver/.private/aprs-legacy-migration-backup`), and legacy
+   deployment paths in profile/settings files are updated to `apiproxyserver`.
+   If the previous project's `.private` folder existed, the script also archives
+   outdated repeaters deployment profiles/drafts once under
+   `projects/repeaters/.private/deployment/legacy-profile-backup-<timestamp>/`;
+   DPAPI secrets stay in place, and custom scripts/current profiles are left
+   untouched.
+3. Looks for exactly `GenXdev.PWA` version 3.49.0. If missing, it installs that
    version from PSGallery for the current user (ensuring the NuGet provider and
    PSGallery repository exist and marking PSGallery trusted), deletes an
    existing [`docs/reference-genXdev.cmdlets.json`](./reference-genXdev.cmdlets.json)
@@ -386,9 +402,10 @@ missing required property stops the build with an error.
 | `DeploymentPlugin` | [buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md) |
 
 The repeaters project uses `CustomPowerShellPlugin`, `TypescriptCompile`,
-`PWAStyleBundlerPlugin`, `PWAMetaPlugin`, and `PWAAssetsDeployment`;
-`DeploymentPlugin` is enabled in the repeaters defaults and APRS project
-configuration. `DataStorePlugin` is not used by this repository.
+`PWAStyleBundlerPlugin`, `PWAMetaPlugin`, and `PWAAssetsDeployment`.
+`DeploymentPlugin` is enabled in the repeaters defaults and in the API proxy
+server and Cloudflare Worker project configurations. `DataStorePlugin` is not
+used by this repository.
 
 ## Build command switches
 
