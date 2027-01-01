@@ -1,11 +1,10 @@
-build
+build/
 build/*
-*.js
+# TypeScript compiler output and source maps
 *.map
+projects/repeaters/src/**/*.js
+shared/typescript/**/*.js
 .private/
-.private/deployment/profiles/
-.private/deployment/secrets/
-.private/deployment/drafts/
 projects/*/.private/
 deploy.settings.psd1
 projects/*/.powershell/deploy.settings.psd1
@@ -35,7 +34,6 @@ projects/repeaters/**/*-lock.json
 projects/repeaters/**/.vs/
 projects/repeaters/**/.svn/
 projects/repeaters/**/.project.state.json
-!projects/repeaters/assets/scripts/**/*.js
 !projects/repeaters/assets/scripts/**/*.map
 projects/repeaters/assets/scripts/*.watchmode
 projects/repeaters/assets/scripts/*.wasm
