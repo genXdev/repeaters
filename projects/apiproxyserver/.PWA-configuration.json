@@ -1,0 +1,194 @@
+{
+  "ProjectName": "apiproxyserver",
+  "SolutionRootFolder": "..\\..\\",
+  "Plugins": [
+    {
+      "PluginName": "CustomPowerShellPlugin",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "ProjectScriptFolder": ".powershell"
+      }
+    },
+    {
+      "PluginName": "DeploymentPlugin",
+      "PluginPublisher": "GenXdev",
+      "PluginVersion": "1.0.0.0",
+      "PluginConfiguration": {
+        "StandardQuestions": {
+          "Transport": true,
+          "Cloudflare": false,
+          "Optimized": true
+        },
+        "Settings": [
+          {
+            "type": "wizard",
+            "key": "Repeaters",
+            "label": "Repeaters",
+            "description": "Repeater API upstreams proxied by the API proxy server.\n- Use the same local prefixes as the repeaters deployment profile so the repeaters runtime registry reaches the API proxy server through its routes.\n- The server serves both repeaters' APRS endpoints under each enabled repeater prefix.",
+            "items": [
+              {
+                "type": "boolean",
+                "key": "PI2NOS",
+                "label": "Proxy PI2NOS?",
+                "description": "Enable PI2NOS proxying in the API proxy server: local API proxy prefix and upstream origin.",
+                "default": true,
+                "onTrue": {
+                  "type": "wizard",
+                  "items": [
+                    {
+                      "type": "string",
+                      "key": "LocalApiProxyPrefix",
+                      "label": "Local API proxy prefix",
+                      "description": "Local path where this repeater is served by the API proxy server.\n- Example: pi2nos/ or pi3utr/\n- Leave empty for the site root (/).",
+                      "optional": true,
+                      "default": "pi2nos/"
+                    },
+                    {
+                      "type": "string",
+                      "key": "UpstreamOrigin",
+                      "label": "Upstream origin",
+                      "description": "Base URL of the PI2NOS backend API, for example https://pi2nos.hamnet.nl/",
+                      "default": "https://pi2nos.hamnet.nl/"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "boolean",
+                "key": "PI3UTR",
+                "label": "Proxy PI3UTR?",
+                "description": "Enable PI3UTR proxying in the API proxy server: local API proxy prefix and upstream origin.",
+                "default": true,
+                "onTrue": {
+                  "type": "wizard",
+                  "items": [
+                    {
+                      "type": "string",
+                      "key": "LocalApiProxyPrefix",
+                      "label": "Local API proxy prefix",
+                      "description": "Local path where this repeater is served by the API proxy server.\n- Example: pi2nos/ or pi3utr/\n- Leave empty for the site root (/).",
+                      "default": "pi3utr/",
+                      "optional": true
+                    },
+                    {
+                      "type": "string",
+                      "key": "UpstreamOrigin",
+                      "label": "Upstream origin",
+                      "description": "Base URL of the PI3UTR backend API, for example https://pi3utr.hamnet.nl/",
+                      "default": "https://pi3utr.hamnet.nl/"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "string",
+            "key": "AllowedOrigins",
+            "label": "Allowed CORS origins",
+            "description": "Comma-separated browser origins allowed to call the API proxy server cross-origin, or * to allow any origin. Trailing slashes are accepted.\n- Defaults to the official hosts: https://pi2nos.hamnet.nl/, https://pi3utr.hamnet.nl/, https://source-repeaters.genxdev.net/, https://repeaters.genxdev.net/\n- Add localhost or other staging hosts here when developing against the server.",
+            "default": "https://pi2nos.hamnet.nl/, https://pi3utr.hamnet.nl/, https://source-repeaters.genxdev.net/, https://repeaters.genxdev.net/"
+          },
+          {
+            "type": "string",
+            "key": "AllowedReferers",
+            "label": "Allowed referers",
+            "description": "Comma-separated referer URLs (origin plus optional path prefix) allowed to access the API proxy server, or * to allow any referer. Requests without a Referer header are allowed. Requests with a Referer outside this list are rejected with 403.\n- Defaults to the official hosts: https://pi2nos.hamnet.nl/, https://pi3utr.hamnet.nl/, https://source-repeaters.genxdev.net/, https://repeaters.genxdev.net/",
+            "default": "https://pi2nos.hamnet.nl/, https://pi3utr.hamnet.nl/, https://source-repeaters.genxdev.net/, https://repeaters.genxdev.net/"
+          },
+          {
+            "type": "number",
+            "key": "AudioCacheWindowHours",
+            "label": "Audio cache window (hours)",
+            "description": "Maximum age window for cached audio recordings and history audio. Audio older than this window (based on its path timestamp or Last-Modified header) is not cached, and cached audio expires within the window. Set to 0 to disable audio caching.\n- Default: 8 hours",
+            "default": 8
+          },
+          {
+            "type": "wizard",
+            "key": "Aprs",
+            "label": "APRS server",
+            "description": "APRS-IS ingest settings for the API proxy server's built-in APRS server (/api/aprs/events, /stations, /health under each repeater prefix).\n- The ingest daemon opens one APRS-IS TCP connection per configured filter source.\n- QRV/QRT matching rules and banned callsign lists are kept in the tracked project defaults.",
+            "items": [
+              {
+                "type": "string",
+                "key": "Host",
+                "label": "APRS-IS server host",
+                "description": "Hostname or IP address of the APRS-IS server used for the receive-only login, for example rotate.aprs2.net.",
+                "default": "rotate.aprs2.net"
+              },
+              {
+                "type": "number",
+                "key": "Port",
+                "label": "APRS-IS server port",
+                "description": "TCP port of the APRS-IS server; the default is 14580.",
+                "default": 14580
+              },
+              {
+                "type": "string",
+                "key": "Callsign",
+                "label": "APRS-IS login callsign",
+                "description": "Callsign sent in the receive-only APRS-IS login line.",
+                "default": "pc7x"
+              },
+              {
+                "type": "string",
+                "key": "NetherlandsFilter",
+                "label": "Netherlands APRS-IS filter",
+                "description": "APRS-IS filter for the first source, for example r/52/05/300 for a 300 km radius around the Netherlands. Leave empty to skip this source.",
+                "default": "r/52/05/300"
+              },
+              {
+                "type": "string",
+                "key": "CaribbeanFilter",
+                "label": "Caribbean APRS-IS filter",
+                "description": "APRS-IS filter for the second source, for example r/12/-69/165 for the Netherlands Antilles. Leave empty to skip this source.",
+                "default": "r/12/-69/165"
+              }
+            ]
+          }
+        ],
+        "Transports": {
+          "PostDeploy": {
+            "OpenSsh": {
+              "FileSelection": {
+                "Folders": [
+                  "src",
+                  "bin",
+                  "public",
+                  "apache",
+                  "systemd",
+                  "config"
+                ],
+                "Exclude": [
+                  "config/config.php",
+                  "*.log"
+                ],
+                "RootFiles": [
+                  "README.md",
+                  "install-apache-php.sh"
+                ]
+              },
+              "PostCommands": [
+                "cd {remoteRoot} && mkdir -p var/cache",
+                "cd {remoteRoot} && if [ ! -f config/config.php ]; then cp config/config.sample.php config/config.php; fi",
+                "cd {remoteRoot} && sed -i -E 's#(r/52/05/300)[[:space:]]+-t/oimqstunw#\\1#g; s#(r/12/-69/165)[[:space:]]+-t/oimqstunw#\\1#g; s#ringBufferSize(.*)=>[[:space:]]*[0-9]+#ringBufferSize\\1=> 500#g' config/config.php",
+                "cd {remoteRoot} && chmod +x bin/aprs-ingest.php bin/api-relay.php install-apache-php.sh",
+                "cd {remoteRoot} && (chmod 640 config/config.php 2>/dev/null || true)",
+                "cd {remoteRoot} && (if [ -f config/deployment.json ]; then chmod 644 config/deployment.json; fi)"
+              ],
+              "RestartServiceCommand": "sudo -n sh -c 'systemctl restart genxdev-apiproxyserver-ingest genxdev-apiproxyserver-relay'"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "ProjectRelativeOutputPath": "..\\..\\build",
+  "FileIncludes": [],
+  "FileExcludes": [
+    ".private\\*",
+    "*\\.private\\*"
+  ],
+  "ExtraFileExcludesOptimized": []
+}

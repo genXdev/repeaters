@@ -37,7 +37,8 @@ from **Terminal → Run Task**:
 | `Run Typescript Compiler Watchmode` | Runs [.configs/watchmode.ps1](../.configs/watchmode.ps1), watching the repeaters, service worker, and API worker TypeScript projects with `tsc --noEmit --pretty false -w`. |
 | `Build Projects` | Runs [make.cmd](../make.cmd) for an optimized non-deploy build. |
 | `Deploy Repeaters` | Runs `build repeaters -Deploy`; the profile is chosen in the terminal. |
-| `Deploy APRSServer` | Runs `build aprsserver -Deploy`; the profile is chosen in the terminal. |
+| `Deploy APIProxyServer` | Runs `build apiproxyserver -Deploy`; the profile is chosen in the terminal. |
+| `Deploy Cloudflare Worker` | Runs `build cloudflareWorker -Deploy`; the profile is chosen in the terminal. |
 | `Edit Staging Deployment Profiles` | Runs `build -UnOptimized -ChangeDeployProfile`. |
 | `Edit Production Deployment Profiles` | Runs `build -Optimized -ChangeDeployProfile`. |
 | `New Branch` | Runs the `New-Branch` wizard to create `<owner>/<topic>` from updated `main`. |

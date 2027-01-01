@@ -5,7 +5,7 @@
 .DESCRIPTION
     Detects profiles, drafts, and DPAPI secrets under the legacy
     .private/deployment folder and converts them into the project-local
-    stores for the repeaters and aprsserver projects. Existing project-local
+    stores for the repeaters and apiproxyserver projects. Existing project-local
     profiles, drafts, settings, and secret files are never overwritten.
 #>
 param (
@@ -406,6 +406,17 @@ function Copy-LegacySiteSettings {
     }
 }
 
+function Get-RepeaterTopologyAprsBaseUrl {
+    param($Value)
+
+    if ($Value -isnot [System.Collections.IDictionary]) { return $null }
+    $enabled = [bool](Get-DictionaryValue $Value 'Enabled' $true)
+    if (-not $enabled) { return $null }
+    $field = Get-DictionaryValue $Value 'AprsBaseUrl' $null
+    if ([string]::IsNullOrWhiteSpace([string]$field)) { return $null }
+    return [string]$field
+}
+
 function Convert-RepeaterTopologyValue {
     param($Value)
 
@@ -418,11 +429,11 @@ function Convert-RepeaterTopologyValue {
         $enabled = [bool](Get-DictionaryValue $Value 'Enabled' $true)
         if (-not $enabled) { return $null }
         $entry = [ordered]@{}
-        foreach ($field in @('LocalApiProxyPrefix', 'UpstreamOrigin', 'AprsBaseUrl')) {
+        foreach ($field in @('LocalApiProxyPrefix', 'UpstreamOrigin')) {
             $found = Find-DictionaryKey $Value $field
             if ($null -eq $found) { continue }
             $fieldValue = $Value[$found]
-            if ($field -in @('LocalApiProxyPrefix', 'AprsBaseUrl') -and [string]::IsNullOrWhiteSpace([string]$fieldValue)) {
+            if ($field -eq 'LocalApiProxyPrefix' -and [string]::IsNullOrWhiteSpace([string]$fieldValue)) {
                 $entry[$field] = $null
             }
             else {
@@ -449,22 +460,60 @@ function Convert-RepeatersSection {
     $defaultIdKey = Find-DictionaryKey $OldRepeatersSection 'DefaultRepeaterId'
     if ($null -ne $defaultIdKey) { $result['DefaultRepeaterId'] = [string]$OldRepeatersSection[$defaultIdKey] }
 
+    $aprKey = Find-DictionaryKey $OldRepeatersSection 'AprsBaseUrl'
+    $hasSharedAprsBaseKey = $null -ne $aprKey
+    $sharedAprsBase = $null
+    if ($hasSharedAprsBaseKey) {
+        $aprValue = $OldRepeatersSection[$aprKey]
+        if (-not [string]::IsNullOrWhiteSpace([string]$aprValue)) {
+            $sharedAprsBase = [string]$aprValue
+        }
+    }
+    $foundLegacyAprsKey = $false
+
     $entriesKey = Find-DictionaryKey $OldRepeatersSection 'Entries'
     $entries = if ($null -ne $entriesKey) { $OldRepeatersSection[$entriesKey] } else { $null }
     if ($entries -is [System.Collections.IDictionary]) {
         foreach ($oldKey in @($entries.Keys)) {
             $keyText = [string]$oldKey
             $canonicalKey = if ($RepeaterKeyMap.ContainsKey($keyText)) { $RepeaterKeyMap[$keyText] } else { $keyText }
-            $result[$canonicalKey] = Convert-RepeaterTopologyValue -Value $entries[$oldKey]
+            $oldValue = $entries[$oldKey]
+            if (-not $hasSharedAprsBaseKey -and $oldValue -is [System.Collections.IDictionary] -and
+                $null -ne (Find-DictionaryKey $oldValue 'AprsBaseUrl')) {
+                $foundLegacyAprsKey = $true
+                $candidate = Get-RepeaterTopologyAprsBaseUrl -Value $oldValue
+                if ([string]::IsNullOrWhiteSpace($sharedAprsBase) -and
+                    -not [string]::IsNullOrWhiteSpace($candidate)) {
+                    $sharedAprsBase = $candidate
+                }
+            }
+            $result[$canonicalKey] = Convert-RepeaterTopologyValue -Value $oldValue
         }
     }
     else {
         foreach ($key in @($OldRepeatersSection.Keys)) {
             $keyText = [string]$key
-            if ($keyText -in @('ApiMode', 'DefaultRepeaterId', 'Entries', 'ExtraRepeaters', 'Deploy', 'GoogleMapsApiKey', 'MapsApiKey')) { continue }
+            if ($keyText -in @('ApiMode', 'DefaultRepeaterId', 'AprsBaseUrl', 'Entries', 'ExtraRepeaters', 'Deploy', 'GoogleMapsApiKey', 'MapsApiKey')) { continue }
             $canonicalKey = if ($RepeaterKeyMap.ContainsKey($keyText)) { $RepeaterKeyMap[$keyText] } else { $keyText }
-            $result[$canonicalKey] = Convert-RepeaterTopologyValue -Value $OldRepeatersSection[$key]
+            $oldValue = $OldRepeatersSection[$key]
+            if (-not $hasSharedAprsBaseKey -and $oldValue -is [System.Collections.IDictionary] -and
+                $null -ne (Find-DictionaryKey $oldValue 'AprsBaseUrl')) {
+                $foundLegacyAprsKey = $true
+                $candidate = Get-RepeaterTopologyAprsBaseUrl -Value $oldValue
+                if ([string]::IsNullOrWhiteSpace($sharedAprsBase) -and
+                    -not [string]::IsNullOrWhiteSpace($candidate)) {
+                    $sharedAprsBase = $candidate
+                }
+            }
+            $result[$canonicalKey] = Convert-RepeaterTopologyValue -Value $oldValue
         }
+    }
+
+    if (-not $hasSharedAprsBaseKey -and $foundLegacyAprsKey) {
+        $hasSharedAprsBaseKey = $true
+    }
+    if ($hasSharedAprsBaseKey) {
+        $result['AprsBaseUrl'] = if ([string]::IsNullOrWhiteSpace($sharedAprsBase)) { $null } else { $sharedAprsBase }
     }
 
     $extraKey = Find-DictionaryKey $OldRepeatersSection 'ExtraRepeaters'
@@ -829,9 +878,9 @@ $projects = @(
         FinalProfileNames      = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     },
     [PSCustomObject]@{
-        Name                   = 'aprsserver'
-        ProjectRoot            = Join-Path $solutionRootPath 'projects/aprsserver'
-        PrivateRoot            = Join-Path $solutionRootPath 'projects/aprsserver/.private/deployment'
+        Name                   = 'apiproxyserver'
+        ProjectRoot            = Join-Path $solutionRootPath 'projects/apiproxyserver'
+        PrivateRoot            = Join-Path $solutionRootPath 'projects/apiproxyserver/.private/deployment'
         ExistingProfiles       = $null
         ExistingDrafts         = $null
         FinalProfileNames      = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -1028,7 +1077,7 @@ foreach ($project in $projects) {
                         break
                     }
                 }
-                elseif ($project.Name -eq 'aprsserver') {
+                elseif ($project.Name -eq 'apiproxyserver') {
                     if ($secretName -ieq (Get-LegacyDefaultSecretName -ProfileName $profileName -Prefix 'aprs-')) {
                         $targetProfile = $profileName
                         $targetKey = 'Password'
@@ -1076,7 +1125,7 @@ foreach ($profile in @($profileMap.Values | Sort-Object Name)) {
 
     $convertedByProject = @{
         repeaters  = $repeatersSettings
-        aprsserver = $aprsSettings
+        apiproxyserver = $aprsSettings
     }
 
     foreach ($project in $projects) {
@@ -1135,7 +1184,7 @@ foreach ($profile in @($profileMap.Values | Sort-Object Name)) {
             }
         }
         else {
-            Write-Warning "Legacy profile '$profileName' references missing OpenSSH password secret '$aprsPasswordSecret' for aprsserver; no password secret was migrated."
+            Write-Warning "Legacy profile '$profileName' references missing OpenSSH password secret '$aprsPasswordSecret' for apiproxyserver; no password secret was migrated."
         }
     }
 }
@@ -1160,7 +1209,7 @@ foreach ($draft in @($legacyDrafts | Sort-Object Name)) {
 
     $draftsByProject = @{
         repeaters  = $repeatersDraft
-        aprsserver = $aprsDraft
+        apiproxyserver = $aprsDraft
     }
     foreach ($project in $projects) {
         if ($project.ExistingDrafts.ContainsKey($draftName)) { continue }

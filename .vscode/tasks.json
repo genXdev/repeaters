@@ -223,7 +223,7 @@
       ]
     },
     {
-      "label": "Deploy APRSServer",
+      "label": "Deploy APIProxyServer",
       "command": "pwsh",
       "args": [
         "-NoProfile",
@@ -231,7 +231,77 @@
         "-MTA",
         "-File",
         "${workspaceFolder}\\buildscripts\\build.ps1",
-        "aprsserver",
+        "apiproxyserver",
+        "-Deploy"
+      ],
+      "type": "process",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "revealProblems": "onProblem",
+        "focus": true,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": true,
+        "group": "build"
+      },
+      "problemMatcher": [
+        {
+          "owner": "PowerShellCustom",
+          "fileLocation": "autoDetect",
+          "pattern": [
+            {
+              "regexp": " (.+) At (.*\\.psm?1):(\\d*) char:(\\d*)(.*)",
+              "message": 1,
+              "file": 2,
+              "line": 3,
+              "column": 4
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "\\+.*"
+            },
+            {
+              "regexp": "(.+)",
+              "message": 1
+            }
+          ]
+        },
+        {
+          "owner": "tsc-pretty-errors",
+          "fileLocation": "absolute",
+          "severity": "error",
+          "pattern": [
+            {
+              "regexp": "([^\\[]+)\\[([^\\[]+)\\((\\d+),(\\d+)\\): error (TS\\d+): ([^\\]]+)\\]$",
+              "file": 2,
+              "line": 3,
+              "column": 4,
+              "code": 5,
+              "message": 6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Deploy Cloudflare Worker",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-NoLogo",
+        "-MTA",
+        "-File",
+        "${workspaceFolder}\\buildscripts\\build.ps1",
+        "cloudflareWorker",
         "-Deploy"
       ],
       "type": "process",

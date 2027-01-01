@@ -206,7 +206,7 @@ export abstract class ServiceWorkerBase {
       : requestUrl.pathname;
     const segments = relativePath.split("/").filter((segment: string): boolean => segment.length > 0);
 
-    if (segments.includes("api") || segments.includes("history")) return false;
+    if (segments.includes("api") || segments.includes("history") || segments.includes("metadata")) return false;
     const lastSegment = segments.length > 0 ? segments[segments.length - 1] : "";
     if (lastSegment === "repeater-info.json") return false;
 

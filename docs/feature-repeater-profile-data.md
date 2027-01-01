@@ -37,11 +37,15 @@ deployment profile system, which configures how the app is built and deployed
 ### Source and loading
 
 - Repeater profile data comes from `repeater-info.json` (live endpoint examples:
-  `/repeater-info.json` and `/pi3utr/repeater-info.json`). The endpoint path or
+  `/pi2nos/repeater-info.json` and `/pi3utr/repeater-info.json`). The endpoint path or
   URL is configured per repeater in the runtime registry.
-- The profile endpoint is fetched with `cache: "no-store"`. The API client
-  caches the request promise in memory and clears the cache on failure so a
-  later attempt can retry.
+- The profile endpoint (like `api/config` and `api/info`) is fetched with
+  `cache: "no-store"`. The SharedWorker caches successful responses in memory
+  and IndexedDB for 5 minutes, matching the server/edge cache TTL, with
+  in-flight request deduplication. A stale copy is retained for up to 7 days
+  and served as a fallback when the network fails; cache keys include the
+  resolved endpoint URL so changing a repeater upstream does not reuse old
+  data.
 - Do not hardcode profile data, coordinates, overlays, images, or translations
   in TypeScript. Read the fields from the fetched profile and use the resolved
   profile helpers.

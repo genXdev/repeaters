@@ -30,8 +30,10 @@ toolchain setup, generated files, type checks, validation, or root-cause fixes.
   - `build -Project repeaters -DeployProfile <name> -Deploy` — build mode comes
     from explicit switches, otherwise the profile `Optimized` value or the
     `.PWA-configuration.json` `Optimize` default.
-  - `build -Project aprsserver -DeployProfile <name> -Deploy` — the APRS project
-    has its own profiles.
+  - `build -Project apiproxyserver -DeployProfile <name> -Deploy` — the API
+    proxy server project has its own profiles.
+  - `build -Project cloudflareWorker -DeployProfile <name> -Deploy` — the
+    Cloudflare Worker project has its own profiles.
 - Build output is under `build/projects/repeaters/`.
 - Toolchain bootstrap behavior (`make.cmd`, `ensuretoolchain.cmd`,
   `ensuretoolchain.ps1`, and the `GenXdev.PWA` `Ensure*` commands) is
@@ -45,8 +47,9 @@ toolchain setup, generated files, type checks, validation, or root-cause fixes.
 - Build, profile, deployment, and APRS behavior are documented in
   [buildtools-plugins-deployment.md](./buildtools-plugins-deployment.md),
   [buildtools.md](./buildtools.md), and
-  [feature-aprsserver.md](./feature-aprsserver.md). Check the actual
-  configuration and code rather than inferring behavior.
+  [feature-apiproxyserver.md](./feature-apiproxyserver.md) and
+  [feature-cloudflare-worker.md](./feature-cloudflare-worker.md). Check the
+  actual configuration and code rather than inferring behavior.
 
 ## Secrets
 

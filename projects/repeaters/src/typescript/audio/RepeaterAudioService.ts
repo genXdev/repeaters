@@ -17,6 +17,10 @@ interface FlvJsConfig {
   autoCleanupSourceBuffer: boolean;
 }
 
+interface FlvJsEvents {
+  ERROR?: string;
+}
+
 interface FlvJsPlayer {
   attachMediaElement(element: HTMLMediaElement): void;
   load(): void;
@@ -25,10 +29,12 @@ interface FlvJsPlayer {
   unload(): void;
   detachMediaElement(): void;
   destroy(): void;
+  on?(eventName: string, listener: (...args: unknown[]) => void): void;
 }
 
 interface FlvJsFactory {
   createPlayer(mediaDataSource: FlvJsMediaDataSource, config: FlvJsConfig): FlvJsPlayer;
+  Events?: FlvJsEvents;
 }
 
 interface WindowWithFlvJs extends Window {
@@ -41,6 +47,7 @@ export class RepeaterAudioService {
   private peerConnection: RTCPeerConnection | null = null;
   private abortController: AbortController | null = null;
   private flvPlayer: FlvJsPlayer | null = null;
+  private liveAttemptId: number = 0;
 
   constructor(private readonly entry: RepeaterConfigEntry) {
     this.audio.preload = "none";
@@ -54,28 +61,41 @@ export class RepeaterAudioService {
   public async startLive(onState: AudioStateListener): Promise<void> {
     this.stop();
     prepareRepeaterAudioLevelMeter();
+    onState("Connecting live audio");
 
-    try {
-      onState("Connecting live audio");
-      await this.startWhep(onState);
-    } catch (whepError) {
-      const flvFactory: FlvJsFactory | undefined = (window as WindowWithFlvJs).flvjs;
-
-      if (typeof flvFactory?.createPlayer === "function") {
-        try {
-          onState("Connecting HTTP-FLV fallback");
-          this.startFlv(flvFactory, onState);
-          return;
-        } catch (flvError) {
-          setRepeaterClientEndpointOffline(this.entry.id, "flv", true);
-          onState("Live audio unavailable");
-          throw flvError;
-        }
+    const attemptId: number = ++this.liveAttemptId;
+    const flvFactory: FlvJsFactory | undefined = (window as WindowWithFlvJs).flvjs;
+    if (typeof flvFactory?.createPlayer === "function") {
+      try {
+        this.startFlv(flvFactory, onState, (): void => {
+          this.fallbackToWhep(attemptId, onState);
+        });
+        return;
+      } catch (flvError) {
+        setRepeaterClientEndpointOffline(this.entry.id, "flv", true);
       }
+    }
 
+    await this.startWhep(onState).catch((whepError: unknown): never => {
       onState("Live audio unavailable");
       throw whepError;
-    }
+    });
+  }
+
+  private fallbackToWhep(attemptId: number, onState: AudioStateListener): void {
+    if (this.liveAttemptId !== attemptId) return;
+    this.stopFlvPlayer();
+    setRepeaterClientEndpointOffline(this.entry.id, "flv", true);
+    onState("Connecting WebRTC fallback");
+    void this.startWhep(onState).catch((): void => {
+      if (this.liveAttemptId !== attemptId) return;
+      onState("Live audio unavailable");
+    });
+  }
+
+  private reportAudioOnline(): void {
+    setRepeaterClientEndpointOffline(this.entry.id, "flv", false);
+    setRepeaterClientEndpointOffline(this.entry.id, "whep", false);
   }
 
   private mediaWaitResolve: (() => void) | null = null;
@@ -141,6 +161,7 @@ export class RepeaterAudioService {
 
   public stop(): void {
     this.playRequestId++;
+    this.liveAttemptId++;
     if (this.mediaWaitResolve) {
       const resolveWait = this.mediaWaitResolve;
       this.mediaWaitResolve = null;
@@ -152,17 +173,7 @@ export class RepeaterAudioService {
       this.abortController = null;
     }
 
-    if (this.flvPlayer) {
-      try {
-        this.flvPlayer.pause();
-        this.flvPlayer.unload();
-        this.flvPlayer.detachMediaElement();
-        this.flvPlayer.destroy();
-      } catch (error) {
-        // ignore teardown errors
-      }
-      this.flvPlayer = null;
-    }
+    this.stopFlvPlayer();
 
     if (this.peerConnection) {
       this.closePeerConnection(this.peerConnection);
@@ -176,6 +187,19 @@ export class RepeaterAudioService {
     } catch (error) {
       // ignore teardown errors
     }
+  }
+
+  private stopFlvPlayer(): void {
+    if (!this.flvPlayer) return;
+    try {
+      this.flvPlayer.pause();
+      this.flvPlayer.unload();
+      this.flvPlayer.detachMediaElement();
+      this.flvPlayer.destroy();
+    } catch (error) {
+      // ignore teardown errors
+    }
+    this.flvPlayer = null;
   }
 
   private async startWhep(onState: AudioStateListener): Promise<void> {
@@ -197,7 +221,7 @@ export class RepeaterAudioService {
       if (stream) {
         this.audio.srcObject = stream;
         void this.audio.play().catch((): void => undefined);
-        setRepeaterClientEndpointOffline(this.entry.id, "whep", false);
+        this.reportAudioOnline();
         onState("Connected (WebRTC)");
       }
     };
@@ -209,7 +233,7 @@ export class RepeaterAudioService {
         onState("Live audio disconnected");
       } else if (peerConnection.iceConnectionState === "connected" ||
           peerConnection.iceConnectionState === "completed") {
-        setRepeaterClientEndpointOffline(this.entry.id, "whep", false);
+        this.reportAudioOnline();
       }
     };
 
@@ -244,7 +268,7 @@ export class RepeaterAudioService {
     try {
       const answerSdp: string = await response.text();
       await peerConnection.setRemoteDescription({ type: "answer", sdp: answerSdp });
-      setRepeaterClientEndpointOffline(this.entry.id, "whep", false);
+      this.reportAudioOnline();
     } catch (error) {
       this.closePeerConnection(peerConnection);
       setRepeaterClientEndpointOffline(this.entry.id, "whep", true);
@@ -264,7 +288,7 @@ export class RepeaterAudioService {
     }
   }
 
-  private startFlv(flvFactory: FlvJsFactory, onState: AudioStateListener): void {
+  private startFlv(flvFactory: FlvJsFactory, onState: AudioStateListener, onFailure: () => void): void {
     const flvUrl: string = buildRepeaterEndpointUrl(getApplicationRoot(), this.entry, "flv");
     const player: FlvJsPlayer = flvFactory.createPlayer({
       type: "flv",
@@ -276,16 +300,26 @@ export class RepeaterAudioService {
     });
 
     this.flvPlayer = player;
+    if (typeof player.on === "function") {
+      const errorEvent: string = flvFactory.Events?.ERROR ?? "error";
+      player.on(errorEvent, (): void => {
+        if (this.flvPlayer !== player) return;
+        onFailure();
+      });
+    }
     player.attachMediaElement(this.audio);
     player.load();
     void Promise.resolve(player.play()).then((): void => {
-      setRepeaterClientEndpointOffline(this.entry.id, "flv", false);
+      if (this.flvPlayer !== player) return;
+      this.reportAudioOnline();
       onState("Connected (HTTP-FLV)");
     }).catch((error?: { name?: string }): void => {
-      if (error?.name !== "NotAllowedError") {
-        setRepeaterClientEndpointOffline(this.entry.id, "flv", true);
+      if (this.flvPlayer !== player) return;
+      if (error?.name === "NotAllowedError") {
+        onState("HTTP-FLV playback blocked");
+        return;
       }
-      onState("HTTP-FLV playback blocked");
+      onFailure();
     });
   }
 }

@@ -112,12 +112,9 @@ next radio innovation brings.
 - [build cmdlet parameter reference](#build-cmdlet-parameter-reference)
   - [What the build pipeline does](#what-the-build-pipeline-does)
 - [Developer setup vs live deployment](#developer-setup-vs-live-deployment)
-- [CORS and reverse proxies](#cors-and-reverse-proxies)
-  - [The problem](#the-problem)
-  - [Same-origin reverse proxy](#same-origin-reverse-proxy)
-  - [Preferred long-term: enable CORS at the upstreams](#preferred-long-term-enable-cors-at-the-upstreams)
-  - [Local development until CORS is available](#local-development-until-cors-is-available)
-  - [Guidelines](#guidelines)
+- [API routing and contributor endpoints](#api-routing-and-contributor-endpoints)
+  - [Shared endpoints for contributors](#shared-endpoints-for-contributors)
+- [Guidelines](#guidelines)
 - [License](#license)
 
 ## What it shows
@@ -220,7 +217,8 @@ commands in detail.
 | [`projects/repeaters/src/serviceworker/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/src/serviceworker) | Service worker |
 | [`projects/repeaters/assets/`](https://github.com/genXdev/repeaters/tree/main/projects/repeaters/assets) | Images, styles, data |
 | [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json) | Tracked GenXdev.PWA build, CSP, MIME, proxy defaults, and project-specific `DeploymentPlugin` questions (standard `Transport`/`Cloudflare` are module built-ins); `build` copies the working `.PWA-configuration.json` from it |
-| [`projects/aprsserver/`](https://github.com/genXdev/repeaters/tree/main/projects/aprsserver) | PHP 8 APRS ingest daemon and SSE/HTTP API; uses standard `DeploymentPlugin` questions plus its OpenSSH `PostDeploy` recipe |
+| [`projects/apiproxyserver/`](https://github.com/genXdev/repeaters/tree/main/projects/apiproxyserver) | PHP 8 API proxy server: APRS ingest daemon, repeater endpoint proxies with disk caching and audio window, shared live SSE/FLV relay daemon, CORS/Referer allowlists, and Linux installer; uses standard `DeploymentPlugin` questions plus its OpenSSH `PostDeploy` recipe |
+| [`projects/cloudflareWorker/`](https://github.com/genXdev/repeaters/tree/main/projects/cloudflareWorker) | Cloudflare Worker: same API surface as the API proxy server (APRS server, endpoint proxies, shared live SSE/FLV fan-out, edge caching with audio window, CORS/Referer allowlists), with its own deployment questionnaire and Worker route management |
 | [`shared/typescript/`](https://github.com/genXdev/repeaters/tree/main/shared/typescript) | Shared Web Component and theme code |
 | [`buildscripts/`](https://github.com/genXdev/repeaters/tree/main/buildscripts) | Build bootstrap and `build` wrapper |
 | [`.github/workflows/`](https://github.com/genXdev/repeaters/tree/main/.github/workflows) | CI build on windows-2025 |
@@ -231,9 +229,9 @@ commands in detail.
 |---|---|
 | [docs/README.md](docs/README.md) | Runtime configuration, reverse-proxy rules, feature guide index, deployment checklist, and verification steps |
 | [docs/changelog.md](docs/changelog.md) | Changelog of the current branch changes |
-| [Missing profile data in repeater-info.json](docs/feature-repeater-profile-data.md#appendix--missing-profile-data-in-repeater-infojson) | Missing PI2NOS and PI3UTR receiver, transmitter, antenna, and location data |
 | [Missing image assets in the solution](docs/feature-repeater-profile-data.md#appendix--missing-image-assets-in-the-solution) | PI2NOS and PI3UTR image assets referenced by `repeater-info.json` but absent from the solution |
-| [docs/feature-aprsserver.md](docs/feature-aprsserver.md) | APRS server requirements, runtime behavior, deployment, configuration, and Linux installation |
+| [docs/feature-apiproxyserver.md](docs/feature-apiproxyserver.md) | API proxy server requirements, routing, live SSE/FLV relay, caching and audio window, CORS/Referer allowlists, APRS behavior, configuration, deployment, Linux installation, and DNS failover |
+| [docs/feature-cloudflare-worker.md](docs/feature-cloudflare-worker.md) | Cloudflare Worker project: APRS server, endpoint proxies, live SSE/FLV fan-out, edge caching and audio window, CORS/Referer allowlists, deployment questionnaire, and Worker routes |
 | [docs/buildtools.md](docs/buildtools.md) | General GenXdev.PWA reference: toolchain bootstrap, build pipeline, configuration, and plugin index |
 | [docs/buildtools-plugins-custompowershell.md](docs/buildtools-plugins-custompowershell.md) | CustomPowerShellPlugin hook configuration and repository hooks |
 | [docs/buildtools-plugins-typescriptcompile.md](docs/buildtools-plugins-typescriptcompile.md) | TypescriptCompile targets, options, shared-source modes, and behavior |
@@ -278,9 +276,14 @@ commands in detail.
      `projects/repeaters/.private/deployment/secrets/<profile>-mapsapikey.dpapi`),
      and restrict it by HTTP referrer for the deployed origin.
    See [docs/feature-map-providers.md](docs/feature-map-providers.md).
-5. The companion APRS server in [`projects/aprsserver`](projects/aprsserver)
-   (PHP 8 + Apache + systemd or an equivalent service manager). See
-   [docs/feature-aprsserver.md](docs/feature-aprsserver.md).
+5. The companion API proxy server in [`projects/apiproxyserver`](projects/apiproxyserver)
+   (PHP 8 + Apache + php-curl + systemd or an equivalent service manager) and/or
+   the optional `projects/cloudflareWorker` project on Cloudflare Workers. Both
+   offer the same public contract: APRS server, repeater endpoint proxies,
+   shared live SSE/FLV fan-out, caching for metadata/history/audio with an
+   audio age window, and CORS/Referer allowlists. See
+   [docs/feature-apiproxyserver.md](docs/feature-apiproxyserver.md) and
+   [docs/feature-cloudflare-worker.md](docs/feature-cloudflare-worker.md).
 
 ### Quick start
 
@@ -336,7 +339,9 @@ commands in detail.
      prompts for the Maps key when no stored secret is available.
    - On the first `ensuretoolchain.ps1` run, legacy solution-root
      `.private/deployment` profiles, drafts, and secrets are migrated into the
-     project stores.
+     project stores, and ignored workspace data from the previous project
+     folder is moved to `projects/apiproxyserver` (profiles, secrets, local
+     config, VS Code deployment settings, and legacy deployment paths).
 
    See [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md) for all options.
 
@@ -362,31 +367,50 @@ commands in detail.
      different names.
    - Add `-Verbose` to show build and deployment details.
 
-   The APRS server has its own project profiles and deploy command:
+   The API proxy server and Cloudflare Worker have their own project profiles
+   and deploy commands:
 
    ```powershell
-   build -Project aprsserver -ChangeDeployProfile
-   build -Project aprsserver -DeployProfile '<profile>' -Deploy
+   build -Project apiproxyserver -ChangeDeployProfile
+   build -Project apiproxyserver -DeployProfile '<profile>' -Deploy
+   build -Project cloudflareWorker -ChangeDeployProfile
+   build -Project cloudflareWorker -DeployProfile '<profile>' -Deploy
    ```
 
-4. **Optional APRS server.** For local use, copy
-   [`projects/aprsserver/config/config.sample.php`](https://github.com/genXdev/repeaters/blob/main/projects/aprsserver/config/config.sample.php)
-   to `projects/aprsserver/config/config.php` and set the APRS-IS callsign,
-   passcode, and filters. `config.php` is ignored and never committed. Profile
-   deployment preserves an existing remote `config/config.php` and creates it
-   from the sample when missing, so configure the remote copy on the server.
-   See [docs/feature-aprsserver.md](docs/feature-aprsserver.md#configuration) and
-   [docs/README.md](docs/README.md#aprs-server).
+4. **Optional API proxy server.** For local use, copy
+   [`projects/apiproxyserver/config/config.sample.php`](https://github.com/genXdev/repeaters/blob/main/projects/apiproxyserver/config/config.sample.php)
+   to `projects/apiproxyserver/config/config.php` and set server-only values
+   such as `relay`, cache TTLs, and paths as needed. `config.php` is ignored
+   and never committed. The deployment profile questions configure the shared
+   allowed origins/referers, audio cache window, repeater prefixes/upstreams,
+   and APRS host/port/callsign/filters; deployment writes them to the ignored
+   `config/deployment.json`, which overrides those keys in the remote
+   `config/config.php`. The remote `config/config.php` is preserved and created
+   from the sample when missing. On a new Debian/Raspbian server, after
+   deploying files, run the installer once with
+   `sudo bash <app-dir>/install-apache-php.sh --port 8099`; normal deployments
+   only upload files and restart the services. See
+   [docs/feature-apiproxyserver.md](docs/feature-apiproxyserver.md#install-on-linux-debianraspbian)
+   for installation, options, and troubleshooting, and
+   [docs/README.md](docs/README.md#api-proxy-server) for deployment details.
+   Local config, deployment profiles/secrets, and VS Code deployment settings
+   from the previous project folder migrate automatically on the next
+   `ensuretoolchain.ps1` or build.
 
 ### What you configure with the wizzard
 
 - [`projects/repeaters/.defaults-config/repeaters.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/repeaters.json)
-  — tracked repeater registry template. Profiles enable repeaters and set
-  `LocalApiProxyPrefix`, `UpstreamOrigin`, and `AprsBaseUrl`; the Maps key is
-  resolved from the repeaters project's DPAPI-encrypted secret. For `-Deploy`
-  the project `0.5` hook writes the working
-  `projects/repeaters/repeaters.json`; for plain builds the wrapper copies the
-  template. The PWA build content-hashes it; do not edit it by hand.
+  — tracked repeater registry template. Profiles enable repeaters, set their
+  local API proxy prefixes, and choose the deployment topology: Cloudflare
+  Worker with optional API proxy server fallback, API proxy server without
+  Worker, or official HAMNET origins (proxy or Direct). When an API proxy server
+  is used, one shared URL such as `http://192.168.1.14:8099/` (or
+  `http://127.0.0.1:8099/` for a Hobbyscoop live deployment on the same host)
+  provides all API and APRS targets; the Maps key is resolved from the
+  repeaters project's DPAPI-encrypted secret. For `-Deploy` the project `0.5`
+  hook writes the working `projects/repeaters/repeaters.json`; for plain builds
+  the wrapper copies the template. The PWA build content-hashes it; do not edit
+  it by hand.
 - [`projects/repeaters/.defaults-config/.PWA-configuration.json`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.defaults-config/.PWA-configuration.json)
   — tracked PWA build defaults including the repeaters project-specific `DeploymentPlugin` questions (standard `Transport`/`Cloudflare` are module built-ins).
   The `build` wrapper copies it to the working
@@ -397,9 +421,10 @@ commands in detail.
   production repeater hosts use `index`/`follow` when selected in the profile.
   Never hand-edit generated files.
 - Deployment uses the project profile's transport (`None`, `Local`, `OpenSsh`,
-  or `Custom`). The APRS server is a separate project with its own profiles and
-  declarative `PostDeploy` OpenSSH recipe; APRS OpenSSH deployments attempt to
-  restart `genxdev-aprs-ingest` after upload. See
+  or `Custom`). The API proxy server is a separate project with its own
+  profiles and declarative `PostDeploy` OpenSSH recipe; OpenSSH deployments
+  attempt to restart `genxdev-apiproxyserver-ingest` and
+  `genxdev-apiproxyserver-relay` after upload. See
   [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md) and
   [buildtools-plugins-pwa-meta.md](docs/buildtools-plugins-pwa-meta.md#robots).
 
@@ -433,8 +458,9 @@ build -Project repeaters
 build -Project repeaters -DeployProfile production -Deploy
 build -Project repeaters -DeployProfile source -Deploy
 build -Project repeaters -ChangeDeployProfile
-build -Project aprsserver -ChangeDeployProfile
-build -Project aprsserver -DeployProfile aprs -Deploy
+build -Project apiproxyserver -ChangeDeployProfile
+build -Project apiproxyserver -DeployProfile apiproxyserver -Deploy
+build -Project cloudflareWorker -DeployProfile cloudflareWorker -Deploy
 ```
 
 Use `build -?` for all parameters and options.
@@ -466,12 +492,12 @@ or the
 
 | Option | Description |
 | --- | --- |
-| `-Project <name>` | Limits the build to the named project under `projects/`. When omitted, all projects are processed, including `aprsserver`. |
+| `-Project <name>` | Limits the build to the named project under `projects/`. When omitted, all projects are processed, including `apiproxyserver` and `cloudflareWorker`. |
 | `-DeployProfile <name>` | Selects a project-local profile for `-Deploy`; with multiple selected projects the same name is applied in each project's own store. Without `-Deploy` it is ignored for a plain build. An unknown profile name in an interactive deploy reports `can't find deployment "NAME"` and starts the profile wizard. |
 | `-Optimized` | Forces an optimized build and overrides a profile `Optimized` setting; cannot be combined with `-UnOptimized`. |
 | `-UnOptimized` | Forces an unoptimized build and overrides a profile `Optimized` setting; cannot be combined with `-Optimized`. |
 | `-Deploy` | Publishes after a successful build using the selected profile. Interactive runs use the selected profile's `Optimized` value unless a switch overrides it; non-interactive runs without `-DeployProfile` default to unoptimized unless `-Optimized` is passed. Without `-DeployProfile`, each selected project with profiles opens its own profile menu (existing profiles plus `+ New profile`). |
-| `-ChangeDeployProfile` | Opens the profile manager for each selected project (`-Project repeaters`, `-Project aprsserver`, or both). Used alone it saves/exits without building; combined with `-Deploy` it continues with the selected profile. |
+| `-ChangeDeployProfile` | Opens the profile manager for each selected project (`-Project repeaters`, `-Project apiproxyserver`, `-Project cloudflareWorker`, or a combination). Used alone it saves/exits without building; combined with `-Deploy` it continues with the selected profile. |
 | `-NonInteractive` | Disables all prompts. Use `-DeployProfile <name>` in CI. |
 | `-KeepProjectsBased` | Keeps the project path below the output root (`/projects/<ProjectName>/`) as the application base and service worker scope instead of `/`. |
 | `-Verbose` | Shows build and deployment details: selected profile, transport target, uploaded file count, mirror removals, and service restarts. |
@@ -505,8 +531,8 @@ the heavy lifting, so the repository stays plain source code:
 | **Web server configuration** | Generates `web.config` (IIS) and `.htaccess` (Apache) with MIME types (including `.kml`), cache headers, HTTPS redirects, security headers, CSP, and reverse-proxy rules from the live `PWAMetaPlugin` configuration, including profile settings applied by the project `0.5` hook (such as proxy rules derived from the profile's `Repeaters` topology). |
 | **Image manifest** | Generates `assets/images/image-manifest.json` mapping historical image names from the live profile to content-hashed files. This runs in the pre-deployment phase (`-Deploy`) through [`projects/repeaters/.powershell/7_PreDeployment.ps1`](https://github.com/genXdev/repeaters/blob/main/projects/repeaters/.powershell/7_PreDeployment.ps1); see [docs/feature-images-and-assets.md](docs/feature-images-and-assets.md). |
 | **Optimization** | Minification and optional obfuscation for production builds, long-lived caching for hashed assets, and short cache headers for entry files. |
-| **Profile settings and runtime registry** | Before calling `Build-PWAProject`, the `build` wrapper copies tracked `.defaults-config/.PWA-configuration.json` and `repeaters.json` to ignored working files. With `-Deploy`, the `GenXdev.PWA` `DeploymentPlugin` asks standard `Transport`/`Cloudflare` questions before project questions, resolves the project-local profile, applies a profile `Optimized` setting when present, and runs `projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`; that hook applies the remaining profile metadata to the live `PWAMetaPlugin` configuration/state and writes the effective `repeaters.json` with `mapProvider` (OpenFreeMap by default) and the resolved Maps API key when the Google provider is selected. APRS also applies a profile `Optimized` value when present and needs no `0.5` hook. |
-| **Deployment hooks** | The `GenXdev.PWA` `DeploymentPlugin` executes the configured transport (`None`, `Local`, `OpenSsh`, or `Custom`) after a successful build, then standard Cloudflare cache purge and URL warming when enabled (warming sends the profile `UserAgent` secret or a random `GenXDevWarmBot<10 uppercase letters>/1.0` value so parallel requests are not treated as a DDoS source). There is no project `8_Deployment.ps1`. The APRS project uses the standard questions and declarative `PostDeploy` OpenSSH recipe, which attempts to restart `genxdev-aprs-ingest` after upload; `Custom` scripts handle their own restart behavior. See [CustomPowerShellPlugin](docs/buildtools-plugins-custompowershell.md) and [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md). |
+| **Profile settings and runtime registry** | Before calling `Build-PWAProject`, the `build` wrapper copies tracked `.defaults-config/.PWA-configuration.json` and `repeaters.json` to ignored working files. With `-Deploy`, the `GenXdev.PWA` `DeploymentPlugin` asks standard `Transport`/`Cloudflare` questions before project questions, resolves the project-local profile, applies a profile `Optimized` setting when present, and runs `projects/repeaters/.powershell/0.5_Process_DeploymentSettings.ps1`; that hook applies the remaining profile metadata to the live `PWAMetaPlugin` configuration/state and writes the effective `repeaters.json` with `mapProvider` (OpenFreeMap by default) and the resolved Maps API key when the Google provider is selected. The API proxy server's `0.5` hook generates its `config/deployment.json`; the Cloudflare Worker has no `0.5` hook and publishes through its post-deployment hook. |
+| **Deployment hooks** | The `GenXdev.PWA` `DeploymentPlugin` executes the configured transport (`None`, `Local`, `OpenSsh`, or `Custom`) after a successful build, then standard Cloudflare cache purge and URL warming when enabled (warming sends the profile `UserAgent` secret or a random `GenXDevWarmBot<10 uppercase letters>/1.0` value so parallel requests are not treated as a DDoS source). There is no project `8_Deployment.ps1`. The API proxy server uses the standard `Transport` question, disables the standard Cloudflare questions, and uses a declarative `PostDeploy` OpenSSH recipe, which attempts to restart `genxdev-apiproxyserver-ingest` and `genxdev-apiproxyserver-relay` after upload; `Custom` scripts handle their own restart behavior. See [CustomPowerShellPlugin](docs/buildtools-plugins-custompowershell.md) and [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md). |
 | **Incremental builds** | Caches build results and rebuilds only what changed unless `-Force` is given. |
 
 Never hand-edit generated files such as `image-manifest.json`,
@@ -521,133 +547,58 @@ generated files in detail.
 The same sources support local development and the public Hobbyscoop
 deployments, but the build flavor, hosting, origins, and secrets differ.
 
-## CORS and reverse proxies
+## API routing and contributor endpoints
 
-The proxy path mapping is also summarized in
-[docs/README.md](docs/README.md#api-endpoints-and-reverse-proxy). In `Proxy`
-mode the repeaters `0.5` hook derives it from the active profile's `Repeaters`
-topology (or the tracked `.defaults-config/.PWA-configuration.json` default
-when no profile is configured) and applies it to the live `PWAMetaPlugin`
-configuration before the GenXdev.PWA build generates the rules (see
-[docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md) and
-[docs/buildtools-plugins-pwa-meta.md](docs/buildtools-plugins-pwa-meta.md#webserver)).
+The PWA normally loads API and APRS data from the same origin through
+Cloudflare Worker routes or reverse-proxy paths to the API proxy server or the
+official HAMNET upstreams. `Direct` access is an exceptional mode used only
+when neither a Cloudflare Worker nor an API proxy server is selected; its
+requirements are covered in the deployment guides below.
 
-### The problem
+Reverse-proxy paths, CORS/Referer allowlists, the shared SSE/FLV and APRS
+behavior, and the DNS failover procedure are documented in:
 
-The upstream PI2NOS and PI3UTR services (repeater profile, live events, history,
-recordings, and live audio) do not send CORS headers. Browsers only let a page
-read responses from another origin when the server allows it, so a PWA hosted
-on a different origin cannot call those APIs directly. The same origin rule
-applies to SSE streams (`api/events`) and to `POST` requests such as the WHEP
-live-audio endpoint with its CORS preflight.
+- [docs/README.md](docs/README.md#api-endpoints-and-reverse-proxy)
+- [docs/feature-cloudflare-worker.md](docs/feature-cloudflare-worker.md)
+- [docs/feature-apiproxyserver.md](docs/feature-apiproxyserver.md#failover-and-infrastructure-independence)
+- [docs/buildtools-plugins-deployment.md](docs/buildtools-plugins-deployment.md)
 
-### Same-origin reverse proxy
+### Shared endpoints for contributors
 
-The current configuration hides the cross-origin calls from the browser:
+If your change does not require new upstream endpoints, use the already
+deployed Cloudflare Worker endpoints instead of running your own Worker/API
+proxy server or placing extra load on the real Hobbyscoop endpoints:
 
-- Both upstream services expose the same paths at their own host root:
-  `https://pi2nos.hamnet.nl/` and `https://pi3utr.hamnet.nl/` each serve
-  `repeater-info.json`, `api/...`, and `history/...`. There is no `/pi2nos/` or
-  `/pi3utr/` prefix on the upstream services.
-- The tracked registry template
-  `projects/repeaters/.defaults-config/repeaters.json` uses relative endpoint
-  paths (`api/events`, `repeater-info.json`, `history/...`). In `Proxy` mode
-  the generated registry exposes a local API namespace in `apiBase`: empty for
-  PI2NOS (the default repeater, served at the app root) and `pi3utr/` for
-  PI3UTR. In `Direct` mode `apiBase` is the absolute upstream origin. The
-  profile field `LocalApiProxyPrefix` sets the local prefix used in `Proxy`
-  mode. This lets one deployment serve both repeaters through same-origin
-  paths. Do not add a `/pi2nos/` prefix to the default endpoints; it does not
-  exist upstream.
-- A deployment profile's `Repeaters` settings own the effective topology:
-  `ApiMode`, enabled repeaters, `LocalApiProxyPrefix`, `UpstreamOrigin`,
-  `AprsBaseUrl`, and optional manual endpoint overrides. `MapProvider`
-  (`OpenFreeMap` by default, or `Google`) is written to `repeaters.json` as
-  `mapProvider`; the Google Maps API key is resolved from the profile's stored
-  DPAPI secret only for the Google provider. Before compilation,
-  the repeaters `0.5` hook writes the resulting
-  `projects/repeaters/repeaters.json`, which the PWA build copies and
-  content-hashes like a normal client asset.
-- In `Proxy` mode, the repeaters `0.5` hook applies profile-derived
-  `ReverseProxyEndpoints` and manifest shortcuts to the live `PWAMetaPlugin`
-  configuration, and the build generates the matching rules in `web.config`
-  (IIS) and `.htaccess` (Apache). When no profile defines `Repeaters`, the
-  default proxy map from `.defaults-config` is used.
-- Because the browser sees one origin, no CORS headers are needed. The
-  development deployments `repeaters.genxdev.net` and
-  `source-repeaters.genxdev.net` use this setup while the project is not yet
-  adopted by Hobbyscoop. Each deployment profile sets its own upstream origins
-  and APRS base URL.
+- Production prototype: `https://repeaters.genxdev.net/`
 
-Reverse-proxy rules that matter:
+Both hosts serve the repeater API under `/pi2nos/` and `/pi3utr/` with the same
+contract as the API proxy server. The official origins
+`https://pi2nos.hamnet.nl/` and `https://pi3utr.hamnet.nl/` are already
+allowlisted, so the live sites can also use these shared endpoints directly. In
+the repeaters deployment profile choose
+`UseCloudflareWorker = No`, `ConfigureApiProxyServer = Yes`, and set
+`ApiProxyServerUrl` to one of these hosts; the generated reverse-proxy rules
+target the shared Worker.
 
-- Put the APRS routes (`api/aprs/`, `pi3utr/api/aprs/`) before the generic
-  `api/` route.
-- Preserve query strings and request bodies. WHEP uses
-  `POST /api/live/whep` with an SDP body.
-- Disable response buffering and compression and allow long-lived responses for
-  `/api/events`, `/api/aprs/events`, `/api/live/flv`, and `/api/live/whep`.
-- Forward `repeater-info.json`, `api/`, and `history/` for both the PI2NOS root
-  and the `pi3utr/` prefix.
+Your prototype website origin, including local origins such as
+`http://localhost:<port>`, must be added to both `allowedOrigins` and
+`allowedReferers` for the Cloudflare Worker and the API proxy server. The
+tracked allowlist configuration lives in:
 
-### Preferred long-term: enable CORS at the upstreams
+- [`projects/cloudflareWorker/config/worker.defaults.json`](projects/cloudflareWorker/config/worker.defaults.json) — `allowedOrigins`, `allowedReferers`
+- [`projects/cloudflareWorker/.PWA-configuration.json`](projects/cloudflareWorker/.PWA-configuration.json) — Worker `AllowedOrigins`, `AllowedReferers` questions
+- [`projects/apiproxyserver/config/config.sample.php`](projects/apiproxyserver/config/config.sample.php) — `allowedOrigins`, `allowedReferers`
+- [`projects/apiproxyserver/config/deployment.defaults.json`](projects/apiproxyserver/config/deployment.defaults.json) — `allowedOrigins`, `allowedReferers`
+- [`projects/apiproxyserver/.PWA-configuration.json`](projects/apiproxyserver/.PWA-configuration.json) — `AllowedOrigins`, `AllowedReferers` questions
 
-Reverse-proxying every connected client through the app server is inefficient:
-all API calls, SSE streams, history downloads, and live audio pass through one
-host, consuming bandwidth and CPU and requiring long-lived proxied connections
-with correct buffering and timeout settings.
+The active deployment profiles under `projects/cloudflareWorker/.private/deployment/profiles/`
+and `projects/apiproxyserver/.private/deployment/profiles/` override those
+tracked defaults. Send your prototype website origin to PA1KOS at
+[pa1kos@proton.me](mailto:pa1kos@proton.me) or
+[info@genxdev.net](mailto:info@genxdev.net) so the allowlists can be updated and
+deployed.
 
-Enabling CORS on the upstreams lets browsers call them directly. PI2NOS and
-PI3UTR are maintained by different people, so each service can decide its own
-policy:
-
-- Both maintainers can enable CORS on their own API and history endpoints, with
-  an allowlist of the production app origins.
-- Ideally the allowlist covers any site that hosts a repeater live deployment,
-  plus, importantly, all contributors' staging and prototype sites on their own
-  personal domains and hosts. These are the origins contributors use to test
-  changes (for example `source-repeaters.genxdev.net` and
-  `repeaters.genxdev.net`). This requires an organisational effort by
-  hobbyscoop organisation to collect the staging and prototype origins from every
-  contributor and keep the upstream allowlists in sync as contributors join or
-  change hosts.
-- The APRS server can be hosted on both `pi2nos.hamnet.nl` and
-  `pi3utr.hamnet.nl`, or on only one server with CORS enabled for the other
-  app's origin. It already supports CORS through `allowedOrigins` in
-  `projects/aprsserver/config/config.php`: an array of allowed origins (or
-  `*`), returning `Access-Control-Allow-Origin` and `Vary: Origin`.
-- Per-repeater `UpstreamOrigin`, `LocalApiProxyPrefix`, `AprsBaseUrl`, and
-  endpoint overrides in the deployment profile's `Repeaters` section (included
-  in the generated runtime registry) allow each repeater to point at a
-  different origin.
-
-When switching to direct CORS access:
-
-- Set `Repeaters.ApiMode` to `Direct` in the repeaters profile (with each
-  repeater's `UpstreamOrigin` and `AprsBaseUrl`).
-- The generated registry uses the upstream origin as `apiBase` (for example
-  `https://pi2nos.hamnet.nl/`) and absolute APRS endpoints; proxy rules are
-  omitted.
-- The repeaters `0.5` hook adds the upstream origins to the live CSP
-  `connect-src` and `media-src` directives.
-- Additional origins can be added with the profile file's `CspOrigins`
-  (advanced manual profile edit; `Direct` mode already adds its upstream/APRS
-  origins automatically).
-- Streaming and WHEP endpoints must send CORS headers as well, including
-  handling the `OPTIONS` preflight for `POST /api/live/whep`.
-
-### Local development until CORS is available
-
-- For the APRS server, add local development origins such as
-  `http://localhost:<port>` to `allowedOrigins` in
-  `projects/aprsserver/config/config.php`.
-- For the PI2NOS and PI3UTR APIs, ask the upstream maintainers to allow
-  contributors' localhost origins in the CORS policy. Until they do, local
-  development needs a reverse proxy that serves the API paths from the same
-  origin as the app, or a CORS-enabled development copy of those services.
-- Do not disable browser CORS checks or rely on insecure browser flags.
-
-### Guidelines
+## Guidelines
 
 - Keep changes minimal and focused; follow [AGENTS.md](AGENTS.md) and its
   subject guides for architecture, styling, and build rules.
@@ -655,7 +606,7 @@ When switching to direct CORS access:
   before opening a pull request. CI failures block merging.
 - Do not edit generated files or deploy artifacts by hand.
 - Do not commit secrets, API keys, deployment credentials, or local
-  configuration such as `projects/aprsserver/config/config.php`.
+  configuration such as `projects/apiproxyserver/config/config.php`.
 
 For questions about the underlying repeater network and services, see
 <https://hobbyscoop.nl/>.

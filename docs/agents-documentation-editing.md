@@ -37,7 +37,7 @@ describes.
   contracts, and invariants, including small details that make features easy to
   discover.
 - Domain guides ([docs/README.md](./README.md),
-  [docs/feature-aprsserver.md](./feature-aprsserver.md),
+  [docs/feature-apiproxyserver.md](./feature-apiproxyserver.md),
   [docs/buildtools.md](./buildtools.md),
   `docs/buildtools-plugins-*.md`) document runtime, deployment, build,
   toolchain, and server operation.

@@ -153,7 +153,7 @@ export class RepeaterConfigSource implements IRepeaterConfigSource {
 
   public async load(applicationRoot: string): Promise<RepeaterRegistryFile> {
     const url = new URL(this.configFileUrl, applicationRoot).href;
-    const response = await fetch(url, { cache: "no-cache" });
+    const response = await fetch(url);
 
     if (!response.ok) {
       throw new Error("Unable to load repeater configuration (" + response.status + "): " + url);

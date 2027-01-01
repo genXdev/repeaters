@@ -1,0 +1,44 @@
+{
+  "allowedOrigins": [
+    "https://pi2nos.hamnet.nl/",
+    "https://pi3utr.hamnet.nl/",
+    "https://source-repeaters.genxdev.net/",
+    "https://repeaters.genxdev.net/"
+  ],
+  "allowedReferers": [
+    "https://pi2nos.hamnet.nl/",
+    "https://pi3utr.hamnet.nl/",
+    "https://source-repeaters.genxdev.net/",
+    "https://repeaters.genxdev.net/"
+  ],
+  "cache": {
+    "audioWindowSeconds": 28800
+  },
+  "repeaters": {
+    "pi2nos": {
+      "prefix": "/pi2nos/",
+      "upstream": "https://pi2nos.hamnet.nl/"
+    },
+    "pi3utr": {
+      "prefix": "/pi3utr/",
+      "upstream": "https://pi3utr.hamnet.nl/"
+    }
+  },
+  "aprs": {
+    "host": "rotate.aprs2.net",
+    "port": 14580,
+    "callsign": "pc7x",
+    "sources": [
+      {
+        "host": "rotate.aprs2.net",
+        "port": 14580,
+        "filter": "r/52/05/300"
+      },
+      {
+        "host": "rotate.aprs2.net",
+        "port": 14580,
+        "filter": "r/12/-69/165"
+      }
+    ]
+  }
+}

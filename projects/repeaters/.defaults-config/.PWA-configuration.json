@@ -282,7 +282,7 @@
           ],
           "ReverseProxyEndpoints": [
             {
-              "Path": "api/aprs/",
+              "Path": "pi2nos/api/aprs/",
               "TargetUrl": "https://pi2nos.hamnet.nl/api/aprs/{R:1}"
             },
             {
@@ -290,19 +290,19 @@
               "TargetUrl": "https://pi2nos.hamnet.nl/api/aprs/{R:1}"
             },
             {
-              "Path": "api/",
+              "Path": "pi2nos/api/",
               "TargetUrl": "https://pi2nos.hamnet.nl/api/{R:1}"
             },
             {
-              "Path": "history/",
+              "Path": "pi2nos/history/",
               "TargetUrl": "https://pi2nos.hamnet.nl/history/{R:1}"
             },
             {
-              "Path": "metadata/",
+              "Path": "pi2nos/metadata/",
               "TargetUrl": "https://pi2nos.hamnet.nl/metadata/{R:1}"
             },
             {
-              "Path": "repeater-info.json",
+              "Path": "pi2nos/repeater-info.json",
               "TargetUrl": "https://pi2nos.hamnet.nl/repeater-info.json"
             },
             {
@@ -354,6 +354,12 @@
       "PluginPublisher": "GenXdev",
       "PluginVersion": "1.0.0.0",
       "PluginConfiguration": {
+        "StandardQuestions": {
+          "Transport": true,
+          "Cloudflare": true,
+          "Optimized": true,
+          "OpenSshMirrorDefault": true
+        },
         "Settings": [
           {
             "type": "wizard",
@@ -432,6 +438,7 @@
                         "type": "secret",
                         "key": "MapsApiKey",
                         "label": "Google Maps API key",
+                        "optional": true,
                         "description": "The Google Maps provider uses the Google Maps JavaScript API and requires a referrer-restricted browser API key for production and staging deployments.\n- New profile: enter the key to store it DPAPI-encrypted for this user and machine, or leave empty to skip and set it later with the profile editor.\n- Existing stored key: enter a new key to replace it, or leave empty to keep the stored key."
                       }
                     ]
@@ -446,13 +453,91 @@
                 "items": [
                   {
                     "type": "selection",
-                    "key": "ApiMode",
-                    "label": "Repeater API access mode",
-                    "description": "Choose how the web app loads repeater data:\n- Proxy: Requests go through this site web server reverse proxy (same-origin).\n- Direct: The browser calls the upstream origins directly (requires CORS on the upstreams and automatic CSP origins).",
-                    "default": "Proxy",
+                    "key": "UseCloudflareWorker",
+                    "label": "Use Cloudflare Worker?",
+                    "description": "Choose how the deployed site serves its API endpoints.\n- Yes: Cloudflare Worker routes serve the same-origin API paths; optionally configure an API proxy server fallback for the origin reverse proxy.\n- No: choose whether the API proxy server handles the API; if not, choose Direct HAMNET access or reverse-proxy to the official HAMNET origins.",
+                    "default": "Yes",
                     "choices": {
-                      "Proxy": "Same-origin reverse proxy",
-                      "Direct": "Direct upstream URLs"
+                      "Yes": "Yes — Cloudflare Worker",
+                      "No": "No — no Cloudflare Worker"
+                    },
+                    "branches": {
+                      "Yes": {
+                        "type": "wizard",
+                        "label": "Cloudflare Worker settings",
+                        "description": "Cloudflare Worker routes serve same-origin API paths at the edge. The generated origin .htaccess/web.config rules are the fallback used when Worker routing is unavailable.",
+                        "items": [
+                          {
+                            "type": "selection",
+                            "key": "ConfigureApiProxyServerFallback",
+                            "label": "Configure API proxy server fallback?",
+                            "description": "Choose the fallback target for the origin reverse-proxy rules when Cloudflare Worker routing is not active. Both normal API endpoints and APRS are derived from it.\n- Yes: reverse-proxy to the API proxy server URL below.\n- No: reverse-proxy to the official HAMNET origins https://pi2nos.hamnet.nl/ and https://pi3utr.hamnet.nl/, with APRS at https://pi2nos.hamnet.nl/api/aprs/.",
+                            "default": "Yes",
+                            "choices": {
+                              "Yes": "Yes — API proxy server fallback",
+                              "No": "No — official HAMNET fallback"
+                            },
+                            "branches": {
+                              "Yes": {
+                                "type": "wizard",
+                                "items": [
+                                  {
+                                    "type": "string",
+                                    "key": "ApiProxyServerUrl",
+                                    "label": "API proxy server URL",
+                                    "description": "Server root/origin where the API proxy server is reachable; the local repeater prefixes and APRS paths are appended automatically. Do not include /pi2nos/ or /pi3utr/.\n- Hobbyscoop live deployment on the same host: http://127.0.0.1:8099/\n- LAN API proxy server (for example Pi-hole): http://192.168.1.14:8099/\n- Public/HAMNET host example: https://<hamnet-host>/",
+                                    "default": "http://192.168.1.14:8099/"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "No": {
+                        "type": "wizard",
+                        "label": "No Cloudflare Worker settings",
+                        "description": "Choose whether the API proxy server handles the API endpoints for this deployment.",
+                        "items": [
+                          {
+                            "type": "selection",
+                            "key": "ConfigureApiProxyServer",
+                            "label": "Configure API proxy server?",
+                            "description": "Choose the backend for the site's API endpoints.\n- Yes: the site origin reverse-proxies API paths to the API proxy server URL below; normal endpoints and APRS both follow the server prefixes.\n- No: use the official HAMNET origins https://pi2nos.hamnet.nl/ and https://pi3utr.hamnet.nl/, then choose whether the browser uses Direct URLs or the site reverse proxy.",
+                            "default": "Yes",
+                            "choices": {
+                              "Yes": "Yes — API proxy server",
+                              "No": "No — official HAMNET origins"
+                            },
+                            "branches": {
+                              "Yes": {
+                                "type": "wizard",
+                                "items": [
+                                  {
+                                    "type": "string",
+                                    "key": "ApiProxyServerUrl",
+                                    "label": "API proxy server URL",
+                                    "description": "Server root/origin where the API proxy server is reachable; the local repeater prefixes and APRS paths are appended automatically. Do not include /pi2nos/ or /pi3utr/.\n- Hobbyscoop live deployment on the same host: http://127.0.0.1:8099/\n- LAN API proxy server (for example Pi-hole): http://192.168.1.14:8099/\n- Public/HAMNET host example: https://<hamnet-host>/",
+                                    "default": "http://192.168.1.14:8099/"
+                                  }
+                                ]
+                              },
+                              "No": {
+                                "type": "wizard",
+                                "items": [
+                                  {
+                                    "type": "boolean",
+                                    "key": "UseDirect",
+                                    "label": "Use Direct upstream URLs?",
+                                    "description": "Choose how the browser reaches the official HAMNET API origins when neither Cloudflare Worker nor the API proxy server is used.\n- No: the site origin reverse-proxies same-origin API paths to https://pi2nos.hamnet.nl/ and https://pi3utr.hamnet.nl/; APRS uses https://pi2nos.hamnet.nl/api/aprs/.\n- Yes: the browser calls those official origins directly; requires CORS on the upstreams and adds the origins to the CSP.",
+                                    "default": false
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
                     }
                   },
                   {
@@ -466,7 +551,7 @@
                     "type": "boolean",
                     "key": "PI2NOS",
                     "label": "Enable PI2NOS?",
-                    "description": "Per-repeater settings for PI2NOS: whether it is enabled on this deployment, its local API proxy prefix, upstream API origin, and optional APRS base URL.",
+                    "description": "Per-repeater settings for PI2NOS: whether it is enabled on this deployment and its local API proxy prefix.",
                     "default": true,
                     "onTrue": {
                       "type": "wizard",
@@ -475,23 +560,9 @@
                           "type": "string",
                           "key": "LocalApiProxyPrefix",
                           "label": "Local API proxy prefix",
-                          "description": "Local path where this repeater's API is reverse-proxied on the site.\n- Example: pi3utr/ or leave empty for / (root).",
-                          "optional": true
-                        },
-                        {
-                          "type": "string",
-                          "key": "UpstreamOrigin",
-                          "label": "Upstream origin",
-                          "description": "Upstream origin is the base URL of this repeater backend API, e.g. https://pi2nos.hamnet.nl/",
-                          "default": "https://pi2nos.hamnet.nl/"
-                        },
-                        {
-                          "type": "string",
-                          "key": "AprsBaseUrl",
-                          "label": "APRS base URL",
-                          "description": "APRS base URL points at the APRS server API (events/stations), e.g. https://pi2nos.hamnet.nl/api/aprs/ or a local APRS server such as https://192.168.1.14:8099/api/aprs/. Leave empty to disable APRS for this repeater.",
-                          "default": "https://pi2nos.hamnet.nl/api/aprs/",
-                          "optional": true
+                          "description": "Local path where this repeater's API is reverse-proxied on the site.\n- Example: pi2nos/ or pi3utr/\n- Leave empty for / (root).",
+                          "optional": true,
+                          "default": "pi2nos/"
                         }
                       ]
                     }
@@ -500,7 +571,7 @@
                     "type": "boolean",
                     "key": "PI3UTR",
                     "label": "Enable PI3UTR?",
-                    "description": "Per-repeater settings for PI3UTR: whether it is enabled on this deployment, its local API proxy prefix, upstream API origin, and optional APRS base URL.",
+                    "description": "Per-repeater settings for PI3UTR: whether it is enabled on this deployment and its local API proxy prefix.",
                     "default": true,
                     "onTrue": {
                       "type": "wizard",
@@ -509,23 +580,8 @@
                           "type": "string",
                           "key": "LocalApiProxyPrefix",
                           "label": "Local API proxy prefix",
-                          "description": "Local path where this repeater's API is reverse-proxied on the site.\n- Example: pi3utr/ or leave empty for / (root).",
+                          "description": "Local path where this repeater's API is reverse-proxied on the site.\n- Example: pi2nos/ or pi3utr/\n- Leave empty for / (root).",
                           "default": "pi3utr/",
-                          "optional": true
-                        },
-                        {
-                          "type": "string",
-                          "key": "UpstreamOrigin",
-                          "label": "Upstream origin",
-                          "description": "Upstream origin is the base URL of this repeater backend API, e.g. https://pi3utr.hamnet.nl/",
-                          "default": "https://pi3utr.hamnet.nl/"
-                        },
-                        {
-                          "type": "string",
-                          "key": "AprsBaseUrl",
-                          "label": "APRS base URL",
-                          "description": "APRS base URL points at the APRS server API (events/stations), e.g. https://pi2nos.hamnet.nl/api/aprs/ or a local APRS server such as https://192.168.1.14:8099/api/aprs/. Leave empty to disable APRS for this repeater.",
-                          "default": "https://pi2nos.hamnet.nl/api/aprs/",
                           "optional": true
                         }
                       ]

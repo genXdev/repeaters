@@ -53,6 +53,22 @@ function Test-AbsoluteHttpUrl {
     return $uri.Scheme -in @('http', 'https')
 }
 
+function Test-RepeaterChoiceYes {
+    param($Value)
+
+    if ($Value -is [bool]) { return [bool]$Value }
+    $text = ([string]$Value).Trim()
+    return ($text -ieq 'Yes' -or $text -ieq 'True')
+}
+
+function Join-RepeaterBaseUrl {
+    param([string]$BaseUrl, [string]$RelativePath)
+
+    $base = ConvertTo-UrlTrailingSlash $BaseUrl
+    if ([string]::IsNullOrWhiteSpace($RelativePath)) { return $base }
+    return $base + $RelativePath.TrimStart('/')
+}
+
 function ConvertTo-UrlTrailingSlash {
     param([string]$Value)
 
@@ -126,6 +142,7 @@ function Get-RepeaterTopologyDefaults {
     }
 
     $result = [ordered]@{}
+    $sharedAprsBase = ''
     foreach ($entry in @(Get-SettingValue $template 'repeaters' @())) {
         $id = [string](Get-SettingValue $entry 'id' '')
         if ([string]::IsNullOrWhiteSpace($id)) { continue }
@@ -134,7 +151,6 @@ function Get-RepeaterTopologyDefaults {
         if ($apiBase.Length -gt 0 -and -not $apiBase.EndsWith('/')) { $apiBase += '/' }
 
         $upstream = ''
-        $aprsBase = ''
         $apiPath = $apiBase + 'api/'
         $aprsPath = $apiBase + 'api/aprs/'
         foreach ($endpoint in $reverseEndpoints) {
@@ -142,6 +158,10 @@ function Get-RepeaterTopologyDefaults {
             $target = [string](Get-SettingValue $endpoint 'TargetUrl' '')
             if ($path -ieq $aprsPath) {
                 $aprsBase = $target -replace '\{R:1\}$', ''
+                if ([string]::IsNullOrWhiteSpace($sharedAprsBase) -and
+                    -not [string]::IsNullOrWhiteSpace($aprsBase)) {
+                    $sharedAprsBase = $aprsBase
+                }
             }
             elseif ($path -ieq $apiPath) {
                 $suffix = 'api/{R:1}'
@@ -155,10 +175,12 @@ function Get-RepeaterTopologyDefaults {
             Enabled             = $true
             LocalApiProxyPrefix = $apiBase
             UpstreamOrigin      = $upstream
-            AprsBaseUrl         = $aprsBase
         }
     }
-    return $result
+    return [PSCustomObject]@{
+        Repeaters   = $result
+        AprsBaseUrl = $sharedAprsBase
+    }
 }
 
 function Find-RepeatersProfileKey {
@@ -166,7 +188,10 @@ function Find-RepeatersProfileKey {
 
     foreach ($key in @($RepeatersSettings.Keys)) {
         $keyText = [string]$key
-        if ($keyText -in @('ApiMode', 'DefaultRepeaterId', 'ExtraRepeaters')) { continue }
+        if ($keyText -in @(
+                'ApiMode', 'DefaultRepeaterId', 'AprsBaseUrl', 'ExtraRepeaters',
+                'UseCloudflareWorker', 'ConfigureApiProxyServerFallback',
+                'ConfigureApiProxyServer', 'ApiProxyServerUrl', 'UseDirect')) { continue }
         if ($keyText -ieq $Id -or
             (-not [string]::IsNullOrWhiteSpace($Callsign) -and $keyText -ieq $Callsign) -or
             (-not [string]::IsNullOrWhiteSpace($Name) -and $keyText -ieq $Name)) {
@@ -201,7 +226,8 @@ function ConvertTo-RepeatersPlanProfileData {
     param(
         [Parameter(Mandatory)]$Settings,
         [Parameter(Mandatory)][string]$ProjectRoot,
-        [Parameter(Mandatory)][string]$PwaConfigurationPath
+        [Parameter(Mandatory)][string]$PwaConfigurationPath,
+        [string]$ProfileName = ''
     )
 
     if (-not (Test-SettingHasKey $Settings 'Repeaters')) { return $null }
@@ -211,6 +237,7 @@ function ConvertTo-RepeatersPlanProfileData {
     $template = Read-RepeatersRegistryTemplate -ProjectRoot $ProjectRoot
     $topologyDefaults = Get-RepeaterTopologyDefaults -ProjectRoot $ProjectRoot `
         -PwaConfigurationPath $PwaConfigurationPath
+    $entryDefaults = $topologyDefaults.Repeaters
 
     $extraRepeaters = @()
     if ((Test-SettingHasKey $repeatersSettings 'ExtraRepeaters') -and
@@ -233,9 +260,9 @@ function ConvertTo-RepeatersPlanProfileData {
         }
         else {
             $fallback = [ordered]@{ Enabled = $true }
-            $defaults = if ($topologyDefaults.Contains($id)) { $topologyDefaults[$id] } else { $null }
+            $defaults = if ($entryDefaults.Contains($id)) { $entryDefaults[$id] } else { $null }
             if ($defaults -is [System.Collections.IDictionary]) {
-                foreach ($field in @('LocalApiProxyPrefix', 'UpstreamOrigin', 'AprsBaseUrl')) {
+                foreach ($field in @('LocalApiProxyPrefix', 'UpstreamOrigin')) {
                     if (Test-SettingHasKey $defaults $field) { $fallback[$field] = $defaults[$field] }
                 }
             }
@@ -255,10 +282,107 @@ function ConvertTo-RepeatersPlanProfileData {
         }
     }
 
-    $apiMode = [string](Get-SettingValue $repeatersSettings 'ApiMode' 'Proxy')
     $defaultRepeaterId = [string](Get-SettingValue $repeatersSettings 'DefaultRepeaterId' `
         (Get-SettingValue $template 'defaultRepeaterId' ''))
 
+    if (-not (Test-SettingHasKey $repeatersSettings 'UseCloudflareWorker')) {
+        $legacyApiMode = [string](Get-SettingValue $repeatersSettings 'ApiMode' 'Proxy')
+        $legacyAprsBase = $topologyDefaults.AprsBaseUrl
+        if (Test-SettingHasKey $repeatersSettings 'AprsBaseUrl') {
+            $legacyAprsBase = if ($null -eq $repeatersSettings['AprsBaseUrl']) {
+                ''
+            }
+            else {
+                [string]$repeatersSettings['AprsBaseUrl']
+            }
+        }
+        foreach ($id in @($entries.Keys)) {
+            $topology = $entries[$id]
+            if ($topology -isnot [System.Collections.IDictionary]) { continue }
+            if (-not (Test-SettingHasKey $topology 'AprsBaseUrl')) {
+                $topology['AprsBaseUrl'] = $legacyAprsBase
+            }
+        }
+        return [ordered]@{
+            Repeaters = [ordered]@{
+                ApiMode           = $legacyApiMode
+                DefaultRepeaterId = $defaultRepeaterId
+                Entries           = $entries
+                ExtraRepeaters    = $extraRepeaters
+            }
+        }
+    }
+
+    $useCloudflareWorker = Test-RepeaterChoiceYes `
+        (Get-SettingValue $repeatersSettings 'UseCloudflareWorker' 'No')
+    $apiServerRequested = $false
+    $apiServerUrl = ''
+    $useDirect = $false
+    if ($useCloudflareWorker) {
+        if (Test-RepeaterChoiceYes (Get-SettingValue $repeatersSettings `
+                    'ConfigureApiProxyServerFallback' 'No')) {
+            $apiServerRequested = $true
+            $apiServerUrl = [string](Get-SettingValue $repeatersSettings 'ApiProxyServerUrl' '')
+        }
+    }
+    elseif (Test-RepeaterChoiceYes (Get-SettingValue $repeatersSettings `
+                'ConfigureApiProxyServer' 'No')) {
+        $apiServerRequested = $true
+        $apiServerUrl = [string](Get-SettingValue $repeatersSettings 'ApiProxyServerUrl' '')
+    }
+    else {
+        $useDirect = [bool](Get-SettingValue $repeatersSettings 'UseDirect' $false)
+    }
+
+    $apiServerBase = ''
+    if ($apiServerRequested) {
+        $apiServerBase = ConvertTo-UrlTrailingSlash $apiServerUrl
+        if (-not (Test-AbsoluteHttpUrl $apiServerBase)) {
+            $prefix = if ([string]::IsNullOrWhiteSpace($ProfileName)) {
+                ''
+            }
+            else {
+                ("Deployment profile '{0}': " -f $ProfileName)
+            }
+            throw ($prefix + 'Repeaters.ApiProxyServerUrl must be an absolute URL.')
+        }
+    }
+
+    foreach ($id in @($entries.Keys)) {
+        $topology = $entries[$id]
+        if ($topology -isnot [System.Collections.IDictionary]) { continue }
+        $fallbackEntry = if ($entryDefaults.Contains($id)) { $entryDefaults[$id] } else { $null }
+        $fallbackPrefix = if ($fallbackEntry -is [System.Collections.IDictionary]) {
+            [string](Get-SettingValue $fallbackEntry 'LocalApiProxyPrefix' '')
+        }
+        else {
+            ''
+        }
+        $localPrefix = [string](Get-SettingValue $topology 'LocalApiProxyPrefix' $fallbackPrefix)
+        if (-not [string]::IsNullOrWhiteSpace($localPrefix)) {
+            $localPrefix = $localPrefix.TrimStart('/')
+            if (-not $localPrefix.EndsWith('/')) { $localPrefix += '/' }
+        }
+        $topology['LocalApiProxyPrefix'] = $localPrefix
+
+        if ($apiServerRequested) {
+            $prefixedBase = Join-RepeaterBaseUrl -BaseUrl $apiServerBase -RelativePath $localPrefix
+            $topology['UpstreamOrigin'] = $prefixedBase
+            $topology['AprsBaseUrl'] = $prefixedBase + 'api/aprs/'
+        }
+        else {
+            $officialUpstream = if ($fallbackEntry -is [System.Collections.IDictionary]) {
+                [string](Get-SettingValue $fallbackEntry 'UpstreamOrigin' '')
+            }
+            else {
+                ''
+            }
+            $topology['UpstreamOrigin'] = $officialUpstream
+            $topology['AprsBaseUrl'] = $topologyDefaults.AprsBaseUrl
+        }
+    }
+
+    $apiMode = if ($useDirect) { 'Direct' } else { 'Proxy' }
     return [ordered]@{
         Repeaters = [ordered]@{
             ApiMode           = $apiMode
@@ -350,15 +474,8 @@ function Resolve-RepeatersPlan {
             $localApiProxyPrefix += '/'
         }
 
-        $aprsBase = $null
-        if (Test-SettingHasKey $topology 'AprsBaseUrl') {
-            $aprsBase = [string]$topology['AprsBaseUrl']
-        }
-        elseif (Test-SettingHasKey $entry 'AprsBaseUrl') {
-            $aprsBase = [string]$entry['AprsBaseUrl']
-            $entry.Remove('AprsBaseUrl')
-        }
-
+        $hasAprsBaseSetting = Test-SettingHasKey $topology 'AprsBaseUrl'
+        $aprsBase = [string](Get-SettingValue $topology 'AprsBaseUrl' '')
         $endpointOverrides = Get-SettingValue $topology 'Endpoints' $null
         if ($endpointOverrides -is [System.Collections.IDictionary]) {
             foreach ($key in $endpointOverrides.Keys) {
@@ -385,9 +502,6 @@ function Resolve-RepeatersPlan {
             if ([string]::IsNullOrWhiteSpace($upstream) -or -not (Test-AbsoluteHttpUrl $upstream)) {
                 throw ("Deployment profile '{0}': Repeaters.Entries.{1}.UpstreamOrigin must be an absolute URL in Proxy mode." -f $ProfileName, $id)
             }
-            if ($hasAprs -and $null -eq $aprsBase) {
-                $aprsBase = ConvertTo-UrlTrailingSlash ($upstream + 'api/aprs/')
-            }
         }
         else {
             if (-not (Test-AbsoluteHttpUrl $upstream)) {
@@ -396,12 +510,16 @@ function Resolve-RepeatersPlan {
             $entry['apiBase'] = $upstream
         }
 
+        if ($hasAprs -and [string]::IsNullOrWhiteSpace($aprsBase) -and
+            -not $hasAprsBaseSetting -and $apiMode -eq 'Proxy') {
+            $aprsBase = ConvertTo-UrlTrailingSlash ($upstream + 'api/aprs/')
+        }
         if ($hasAprs -and -not [string]::IsNullOrWhiteSpace($aprsBase)) {
             $aprsBase = ConvertTo-UrlTrailingSlash $aprsBase
+            if (-not (Test-AbsoluteHttpUrl $aprsBase)) {
+                throw ("Deployment profile '{0}': repeater '{1}' AprsBaseUrl must be an absolute URL." -f $ProfileName, $id)
+            }
             if ($apiMode -eq 'Direct') {
-                if (-not (Test-AbsoluteHttpUrl $aprsBase)) {
-                    throw ("Deployment profile '{0}': Repeaters.Entries.{1}.AprsBaseUrl must be an absolute URL in Direct mode." -f $ProfileName, $id)
-                }
                 $entry['endpoints']['aprsEvents'] = $aprsBase + 'events'
                 $entry['endpoints']['aprsStations'] = $aprsBase + 'stations'
             }
@@ -717,7 +835,8 @@ function Invoke-RepeatersDeploymentSettings {
         throw ("Deployment profile '{0}': MapProvider must be 'Google' or 'OpenFreeMap'." -f $profileName)
     }
     $profileData = ConvertTo-RepeatersPlanProfileData -Settings $settings `
-        -ProjectRoot $projectRoot -PwaConfigurationPath $pwaConfigurationPath
+        -ProjectRoot $projectRoot -PwaConfigurationPath $pwaConfigurationPath `
+        -ProfileName $profileName
     $plan = Resolve-RepeatersPlan -RegistryTemplate $template `
         -ProfileData $profileData -ProfileName $profileName -MapProvider $runtimeMapProvider
 
