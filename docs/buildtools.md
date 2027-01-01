@@ -157,7 +157,7 @@ build script runs:
    `projects/repeaters/.private/deployment/legacy-profile-backup-<timestamp>/`;
    DPAPI secrets stay in place, and custom scripts/current profiles are left
    untouched.
-3. Looks for exactly `GenXdev.PWA` version 3.48.0. If missing, it installs that
+3. Looks for exactly `GenXdev.PWA` version 3.49.0. If missing, it installs that
    version from PSGallery for the current user (ensuring the NuGet provider and
    PSGallery repository exist and marking PSGallery trusted), deletes an
    existing [`docs/reference-genXdev.cmdlets.json`](./reference-genXdev.cmdlets.json)

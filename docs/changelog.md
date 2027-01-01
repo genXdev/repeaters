@@ -693,7 +693,7 @@
   untouched; if that Program Files installation is in use during an upgrade,
   the launcher uses a temporary per-user copy for that run instead of
   disturbing the running installation. Updated `ensuretoolchain.ps1` to pin
-  `GenXdev.PWA` 3.48.0, place
+  `GenXdev.PWA` 3.49.0, place
   the running PowerShell directory first in the user `PATH`, put
   `$PSHOME\Modules` first in `PSModulePath`, import `build.psm1`, and maintain
   the VS Code terminal bootstrap profile hook at the top of the user profile.
